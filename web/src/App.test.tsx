@@ -39,7 +39,7 @@ describe('team-ai 웹 화면', () => {
     render(<App />);
 
     expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
-    expect(screen.getByText(/프롬프트 원문은 기본으로 전송되지 않습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/원문은 기본으로 보내지 않습니다/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '새 팀 만들기' }));
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '캡스톤 1팀' } });
@@ -115,7 +115,7 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
-  it('본인 세션(owner=true) 상세에서는 저장된 본인 프롬프트 원문을 표시한다', async () => {
+  it('원문 공유를 켠 팀원 세션 상세에서는 다른 팀원에게도 누가 공유한 원문인지 함께 표시한다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/me') {
@@ -123,12 +123,12 @@ describe('team-ai 웹 화면', () => {
           kind: 'MEMBER',
           team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
           member: {
-            id: 'mem-1',
+            id: 'mem-2',
             teamId: 'team-1',
-            name: '김민수',
+            name: '이서준',
             agent: 'claude-code',
             createdAt: '2026-11-24T02:00:00Z',
-            keyPrefix: 'tai_m_MIN',
+            keyPrefix: 'tai_m_SEO',
             keyIssuedAt: '2026-11-24T02:00:00Z',
           },
         });
@@ -136,13 +136,14 @@ describe('team-ai 웹 화면', () => {
       if (url === '/api/teams/team-1/members') {
         return jsonResponse([
           { id: 'mem-1', teamId: 'team-1', name: '김민수', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_MIN', keyIssuedAt: '2026-11-24T02:00:00Z' },
+          { id: 'mem-2', teamId: 'team-1', name: '이서준', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_SEO', keyIssuedAt: '2026-11-24T02:00:00Z' },
         ]);
       }
       if (url.startsWith('/api/teams/team-1/sessions')) {
         return jsonResponse([
           {
-            id: 'sess-own-1',
-            sessionId: 'own-sess',
+            id: 'sess-shared-1',
+            sessionId: 'shared-sess',
             memberId: 'mem-1',
             memberName: '김민수',
             agent: 'claude-code',
@@ -161,11 +162,11 @@ describe('team-ai 웹 화면', () => {
           },
         ]);
       }
-      if (url === '/api/sessions/sess-own-1') {
+      if (url === '/api/sessions/sess-shared-1') {
         return jsonResponse({
           session: {
-            id: 'sess-own-1',
-            sessionId: 'own-sess',
+            id: 'sess-shared-1',
+            sessionId: 'shared-sess',
             memberId: 'mem-1',
             memberName: '김민수',
             agent: 'claude-code',
@@ -182,14 +183,14 @@ describe('team-ai 웹 화면', () => {
             summaryAt: null,
             changedFiles: [],
           },
-          owner: true,
+          owner: false,
           files: [],
           testRuns: [],
           events: [
             {
-              id: 'ev-own-1',
+              id: 'ev-shared-1',
               memberId: 'mem-1',
-              sessionId: 'own-sess',
+              sessionId: 'shared-sess',
               event: 'UserPromptSubmit',
               agent: 'claude-code',
               occurredAt: '2026-11-24T02:10:05Z',
@@ -199,7 +200,7 @@ describe('team-ai 웹 화면', () => {
               testCommand: null,
               testResult: null,
               detail: null,
-              prompt: '내 세션에서만 보이는 프롬프트 원문',
+              prompt: '팀과 공유하기로 고른 프롬프트입니다.',
             },
           ],
         });
@@ -209,13 +210,13 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
-      target: { value: 'tai_m_MINSU_12345678901234567890123456' },
+      target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
 
     await waitFor(() => {
-      expect(screen.getByText('내 프롬프트 원문 (본인 키에만 표시)')).toBeInTheDocument();
-      expect(screen.getByText('내 세션에서만 보이는 프롬프트 원문')).toBeInTheDocument();
+      expect(screen.getByText('김민수 님이 공유한 원문')).toBeInTheDocument();
+      expect(screen.getByText('팀과 공유하기로 고른 프롬프트입니다.')).toBeInTheDocument();
     });
   });
 
@@ -351,7 +352,7 @@ describe('team-ai 웹 화면', () => {
 
     await waitFor(() => {
       expect(screen.getByText('김민수의 세션')).toBeInTheDocument();
-      expect(screen.getByText(/팀원 프롬프트 원문은 공유되지 않으며/)).toBeInTheDocument();
+      expect(screen.getByText(/원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다/)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: '기록 연결 확인' }));

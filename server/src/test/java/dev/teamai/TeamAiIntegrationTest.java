@@ -149,8 +149,8 @@ class TeamAiIntegrationTest {
 	}
 
 	@Test
-	void promptRawTextIsVisibleOnlyToOwnerAndHiddenFromTeammatesAndTeamKey() {
-		TeamInfo.Created team = createTeam("프라이버시팀-" + UUID.randomUUID());
+	void sharedPromptIsVisibleToTeamAndHiddenFromOtherTeamsAndUnsharedIsNotStored() {
+		TeamInfo.Created team = createTeam("원문공유팀-" + UUID.randomUUID());
 		TeamInfo.Created otherTeam = createTeam("다른팀-" + UUID.randomUUID());
 		MemberInfo alice = addMember(team.id(), team.teamKey(), "하늘", "claude-code");
 		MemberInfo bob = addMember(team.id(), team.teamKey(), "바다", "claude-code");
@@ -160,34 +160,53 @@ class TeamAiIntegrationTest {
 		String bobKey = issueKey(team.id(), bob.id(), team.teamKey()).key();
 		String outsiderKey = issueKey(otherTeam.id(), outsider.id(), otherTeam.teamKey()).key();
 
-		String sessionId = "priv-" + UUID.randomUUID();
-		sendEvent(aliceKey, new IncomingEvent("p-1-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
-				Instant.now(), null, null, null, null, null, null,
+		String sharedSessionId = "shared-" + UUID.randomUUID();
+		sendEvent(aliceKey, new IncomingEvent("p-1-" + sharedSessionId, "UserPromptSubmit", "claude-code",
+				sharedSessionId, Instant.now(), null, null, null, null, null, null,
 				"로그인 API 고쳐줘. 테스트용 password=secret_pw_123 야."));
 
-		UUID sessionPk = listSessions(aliceKey, team.id(), alice.id()).getFirst().id();
+		UUID sharedSessionPk = listSessions(aliceKey, team.id(), alice.id()).getFirst().id();
 
-		// 본인 키: owner=true, 마스킹된 원문 조회 가능
-		SessionViews.Detail aliceDetail = sessionDetail(aliceKey, sessionPk);
+		// 본인 기록 키: owner=true, 마스킹된 원문 조회 가능
+		SessionViews.Detail aliceDetail = sessionDetail(aliceKey, sharedSessionPk);
 		assertThat(aliceDetail.owner()).isTrue();
 		assertThat(aliceDetail.events().getFirst().prompt())
 			.contains("로그인 API 고쳐줘")
 			.contains("password=[REDACTED]")
 			.doesNotContain("secret_pw_123");
 
-		// 같은 팀 다른 팀원 키: owner=false, 원문은 null
-		SessionViews.Detail bobDetail = sessionDetail(bobKey, sessionPk);
+		// 같은 팀 다른 팀원 기록 키: owner=false, 원문 공유를 켠 원문은 마스킹되어 보인다
+		SessionViews.Detail bobDetail = sessionDetail(bobKey, sharedSessionPk);
 		assertThat(bobDetail.owner()).isFalse();
-		assertThat(bobDetail.events().getFirst().prompt()).isNull();
+		assertThat(bobDetail.events().getFirst().prompt())
+			.contains("로그인 API 고쳐줘")
+			.contains("password=[REDACTED]")
+			.doesNotContain("secret_pw_123");
 
-		// 팀 키: owner=false, 원문은 null
-		SessionViews.Detail teamDetail = sessionDetail(team.teamKey(), sessionPk);
+		// 같은 팀 키: owner=false, 원문 공유를 켠 원문은 마스킹되어 보인다
+		SessionViews.Detail teamDetail = sessionDetail(team.teamKey(), sharedSessionPk);
 		assertThat(teamDetail.owner()).isFalse();
-		assertThat(teamDetail.events().getFirst().prompt()).isNull();
+		assertThat(teamDetail.events().getFirst().prompt())
+			.contains("로그인 API 고쳐줘")
+			.contains("password=[REDACTED]")
+			.doesNotContain("secret_pw_123");
 
 		// 다른 팀 키: 403 Forbidden
-		assertThatThrownBy(() -> sessionDetail(outsiderKey, sessionPk))
+		assertThatThrownBy(() -> sessionDetail(outsiderKey, sharedSessionPk))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+
+		// 원문 공유를 끈 경우(prompt 미전송): DB에 저장되지 않는다
+		String unsharedSessionId = "unshared-" + UUID.randomUUID();
+		sendEvent(bobKey, new IncomingEvent("p-2-" + unsharedSessionId, "UserPromptSubmit", "claude-code",
+				unsharedSessionId, Instant.now(), null, null, null, null, null, null, null));
+
+		Integer storedUnsharedCount = jdbc.queryForObject(
+				"select count(*) from agent_event where member_id = ? and session_id = ? and prompt is not null",
+				Integer.class, bob.id(), unsharedSessionId);
+		assertThat(storedUnsharedCount).isZero();
+
+		UUID unsharedSessionPk = listSessions(bobKey, team.id(), bob.id()).getFirst().id();
+		assertThat(sessionDetail(aliceKey, unsharedSessionPk).events().getFirst().prompt()).isNull();
 	}
 
 	@Test

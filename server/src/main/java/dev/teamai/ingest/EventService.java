@@ -90,7 +90,7 @@ public class EventService {
 			.toList();
 	}
 
-	/** 세션 하나의 이벤트(시간순). 원문을 감출지는 호출하는 쪽이 정한다. */
+	/** 세션 하나의 이벤트(시간순). 원문 공유를 켠 이벤트에는 마스킹된 원문이 포함된다. */
 	public List<EventView> forSession(UUID memberId, String sessionId) {
 		return events.findByMemberIdAndSessionIdOrderByOccurredAtAscReceivedAtAsc(memberId, sessionId)
 			.stream()

@@ -188,9 +188,9 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
                   </p>
                 </div>
 
-                {!detail.owner && (
+                {!detail.events.some((ev) => Boolean(ev.prompt)) && (
                   <div className="privacy-banner">
-                    팀원 프롬프트 원문은 공유되지 않으며, 요약·바뀐 파일·테스트 결과만 표시됩니다.
+                    원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다. 요약·바뀐 파일·테스트 결과만 표시됩니다.
                   </div>
                 )}
 
@@ -250,9 +250,11 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
                           {ev.detail && <span className="muted-sm">({ev.detail})</span>}
                           <span className="mono-sm muted-sm ml-auto">{formatShortTime(ev.occurredAt)}</span>
                         </div>
-                        {detail.owner && ev.prompt && (
+                        {ev.prompt && (
                           <div className="owner-prompt-box">
-                            <span className="owner-prompt-label">내 프롬프트 원문 (본인 키에만 표시)</span>
+                            <span className="owner-prompt-label">
+                              {detail.session.memberName} 님이 공유한 원문
+                            </span>
                             <p>{ev.prompt}</p>
                           </div>
                         )}

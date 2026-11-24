@@ -6,7 +6,7 @@ import java.util.UUID;
 
 import dev.teamai.ingest.EventView;
 
-/** 세션 목록과 상세 응답. 프롬프트 원문은 {@link Detail#events()} 안에서 본인에게만 채워진다. */
+/** 세션 목록과 상세 응답. 원문 공유를 켠 이벤트의 {@code prompt}는 같은 팀의 팀원과 팀 키 모두 조회할 수 있다. */
 public final class SessionViews {
 
 	private SessionViews() {
@@ -24,7 +24,7 @@ public final class SessionViews {
 	}
 
 	/**
-	 * @param owner 요청한 키가 이 세션의 주인인지. true일 때만 events 안의 prompt가 채워진다.
+	 * @param owner 요청한 키가 이 세션의 주인인지 여부.
 	 */
 	public record Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
 			List<EventView> events) {

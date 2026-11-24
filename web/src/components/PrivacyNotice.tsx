@@ -19,11 +19,11 @@ export function PrivacyNotice({ compact = false }: PrivacyNoticeProps) {
           <strong className="privacy-tag tag-private">기본으로 보내지 않는 항목</strong>
           <ul>
             <li>
-              <strong>프롬프트 원문은 기본으로 전송되지 않습니다.</strong> (
-              <code>.teamai/local.json</code>에서 <code>&quot;sharePrompts&quot;: true</code>를 직접 켠 경우에만
-              전송)
+              <strong>원문은 기본으로 보내지 않습니다.</strong> (
+              <code>.teamai/local.json</code>에서 <code>&quot;sharePrompts&quot;: true</code>(원문 공유)를 직접 켠
+              경우에만 팀원이 AI에게 보낸 프롬프트를 전송하며, AI의 답은 포함하지 않습니다.)
             </li>
-            <li>원문을 보낸 경우에도 본인 개인 키로만 조회할 수 있고, 팀원·팀 키에는 요약만 보입니다.</li>
+            <li>원문 공유를 켠 원문은 같은 팀의 팀원과 팀 키로 함께 볼 수 있으며, 다른 팀에는 공개되지 않습니다.</li>
             <li>API 키·토큰·<code>password=</code> 패턴은 전송 전 훅과 서버에서 두 번 가려집니다.</li>
           </ul>
         </div>

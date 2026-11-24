@@ -70,10 +70,7 @@ public class SessionService {
 			.stream()
 			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
 			.toList();
-		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId())
-			.stream()
-			.map(e -> owner ? e : e.withoutPrompt())
-			.toList();
+		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId());
 		SessionViews.Item item = toItems(session.getTeamId(), List.of(session)).getFirst();
 		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
 	}

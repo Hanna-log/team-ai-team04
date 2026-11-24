@@ -69,7 +69,7 @@ cd web && npm test && npm run build
      "summary": true
    }
    ```
-   - `sharePrompts`: 기본값 `false`. `true`로 켠 본인만 프롬프트 원문을 전송하며, 저장된 원문도 본인 키로만 조회할 수 있습니다.
+   - `sharePrompts`: 기본값 `false`. `true`(원문 공유)로 켠 경우에만 팀원이 AI에게 보낸 원문(AI의 답 제외)을 전송하며, 저장된 원문은 같은 팀의 팀원과 팀 키로 함께 볼 수 있습니다.
    - `summary`: 기본값 `true`. `false`로 끄면 `Stop`/`SessionEnd` 시 백그라운드 `claude -p` 요약을 실행하지 않습니다.
 5. 평소처럼 Claude Code를 실행하면 커밋된 `.claude/settings.json`이 자동으로 `.teamai/hooks/send.sh`를 호출합니다. 웹의 **기록 연결 확인** 탭에서 내 키로 도착한 최근 이벤트를 확인할 수 있습니다.
 
@@ -92,7 +92,7 @@ cd web && npm test && npm run build
 | `testCommand` | 테스트 실행 명령어 | `Bash` 도구에서 테스트 명령(`gradlew test/check/build`, `npm test`, `vitest`, `pytest` 등)이 감지된 경우 |
 | `testResult` | 테스트 결과 | `passed` 또는 `failed` |
 | `source` / `reason` | 세션 시작 원인·종료 사유 | `SessionStart`(`source`), `SessionEnd`(`reason`) |
-| `prompt` | 사용자 프롬프트 원문 | **기본 미전송.** `.teamai/local.json`에서 `"sharePrompts": true`를 켠 경우에만 `UserPromptSubmit`에 포함 |
+| `prompt` | 팀원이 AI에게 보낸 원문 (AI의 답 제외) | **기본 미전송.** `.teamai/local.json`에서 `"sharePrompts": true`(원문 공유)를 켠 경우에만 `UserPromptSubmit`에 포함되며, 저장된 원문은 같은 팀에 공유 |
 
 ### 세션 요약 (`POST /v1/sessions/{sessionId}/summary`)
 - `Stop` 또는 `SessionEnd` 시 `transcript_path` 파일이 있고 `"summary": false`가 아니면 `.teamai/hooks/summarize.sh`가 백그라운드로 팀원 본인의 `claude -p`를 호출해 3~5줄의 짧은 한국어 요약(무엇을 요청했고, 무엇을 왜 바꿨는지)을 생성·전송합니다.
@@ -108,10 +108,10 @@ cd web && npm test && npm run build
 
 1단계는 별도 회원가입·로그인 없이 **Bearer 키 기반 접근 제어**를 사용합니다.
 
-- **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 팀원 개인 키 발급/재발급, 팀 세션 목록·상세 조회(요약만, 원문 없음) 가능.
-- **팀원 개인 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 이전 키 즉시 폐기). 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회 가능.
+- **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 팀원 개인 키 발급/재발급, 팀 세션 목록·상세 조회(원문 공유를 켠 원문 포함) 가능.
+- **팀원 개인 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 이전 키 즉시 폐기). 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회(원문 공유를 켠 원문 포함) 가능.
 - **키 해시 저장**: 서버 DB에는 원문 키를 저장하지 않고 SHA-256 해시와 식별용 접두사(`key_prefix`)만 저장합니다.
-- **프롬프트 원문 격리**: `GET /api/sessions/{id}`에서 서버가 호출자 키와 세션 소유자(`member_id`)를 대조하여, 본인 키(`owner=true`)일 때만 저장된 `prompt`를 반환하고 같은 팀 팀원 키나 팀 키에는 `prompt`를 `null`로 제거합니다.
+- **원문 공유 및 팀 격리**: `sharePrompts`가 꺼져 있으면 원문을 전송·저장하지 않습니다. 팀원이 `sharePrompts: true`로 원문 공유를 켠 경우에만 프롬프트(AI의 답 제외)가 훅·서버 양쪽에서 비밀이 가려진 뒤 저장되며, `GET /api/sessions/{id}`에서 같은 팀의 팀원과 팀 키만 조회할 수 있고 다른 팀의 접근은 403으로 차단합니다.
 
 ---
 

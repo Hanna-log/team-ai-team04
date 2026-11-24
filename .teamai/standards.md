@@ -41,8 +41,8 @@
 
 ## 3. 보안·프라이버시 규칙
 
-- **프롬프트 원문 기본 비전송**: `.teamai/local.json`에 `"sharePrompts": true`가 명시된 경우에만 `UserPromptSubmit`의 `prompt`를 전송한다.
-- **프롬프트 본인 전용 조회**: 저장된 원문은 본인 개인 키로 호출할 때만 반환한다(`GET /v1/events/recent`, 본인 세션의 `GET /api/sessions/{id}`). 팀 키나 다른 팀원 키에는 요약만 노출한다.
+- **원문 기본 비전송**: `.teamai/local.json`에 `"sharePrompts": true`(원문 공유)가 명시된 경우에만 `UserPromptSubmit`의 `prompt`(팀원이 AI에게 보낸 프롬프트만, AI의 답 제외)를 전송한다.
+- **원문 팀 단위 공유**: 원문 공유를 켜고 저장된 원문은 같은 팀의 팀원과 팀 키로 함께 조회할 수 있으며(`GET /api/sessions/{id}`), 다른 팀에는 공개하지 않는다. 원문 공유가 꺼져 있으면 원문을 전송·저장하지 않는다.
 - **이중 비밀 마스킹**: API 키 패턴(`sk-`, `ghp_`, `AKIA`, `xox*`, `AIza`, `tai_*`), JWT, `Bearer`, `password=`/`token=` 패턴, 긴 무작위 토큰, PEM 개인키는 훅 전송 전과 서버 저장 시 두 번 `[REDACTED]`로 가린다.
 - **키 해시 저장**: 팀 키(`tai_t_...`)와 팀원 개인 키(`tai_m_...`)는 발급 응답에서 단 한 번만 반환하고 DB에는 SHA-256 해시만 저장한다.
 - **로컬 비밀 파일 커밋 금지**: `.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl`은 `.gitignore`에 유지한다.

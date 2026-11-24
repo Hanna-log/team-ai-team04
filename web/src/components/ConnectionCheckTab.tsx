@@ -56,8 +56,8 @@ export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
           <div>
             <h2>기록 연결 확인</h2>
             <p className="muted-sm">
-              개인 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 본인 키 조회이므로 원문 전송을 켠 경우 본인
-              프롬프트 여부도 함께 표시됩니다.
+              개인 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
+              표시됩니다.
             </p>
           </div>
           {activeMemberKey && (
@@ -146,7 +146,7 @@ export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
                     <td>
                       {ev.prompt ? (
                         <span className="badge badge-warn" title={ev.prompt}>
-                          저장됨(본인 전용)
+                          공유됨
                         </span>
                       ) : (
                         <span className="muted-sm">미전송</span>
