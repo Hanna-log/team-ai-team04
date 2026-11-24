@@ -718,7 +718,7 @@ code {
   gap: 0.45rem;
 }
 
-.owner-prompt-box {
+.shared-prompt-box {
   margin-top: 0.55rem;
   padding: 0.55rem 0.7rem;
   background: var(--warn-bg);
@@ -726,7 +726,7 @@ code {
   font-size: 0.86rem;
 }
 
-.owner-prompt-label {
+.shared-prompt-label {
   display: block;
   font-size: 0.74rem;
   font-weight: 700;

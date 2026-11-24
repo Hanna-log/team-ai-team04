@@ -220,6 +220,114 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
+  it('원문 공유를 켰지만 아직 프롬프트가 없는 세션에서는 원문 미공유 배너를 표시하지 않는다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'MEMBER',
+          team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: {
+            id: 'mem-1',
+            teamId: 'team-1',
+            name: '김민수',
+            agent: 'claude-code',
+            createdAt: '2026-11-24T02:00:00Z',
+            keyPrefix: 'tai_m_MIN',
+            keyIssuedAt: '2026-11-24T02:00:00Z',
+          },
+        });
+      }
+      if (url === '/api/teams/team-1/members') {
+        return jsonResponse([
+          { id: 'mem-1', teamId: 'team-1', name: '김민수', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_MIN', keyIssuedAt: '2026-11-24T02:00:00Z' },
+        ]);
+      }
+      if (url.startsWith('/api/teams/team-1/sessions')) {
+        return jsonResponse([
+          {
+            id: 'sess-no-prompt-yet',
+            sessionId: 'started-sess',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:30:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-24T02:30:00Z',
+            promptCount: 0,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: null,
+            summaryAt: null,
+            changedFiles: [],
+          },
+        ]);
+      }
+      if (url === '/api/sessions/sess-no-prompt-yet') {
+        return jsonResponse({
+          session: {
+            id: 'sess-no-prompt-yet',
+            sessionId: 'started-sess',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:30:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-24T02:30:00Z',
+            promptCount: 0,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: null,
+            summaryAt: null,
+            changedFiles: [],
+          },
+          owner: true,
+          files: [],
+          testRuns: [],
+          events: [
+            {
+              id: 'ev-start-only',
+              memberId: 'mem-1',
+              sessionId: 'started-sess',
+              event: 'SessionStart',
+              agent: 'claude-code',
+              occurredAt: '2026-11-24T02:30:00Z',
+              receivedAt: '2026-11-24T02:30:01Z',
+              toolName: null,
+              filePath: null,
+              testCommand: null,
+              testResult: null,
+              detail: 'startup',
+              prompt: null,
+            },
+          ],
+        });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+      target: { value: 'tai_m_MINSU_12345678901234567890123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('김민수의 세션')).toBeInTheDocument();
+      expect(screen.getByText('세션 시작')).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByText(/원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다/),
+    ).not.toBeInTheDocument();
+  });
+
   it('기록 키로 접속 시 원문 공유가 꺼진 세션에는 안내 문구를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);

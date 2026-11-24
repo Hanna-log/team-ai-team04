@@ -188,11 +188,12 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
                   </p>
                 </div>
 
-                {!detail.events.some((ev) => Boolean(ev.prompt)) && (
-                  <div className="privacy-banner">
-                    원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다. 요약·바뀐 파일·테스트 결과만 표시됩니다.
-                  </div>
-                )}
+                {detail.events.some((ev) => ev.event === 'UserPromptSubmit') &&
+                  !detail.events.some((ev) => Boolean(ev.prompt)) && (
+                    <div className="privacy-banner">
+                      원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다. 요약·바뀐 파일·테스트 결과만 표시됩니다.
+                    </div>
+                  )}
 
                 <div>
                   <h3>바뀐 파일 ({detail.files.length})</h3>
@@ -251,8 +252,8 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
                           <span className="mono-sm muted-sm ml-auto">{formatShortTime(ev.occurredAt)}</span>
                         </div>
                         {ev.prompt && (
-                          <div className="owner-prompt-box">
-                            <span className="owner-prompt-label">
+                          <div className="shared-prompt-box">
+                            <span className="shared-prompt-label">
                               {detail.session.memberName} 님이 공유한 원문
                             </span>
                             <p>{ev.prompt}</p>
