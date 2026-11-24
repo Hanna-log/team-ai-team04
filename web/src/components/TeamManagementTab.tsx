@@ -3,6 +3,13 @@ import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
 import type { AgentType, IssuedKey, MeResponse, MemberInfo } from '../types';
 import { PrivacyNotice } from './PrivacyNotice';
+import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface TeamManagementTabProps {
   me: MeResponse;
@@ -82,196 +89,220 @@ export function TeamManagementTab({
     : "mkdir -p .teamai && printf '%s\\n' '<발급받은_기록_키>' > .teamai/key";
 
   return (
-    <div className="stack-lg">
-      {error && (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      )}
+    <div className="flex flex-col gap-4">
+      {error && <ErrorAlert>{error}</ErrorAlert>}
 
       {issued && (
-        <section className="card highlight-card" aria-label="발급된 기록 키 및 연결 안내">
-          <div className="card-head">
-            <div>
-              <span className="badge badge-warn">1회만 표시</span>
-              <h2>{issued.memberName} 님의 기록 키가 발급되었습니다</h2>
+        <Card role="region" aria-label="발급된 기록 키 및 연결 안내" className="ring-primary/40">
+          <CardHeader>
+            <div className="flex flex-col items-start gap-1.5">
+              <Badge variant="outline" className="border-signal-overlap/40 bg-signal-overlap-bg text-signal-overlap">
+                1회만 표시
+              </Badge>
+              <CardTitle>
+                <h2 className="text-lg font-semibold">{issued.memberName} 님의 기록 키가 발급되었습니다</h2>
+              </CardTitle>
             </div>
-            <button type="button" className="btn btn-ghost" onClick={() => setIssued(null)}>
-              닫기
-            </button>
-          </div>
-          <p className="muted">
-            서버에는 이 키의 SHA-256 해시만 저장되므로 창을 닫으면 다시 볼 수 없습니다. 기존 키가 있었다면 즉시
-            폐기됩니다.
-          </p>
+            <CardAction>
+              <Button type="button" variant="ghost" onClick={() => setIssued(null)}>
+                닫기
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-muted-foreground">
+              서버에는 이 키의 SHA-256 해시만 저장되므로 창을 닫으면 다시 볼 수 없습니다. 기존 키가 있었다면 즉시
+              폐기됩니다.
+            </p>
 
-          <div className="secret-box">
-            <div className="secret-label">기록 키</div>
-            <code className="secret-value">{issued.key}</code>
-            <div className="row-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => copy('raw-key', issued.key)}>
-                {copiedId === 'raw-key' ? '복사됨' : '키 복사'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => onSwitchKey(issued.key)}
-              >
-                이 기록 키로 화면 전환
-              </button>
-            </div>
-          </div>
+            <SecretBox
+              label="기록 키"
+              value={issued.key}
+              actions={
+                <>
+                  <Button type="button" variant="outline" onClick={() => copy('raw-key', issued.key)}>
+                    {copiedId === 'raw-key' ? '복사됨' : '키 복사'}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => onSwitchKey(issued.key)}>
+                    이 기록 키로 화면 전환
+                  </Button>
+                </>
+              }
+            />
 
-          <div className="setup-steps">
-            <h3>프로젝트 저장소에 연결하는 방법</h3>
-            <ol>
-              <li>
-                프로젝트 루트에서 아래 명령을 실행해 <code>.teamai/key</code> 파일에 키를 저장합니다. (
-                <code>.teamai/key</code>는 <code>.gitignore</code>에 포함되어 커밋되지 않습니다.)
-                <div className="code-block">
-                  <code>{setupCommand}</code>
-                  <button type="button" className="btn btn-xs" onClick={() => copy('cmd', setupCommand)}>
-                    {copiedId === 'cmd' ? '복사됨' : '복사'}
-                  </button>
-                </div>
-              </li>
-              <li>
-                서버 주소가 <code>http://localhost:8080</code>이 아니거나 원문 공유·세션 요약 옵션을 바꾸려면
-                <code>.teamai/local.json</code>에 선택 설정을 넣습니다.
-                <pre className="code-pre">{`{
+            <div className="flex flex-col gap-2">
+              <h3 className="text-base font-semibold">프로젝트 저장소에 연결하는 방법</h3>
+              <ol className="flex list-decimal flex-col gap-3 pl-5">
+                <li>
+                  프로젝트 루트에서 아래 명령을 실행해 <Mono>.teamai/key</Mono> 파일에 키를 저장합니다. (
+                  <Mono>.teamai/key</Mono>는 <Mono>.gitignore</Mono>에 포함되어 커밋되지 않습니다.)
+                  <CommandLine
+                    command={setupCommand}
+                    copied={copiedId === 'cmd'}
+                    onCopy={() => copy('cmd', setupCommand)}
+                  />
+                </li>
+                <li>
+                  서버 주소가 <Mono>http://localhost:8080</Mono>이 아니거나 원문 공유·세션 요약 옵션을 바꾸려면
+                  <Mono>.teamai/local.json</Mono>에 선택 설정을 넣습니다.
+                  <pre className="mt-1.5 overflow-x-auto rounded-md border bg-muted p-2 font-mono text-sm">{`{
   "serverUrl": "http://localhost:8080",
   "sharePrompts": false,
   "summary": true
 }`}</pre>
-              </li>
-              <li>
-                이제 평소처럼 Claude Code를 실행하면 커밋된 <code>.claude/settings.json</code> 훅이 자동으로 작업
-                기록을 전송합니다.
-              </li>
-            </ol>
-          </div>
+                </li>
+                <li>
+                  이제 평소처럼 Claude Code를 실행하면 커밋된 <Mono>.claude/settings.json</Mono> 훅이 자동으로 작업
+                  기록을 전송합니다.
+                </li>
+              </ol>
+            </div>
 
-          <PrivacyNotice compact />
-        </section>
+            <PrivacyNotice compact />
+          </CardContent>
+        </Card>
       )}
 
-      <div className="two-col">
-        <section className="card">
-          <div className="card-head">
-            <h2>팀원 목록 ({members.length}명)</h2>
-            <span className="muted-sm">팀: {me.team.name}</span>
-          </div>
-
-          {members.length === 0 ? (
-            <p className="empty-state">아직 등록된 팀원이 없습니다. 오른쪽에서 첫 팀원을 추가해 주세요.</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>이름</th>
-                    <th>에이전트</th>
-                    <th>기록 키 상태</th>
-                    {isTeamAdmin && <th>관리</th>}
-                  </tr>
-                </thead>
-                <tbody>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg font-semibold">팀원 목록 ({members.length}명)</h2>
+            </CardTitle>
+            <CardAction>
+              <span className="text-sm text-muted-foreground">팀: {me.team.name}</span>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {members.length === 0 ? (
+              <EmptyState>아직 등록된 팀원이 없습니다. 오른쪽에서 첫 팀원을 추가해 주세요.</EmptyState>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>이름</TableHead>
+                    <TableHead>에이전트</TableHead>
+                    <TableHead>기록 키 상태</TableHead>
+                    {isTeamAdmin && <TableHead>관리</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {members.map((m) => (
-                    <tr key={m.id}>
-                      <td>
+                    <TableRow key={m.id}>
+                      <TableCell>
                         <strong>{m.name}</strong>
-                        {me.member?.id === m.id && <span className="badge badge-info ml-xs">나</span>}
-                      </td>
-                      <td>
-                        <span className="badge badge-neutral">{agentLabel(m.agent)}</span>
-                      </td>
-                      <td>
+                        {me.member?.id === m.id && (
+                          <Badge variant="secondary" className="ml-1">
+                            나
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{agentLabel(m.agent)}</Badge>
+                      </TableCell>
+                      <TableCell>
                         {m.keyPrefix ? (
-                          <span className="mono-sm">
-                            {m.keyPrefix}… <span className="muted-sm">({formatShortTime(m.keyIssuedAt)})</span>
+                          <span className="font-mono text-sm">
+                            {m.keyPrefix}… <span className="text-muted-foreground">({formatShortTime(m.keyIssuedAt)})</span>
                           </span>
                         ) : (
-                          <span className="muted-sm">미발급</span>
+                          <span className="text-sm text-muted-foreground">미발급</span>
                         )}
-                      </td>
+                      </TableCell>
                       {isTeamAdmin && (
-                        <td>
-                          <button
+                        <TableCell>
+                          <Button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            variant="outline"
+                            size="sm"
                             disabled={busyMemberId === m.id}
                             onClick={() => handleIssueKey(m.id)}
                           >
                             {busyMemberId === m.id ? '발급 중…' : m.keyPrefix ? '키 재발급' : '키 발급'}
-                          </button>
-                        </td>
+                          </Button>
+                        </TableCell>
                       )}
-                    </tr>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
 
-        <section className="card">
+        <Card>
           {isTeamAdmin ? (
             <>
-              <h2>팀원 추가 및 기록 키 발급</h2>
-              <p className="muted-sm">
-                팀원을 추가하면 기록 키가 즉시 발급되며, 위 안내 영역에서 <code>.teamai/key</code> 설정 방법까지 한
-                번에 확인할 수 있습니다.
-              </p>
-              <form onSubmit={handleAddMember} className="stack mt-md">
-                <label className="field">
-                  <span>팀원 이름</span>
-                  <input
-                    type="text"
-                    maxLength={50}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="예: 김민수"
-                  />
-                </label>
-                <label className="field">
-                  <span>사용 에이전트</span>
-                  <select value={agent} onChange={(e) => setAgent(e.target.value as AgentType)}>
-                    <option value="claude-code">Claude Code (1단계 지원)</option>
-                    <option value="codex">Codex (2단계 예정)</option>
-                    <option value="antigravity">Antigravity (2단계 예정)</option>
-                  </select>
-                </label>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? '추가 및 키 발급 중…' : '팀원 추가하고 키 발급'}
-                </button>
-              </form>
+              <CardHeader>
+                <CardTitle>
+                  <h2 className="text-lg font-semibold">팀원 추가 및 기록 키 발급</h2>
+                </CardTitle>
+                <CardDescription>
+                  팀원을 추가하면 기록 키가 즉시 발급되며, 위 안내 영역에서 <Mono>.teamai/key</Mono> 설정 방법까지 한
+                  번에 확인할 수 있습니다.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleAddMember} className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="member-name">팀원 이름</Label>
+                    <Input
+                      id="member-name"
+                      type="text"
+                      maxLength={50}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="예: 김민수"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="member-agent">사용 에이전트</Label>
+                    <select
+                      id="member-agent"
+                      className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+                      value={agent}
+                      onChange={(e) => setAgent(e.target.value as AgentType)}
+                    >
+                      <option value="claude-code">Claude Code (1단계 지원)</option>
+                      <option value="codex">Codex (2단계 예정)</option>
+                      <option value="antigravity">Antigravity (2단계 예정)</option>
+                    </select>
+                  </div>
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? '추가 및 키 발급 중…' : '팀원 추가하고 키 발급'}
+                  </Button>
+                </form>
+              </CardContent>
             </>
           ) : (
             <>
-              <h2>내 훅 연결 방법</h2>
-              <p className="muted-sm">
-                현재 기록 키로 접속 중입니다. 팀원 추가와 키 재발급은 팀 키(<code>tai_t_...</code>)로 접속한
-                경우에만 수행할 수 있습니다.
-              </p>
-              <div className="setup-steps mt-md">
-                <ol>
+              <CardHeader>
+                <CardTitle>
+                  <h2 className="text-lg font-semibold">내 훅 연결 방법</h2>
+                </CardTitle>
+                <CardDescription>
+                  현재 기록 키로 접속 중입니다. 팀원 추가와 키 재발급은 팀 키(<Mono>tai_t_...</Mono>)로 접속한
+                  경우에만 수행할 수 있습니다.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ol className="flex list-decimal flex-col gap-3 pl-5">
                   <li>
-                    저장소 루트에서 <code>.teamai/key</code> 파일에 발급받은 기록 키를 저장합니다.
-                    <div className="code-block">
-                      <code>{setupCommand}</code>
-                      <button type="button" className="btn btn-xs" onClick={() => copy('member-cmd', setupCommand)}>
-                        {copiedId === 'member-cmd' ? '복사됨' : '복사'}
-                      </button>
-                    </div>
+                    저장소 루트에서 <Mono>.teamai/key</Mono> 파일에 발급받은 기록 키를 저장합니다.
+                    <CommandLine
+                      command={setupCommand}
+                      copied={copiedId === 'member-cmd'}
+                      onCopy={() => copy('member-cmd', setupCommand)}
+                    />
                   </li>
                   <li>
-                    <code>.teamai/key</code> 파일 대신 환경 변수 <code>TEAMAI_KEY</code>로 넣어도 동작합니다.
+                    <Mono>.teamai/key</Mono> 파일 대신 환경 변수 <Mono>TEAMAI_KEY</Mono>로 넣어도 동작합니다.
                   </li>
                 </ol>
-              </div>
+              </CardContent>
             </>
           )}
-        </section>
+        </Card>
       </div>
 
       {!issued && <PrivacyNotice compact />}

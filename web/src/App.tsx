@@ -5,10 +5,22 @@ import { ConnectionCheckTab } from './components/ConnectionCheckTab';
 import { TeamManagementTab } from './components/TeamManagementTab';
 import { TeamTimelineTab } from './components/TeamTimelineTab';
 import type { MeResponse, MemberInfo } from './types';
+import { Activity, History, KeyRound, LogOut } from 'lucide-react';
+import { AppShell, type NavItem } from './components/AppShell';
+import { EmptyState } from './components/common';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 
 const STORAGE_KEY = 'teamai_access_key';
 
 type Tab = 'timeline' | 'check' | 'team';
+
+/** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
+const NAV_ITEMS: readonly NavItem<Tab>[] = [
+  { id: 'timeline', label: '팀 기록', icon: History },
+  { id: 'check', label: '기록 연결 확인', icon: Activity },
+  { id: 'team', label: '팀·키 관리', icon: KeyRound },
+];
 
 export function App() {
   const [accessKey, setAccessKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
@@ -69,10 +81,8 @@ export function App() {
 
   if (booting) {
     return (
-      <main className="connect-shell">
-        <section className="card">
-          <p className="empty-state">연결 정보를 확인하는 중입니다…</p>
-        </section>
+      <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-4">
+        <EmptyState>연결 정보를 확인하는 중입니다…</EmptyState>
       </main>
     );
   }
@@ -82,60 +92,38 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-left">
-          <strong className="brand">team-ai</strong>
-          <span className="divider">/</span>
-          <span className="team-title">{me.team.name}</span>
-          <span className={`badge ${me.kind === 'TEAM' ? 'badge-warn' : 'badge-info'}`}>
+    <AppShell
+      navItems={NAV_ITEMS}
+      current={tab}
+      onNavigate={setTab}
+      header={
+        <>
+          <strong className="font-mono text-lg">team-ai</strong>
+          <span className="truncate text-base font-medium">{me.team.name}</span>
+          <Badge variant={me.kind === 'TEAM' ? 'default' : 'secondary'}>
             {me.kind === 'TEAM' ? '팀 키' : `팀원 · ${me.member?.name ?? ''}`}
-          </span>
-        </div>
-
-        <nav className="nav-tabs" aria-label="주요 메뉴">
-          <button
-            type="button"
-            className={tab === 'timeline' ? 'active' : ''}
-            onClick={() => setTab('timeline')}
-          >
-            팀 기록
-          </button>
-          <button
-            type="button"
-            className={tab === 'check' ? 'active' : ''}
-            onClick={() => setTab('check')}
-          >
-            기록 연결 확인
-          </button>
-          <button
-            type="button"
-            className={tab === 'team' ? 'active' : ''}
-            onClick={() => setTab('team')}
-          >
-            팀·키 관리
-          </button>
-        </nav>
-
-        <button type="button" className="btn btn-ghost btn-sm" onClick={handleDisconnect}>
+          </Badge>
+        </>
+      }
+      footer={
+        <Button type="button" variant="ghost" size="sm" onClick={handleDisconnect}>
+          <LogOut aria-hidden="true" />
           키 변경
-        </button>
-      </header>
-
-      <main className="main-content">
-        {tab === 'timeline' && <TeamTimelineTab me={me} accessKey={accessKey} members={members} />}
-        {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
-        {tab === 'team' && (
-          <TeamManagementTab
-            me={me}
-            accessKey={accessKey}
-            members={members}
-            onMembersChanged={refreshMembers}
-            onSwitchKey={loadSession}
-          />
-        )}
-      </main>
-    </div>
+        </Button>
+      }
+    >
+      {tab === 'timeline' && <TeamTimelineTab me={me} accessKey={accessKey} members={members} />}
+      {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
+      {tab === 'team' && (
+        <TeamManagementTab
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          onMembersChanged={refreshMembers}
+          onSwitchKey={loadSession}
+        />
+      )}
+    </AppShell>
   );
 }
 
