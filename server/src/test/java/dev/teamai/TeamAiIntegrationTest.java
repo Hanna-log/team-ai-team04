@@ -1,10 +1,15 @@
 package dev.teamai;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 class TeamAiIntegrationTest {
 
 	@LocalServerPort
@@ -38,6 +44,9 @@ class TeamAiIntegrationTest {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	@Autowired
+	EntityManagerFactory entityManagerFactory;
 
 	RestClient http;
 
@@ -248,6 +257,111 @@ class TeamAiIntegrationTest {
 		assertThat(detail.files()).hasSize(1);
 		assertThat(detail.files().getFirst().path()).isEqualTo("web/src/App.tsx");
 		assertThat(detail.files().getFirst().changeCount()).isEqualTo(2);
+	}
+
+	@Test
+	void sessionListAndDetailSqlCountDoesNotGrowWithMembersAndSessions() {
+		// 1) 기준선: 팀원 1명, 세션 1개(바뀐 파일 1개, 테스트 실행 1건, 이벤트 5건)
+		TeamInfo.Created smallTeam = createTeam("쿼리기준팀-" + UUID.randomUUID());
+		MemberInfo solo = addMember(smallTeam.id(), smallTeam.teamKey(), "민준", "claude-code");
+		String soloKey = issueKey(smallTeam.id(), solo.id(), smallTeam.teamKey()).key();
+		recordSampleSession(soloKey, "solo-" + UUID.randomUUID(), Instant.now().minusSeconds(300), 1, 1);
+
+		UUID soloSessionPk = listSessions(soloKey, smallTeam.id(), null).getFirst().id();
+
+		long smallListSql = countExecutedSql(() -> {
+			List<SessionViews.Item> result = listSessions(soloKey, smallTeam.id(), null);
+			assertThat(result).hasSize(1);
+		});
+		long smallMemberListSql = countExecutedSql(() -> {
+			List<SessionViews.Item> result = listSessions(soloKey, smallTeam.id(), solo.id());
+			assertThat(result).hasSize(1);
+		});
+		long smallDetailSql = countExecutedSql(() -> {
+			SessionViews.Detail detail = sessionDetail(soloKey, soloSessionPk);
+			assertThat(detail.files()).hasSize(1);
+			assertThat(detail.testRuns()).hasSize(1);
+			assertThat(detail.events()).hasSize(5);
+		});
+
+		// 2) 확장: 팀원 6명, 세션 20개(세션당 바뀐 파일·테스트 실행·이벤트 다수)
+		TeamInfo.Created largeTeam = createTeam("쿼리확장팀-" + UUID.randomUUID());
+		List<MemberInfo> members = new ArrayList<>();
+		List<String> memberKeys = new ArrayList<>();
+		for (int m = 1; m <= 6; m++) {
+			MemberInfo member = addMember(largeTeam.id(), largeTeam.teamKey(), "팀원" + m, "claude-code");
+			members.add(member);
+			memberKeys.add(issueKey(largeTeam.id(), member.id(), largeTeam.teamKey()).key());
+		}
+
+		Instant base = Instant.now().minusSeconds(600);
+		String richSessionId = "rich-0-" + UUID.randomUUID();
+		recordSampleSession(memberKeys.getFirst(), richSessionId, base, 5, 4);
+		for (int s = 1; s < 20; s++) {
+			String key = memberKeys.get(s % memberKeys.size());
+			recordSampleSession(key, "sess-" + s + "-" + UUID.randomUUID(), base.plusSeconds(s * 10L), 3, 2);
+		}
+
+		String readerKey = memberKeys.getFirst();
+		UUID firstMemberId = members.getFirst().id();
+		UUID richSessionPk = listSessions(readerKey, largeTeam.id(), null)
+			.stream()
+			.filter(it -> it.sessionId().equals(richSessionId))
+			.findFirst()
+			.orElseThrow()
+			.id();
+
+		long largeListSql = countExecutedSql(() -> {
+			List<SessionViews.Item> result = listSessions(readerKey, largeTeam.id(), null);
+			assertThat(result).hasSize(20);
+		});
+		long largeMemberListSql = countExecutedSql(() -> {
+			List<SessionViews.Item> result = listSessions(readerKey, largeTeam.id(), firstMemberId);
+			assertThat(result).hasSize(4);
+		});
+		long largeDetailSql = countExecutedSql(() -> {
+			SessionViews.Detail detail = sessionDetail(readerKey, richSessionPk);
+			assertThat(detail.files()).hasSize(5);
+			assertThat(detail.testRuns()).hasSize(4);
+			assertThat(detail.events()).hasSize(12);
+		});
+
+		assertThat(smallListSql).isBetween(1L, 7L);
+		assertThat(largeListSql).isEqualTo(smallListSql);
+		assertThat(smallMemberListSql).isBetween(1L, 7L);
+		assertThat(largeMemberListSql).isEqualTo(smallMemberListSql);
+		assertThat(smallDetailSql).isBetween(1L, 10L);
+		assertThat(largeDetailSql).isEqualTo(smallDetailSql);
+	}
+
+	private void recordSampleSession(String memberKey, String sessionId, Instant t0, int fileCount, int testRunCount) {
+		List<IncomingEvent> batch = new ArrayList<>();
+		int seq = 1;
+		batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "SessionStart", "claude-code", sessionId, t0,
+				null, null, null, null, "startup", null, null));
+		batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
+				t0.plusSeconds(seq), null, null, null, null, null, null, "세션 쿼리 수 검증 프롬프트"));
+		for (int f = 1; f <= fileCount; f++) {
+			batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "PostToolUse", "claude-code", sessionId,
+					t0.plusSeconds(seq), "Edit", "server/src/File" + f + ".java", null, null, null, null, null));
+		}
+		for (int r = 1; r <= testRunCount; r++) {
+			String result = (r % 2 == 0) ? "failed" : "passed";
+			String eventType = "failed".equals(result) ? "PostToolUseFailure" : "PostToolUse";
+			batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, eventType, "claude-code", sessionId,
+					t0.plusSeconds(seq), "Bash", null, "./gradlew test", result, null, null, null));
+		}
+		batch.add(new IncomingEvent("ev-" + seq + "-" + sessionId, "SessionEnd", "claude-code", sessionId,
+				t0.plusSeconds(seq + 1L), null, null, null, null, null, "exit", null));
+		EventService.Result res = sendBatch(memberKey, batch);
+		assertThat(res.accepted()).isEqualTo(batch.size());
+	}
+
+	private long countExecutedSql(Runnable action) {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.clear();
+		action.run();
+		return statistics.getPrepareStatementCount();
 	}
 
 	private TeamInfo.Created createTeam(String name) {
