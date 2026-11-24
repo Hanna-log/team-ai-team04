@@ -50,6 +50,16 @@ npm run dev
 cd web && npm test && npm run build
 ```
 
+### 5) 수집 엔드포인트 스모크 테스트 (k6)
+PostgreSQL(`docker compose up -d`)과 Spring Boot 서버(`./gradlew :server:bootRun`)를 띄운 상태에서 실행합니다(팀원 6명 동시 이벤트 수집 + 아웃박스 일괄 재전송 30초, 기준선: [docs/perf/baseline-2026-11-24.md](docs/perf/baseline-2026-11-24.md)).
+```bash
+# 로컬에 k6가 설치된 경우
+k6 run perf/k6/ingest-smoke.js
+
+# 로컬에 k6가 없는 경우 (Docker grafana/k6 이미지 사용)
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/k6/ingest-smoke.js
+```
+
 ---
 
 ## 2. 팀원 연결 방법 (키 발급 및 `.teamai/key` 넣기)
