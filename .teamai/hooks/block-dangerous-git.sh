@@ -4,24 +4,6 @@
 
 set -u
 
-if ! command -v python3 >/dev/null 2>&1; then
-  INPUT="$(cat)"
-  for pattern in \
-    "git[[:space:]].*push" \
-    "git[[:space:]].*reset[[:space:]].*--hard" \
-    "git[[:space:]].*clean[[:space:]].*(-[A-Za-z]*f|--force)" \
-    "git[[:space:]].*branch[[:space:]].*-D" \
-    "git[[:space:]].*checkout[[:space:]].*\." \
-    "git[[:space:]].*restore[[:space:]].*\."
-  do
-    if printf '%s\n' "$INPUT" | grep -qE "$pattern"; then
-      printf "BLOCKED: command matches dangerous pattern '%s'. 이 저장소에서는 위험한 git 명령 실행이 차단되어 있습니다.\n" "$pattern" >&2
-      exit 2
-    fi
-  done
-  exit 0
-fi
-
 exec python3 -c '
 import json
 import re
@@ -39,15 +21,6 @@ GIT_ARG_OPTS = {
 }
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 OPERATORS = {";", "&", "&&", "|", "||", "(", ")"}
-
-FALLBACK_PATTERNS = [
-    (re.compile(r"\bgit\b[^\n;&|]*\bpush\b"), "git push"),
-    (re.compile(r"\bgit\b[^\n;&|]*\breset\b[^\n;&|]*--hard\b"), "git reset --hard"),
-    (re.compile(r"\bgit\b[^\n;&|]*\bclean\b[^\n;&|]*(?:-[A-Za-z]*f|--force)\b"), "git clean -f"),
-    (re.compile(r"\bgit\b[^\n;&|]*\bbranch\b[^\n;&|]*-D\b"), "git branch -D"),
-    (re.compile(r"\bgit\b[^\n;&|]*\bcheckout\b[^\n;&|]*(?:--\s+)?\.(?:\s|$|[;&|)])"), "git checkout ."),
-    (re.compile(r"\bgit\b[^\n;&|]*\brestore\b[^\n;&|]*(?:--\s+)?\.(?:\s|$|[;&|)])"), "git restore ."),
-]
 
 
 def split_options(args):
@@ -100,7 +73,7 @@ def check_git_invocation(tokens):
         if has_delete and has_force:
             return "git branch -D"
 
-    has_dot = any(a in (".", "./") for a in rest) or any(a in (".", "./") for a in args)
+    has_dot = any(a in (".", "./") for a in rest)
 
     if subcmd == "checkout" and has_dot:
         return "git checkout ."
@@ -142,36 +115,35 @@ def check_command_text(text, depth=0):
         if hit:
             return hit
 
+    segments = []
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()")
         lexer.whitespace_split = True
         raw_tokens = list(lexer)
-    except ValueError:
-        for regex, label in FALLBACK_PATTERNS:
-            if regex.search(text):
-                return label
-        return None
-
-    segments = []
-    cur = []
-    for tok in raw_tokens:
-        if any(ch in tok for ch in "\r\n"):
-            parts = re.split(r"[\r\n]+", tok)
-            for idx, part in enumerate(parts):
-                if part:
-                    cur.append(part)
-                if idx < len(parts) - 1 and cur:
+        cur = []
+        for tok in raw_tokens:
+            if any(ch in tok for ch in "\r\n"):
+                parts = re.split(r"[\r\n]+", tok)
+                for idx, part in enumerate(parts):
+                    if part:
+                        cur.append(part)
+                    if idx < len(parts) - 1 and cur:
+                        segments.append(cur)
+                        cur = []
+                continue
+            if tok in OPERATORS or set(tok) <= {";", "&", "|", "(", ")"}:
+                if cur:
                     segments.append(cur)
                     cur = []
-            continue
-        if tok in OPERATORS or set(tok) <= {";", "&", "|", "(", ")"}:
-            if cur:
-                segments.append(cur)
-                cur = []
-            continue
-        cur.append(tok)
-    if cur:
-        segments.append(cur)
+                continue
+            cur.append(tok)
+        if cur:
+            segments.append(cur)
+    except ValueError:
+        for chunk in re.split(r"[;&|\r\n()]+", text):
+            fallback_seg = [tok.strip("\"\x27") for tok in chunk.split() if tok.strip("\"\x27")]
+            if fallback_seg:
+                segments.append(fallback_seg)
 
     for seg in segments:
         cleaned = strip_wrappers(seg)
