@@ -3,6 +3,7 @@
 이 저장소에서 작업하는 모든 코딩 에이전트(Claude Code, Codex, Antigravity 등)는 아래 길잡이를 따라 필요한 문서를 읽고 작업한다.
 
 - **프로젝트 기준**은 [`.teamai/standards.md`](.teamai/standards.md) — 코드·설정·훅을 건드리기 전에 기술 스택 고정 버전, Spring Modulith 모듈 경계, 보안·프라이버시 규칙, 검증 명령을 읽는다.
+- **디자인 규칙**은 [`docs/design.md`](docs/design.md) — 화면·부품을 만들 때 정해진 디자인 값, 상태·경고 부품, 글꼴, 접근성 규칙을 따른다.
 - **용어**는 [`GLOSSARY.md`](GLOSSARY.md) — 코드·테스트·작업 카드·문서·PR에서 정해진 도메인 용어를 쓰고 `_Avoid_` 표현은 피한다.
 - **결정**은 [`docs/adr/`](docs/adr/) — 손대는 영역의 아키텍처 결정을 먼저 읽고, 기존 ADR과 충돌하면 임의로 바꾸지 말고 먼저 알린다.
 - **리뷰·테스트·티켓·인수인계·회고 규칙**은 [`docs/agents/`](docs/agents/) — 해당 작업을 수행할 때만 꺼내 읽는다.
