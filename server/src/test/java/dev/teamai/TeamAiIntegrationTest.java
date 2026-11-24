@@ -1,0 +1,330 @@
+package dev.teamai;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+import dev.teamai.ingest.EventService;
+import dev.teamai.ingest.EventView;
+import dev.teamai.ingest.IncomingEvent;
+import dev.teamai.session.SessionViews;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class TeamAiIntegrationTest {
+
+	@LocalServerPort
+	int port;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	RestClient http;
+
+	@BeforeEach
+	void setUp() {
+		http = RestClient.builder().baseUrl("http://localhost:" + port).build();
+	}
+
+	@Test
+	void teamKeysAreStoredAsHashesOnlyAndReissueRevokesOldKey() {
+		TeamInfo.Created team = createTeam("해시검증팀-" + UUID.randomUUID());
+		assertThat(team.teamKey()).startsWith("tai_t_");
+
+		String storedTeamHash = jdbc.queryForObject("select team_key_hash from team where id = ?", String.class,
+				team.id());
+		assertThat(storedTeamHash).isNotEqualTo(team.teamKey()).hasSize(64);
+
+		MemberInfo alice = addMember(team.id(), team.teamKey(), "민수", "claude-code");
+		TeamInfo.IssuedKey firstKey = issueKey(team.id(), alice.id(), team.teamKey());
+		assertThat(firstKey.key()).startsWith("tai_m_");
+
+		String storedMemberHash = jdbc.queryForObject(
+				"select key_hash from member_key where member_id = ? and revoked_at is null", String.class, alice.id());
+		assertThat(storedMemberHash).isNotEqualTo(firstKey.key()).hasSize(64);
+
+		// 팀원 키로는 팀원 추가나 키 발급 불가
+		assertThatThrownBy(() -> addMember(team.id(), firstKey.key(), "영희", "claude-code"))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+
+		// 키 재발급 시 기존 키는 즉시 폐기
+		TeamInfo.IssuedKey secondKey = issueKey(team.id(), alice.id(), team.teamKey());
+		assertThat(secondKey.key()).isNotEqualTo(firstKey.key());
+
+		assertThatThrownBy(() -> getMe(firstKey.key())).isInstanceOf(HttpClientErrorException.Unauthorized.class);
+		Map<String, Object> me = getMe(secondKey.key());
+		assertThat(me.get("kind")).isEqualTo("MEMBER");
+	}
+
+	@Test
+	void defaultFlowDoesNotStorePromptAndAggregatesSessionFilesTestsAndSummary() {
+		TeamInfo.Created team = createTeam("기록수집팀-" + UUID.randomUUID());
+		MemberInfo alice = addMember(team.id(), team.teamKey(), "지민", "claude-code");
+		MemberInfo bob = addMember(team.id(), team.teamKey(), "서준", "claude-code");
+		String aliceKey = issueKey(team.id(), alice.id(), team.teamKey()).key();
+		String bobKey = issueKey(team.id(), bob.id(), team.teamKey()).key();
+
+		String sessionId = "sess-" + UUID.randomUUID();
+		Instant t0 = Instant.now().minusSeconds(60);
+
+		// 1. SessionStart -> UserPromptSubmit(기본: prompt 미전송) -> Read(비변경) -> Edit(변경) -> Bash 테스트 성공/실패 -> Stop
+		sendEvent(aliceKey, new IncomingEvent("ev-1-" + sessionId, "SessionStart", "claude-code", sessionId, t0, null,
+				null, null, null, "startup", null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-2-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
+				t0.plusSeconds(5), null, null, null, null, null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-3-" + sessionId, "PostToolUse", "claude-code", sessionId,
+				t0.plusSeconds(10), "Read", "server/src/main/java/dev/teamai/TeamAiServerApplication.java", null, null,
+				null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-4-" + sessionId, "PostToolUse", "claude-code", sessionId,
+				t0.plusSeconds(15), "Edit", "server/src/main/java/dev/teamai/common/SecretMasker.java", null, null,
+				null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-5-" + sessionId, "PostToolUse", "claude-code", sessionId,
+				t0.plusSeconds(20), "Bash", null, "./gradlew test -Dpassword=topsecret", "passed", null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-6-" + sessionId, "PostToolUseFailure", "claude-code", sessionId,
+				t0.plusSeconds(25), "Bash", null, "./gradlew check", "failed", null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-7-" + sessionId, "Stop", "claude-code", sessionId, t0.plusSeconds(30),
+				null, null, null, null, null, null, null));
+
+		// 기본 설정에서는 DB에도 prompt가 전혀 저장되지 않는다.
+		Integer promptCountInDb = jdbc.queryForObject(
+				"select count(*) from agent_event where member_id = ? and session_id = ? and prompt is not null",
+				Integer.class, alice.id(), sessionId);
+		assertThat(promptCountInDb).isZero();
+
+		// 요약 저장: 본인 키로만 가능, 비밀 문자열은 마스킹된다.
+		assertThatThrownBy(() -> saveSummary(bobKey, sessionId, "남의 세션 요약 시도"))
+			.isInstanceOf(HttpClientErrorException.NotFound.class);
+		assertThatThrownBy(() -> saveSummary(team.teamKey(), sessionId, "팀 키 요약 시도"))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+
+		SessionViews.Item summarized = saveSummary(aliceKey, sessionId,
+				"비밀 마스킹 버그를 수정하고 테스트를 돌렸습니다. 토큰 sk-ant-secret12345678901234 는 제거했습니다.");
+		assertThat(summarized.summary()).contains("[REDACTED]").doesNotContain("sk-ant-secret12345678901234");
+
+		// 팀 세션 목록 조회: 바뀐 파일에 Edit만 포함(Read 제외), 테스트 결과 집계 확인
+		List<SessionViews.Item> sessions = listSessions(bobKey, team.id(), null);
+		assertThat(sessions).hasSize(1);
+		SessionViews.Item item = sessions.getFirst();
+		assertThat(item.sessionId()).isEqualTo(sessionId);
+		assertThat(item.memberName()).isEqualTo("지민");
+		assertThat(item.promptCount()).isEqualTo(1);
+		assertThat(item.toolCount()).isEqualTo(4);
+		assertThat(item.testsPassed()).isEqualTo(1);
+		assertThat(item.testsFailed()).isEqualTo(1);
+		assertThat(item.lastTestResult()).isEqualTo("failed");
+		assertThat(item.changedFiles()).containsExactly("server/src/main/java/dev/teamai/common/SecretMasker.java");
+		assertThat(item.endedAt()).isNotNull();
+		assertThat(item.closed()).isFalse();
+
+		// 세션 상세 조회: testCommand 내 password 마스킹 확인
+		SessionViews.Detail detail = sessionDetail(aliceKey, item.id());
+		assertThat(detail.owner()).isTrue();
+		assertThat(detail.testRuns()).hasSize(2);
+		assertThat(detail.testRuns().getFirst().command()).contains("password=[REDACTED]").doesNotContain("topsecret");
+		assertThat(detail.events()).allSatisfy(ev -> assertThat(ev.prompt()).isNull());
+
+		// 최근 이벤트 연결 확인 API
+		List<EventView> recent = recentEvents(aliceKey);
+		assertThat(recent).hasSize(7);
+	}
+
+	@Test
+	void promptRawTextIsVisibleOnlyToOwnerAndHiddenFromTeammatesAndTeamKey() {
+		TeamInfo.Created team = createTeam("프라이버시팀-" + UUID.randomUUID());
+		TeamInfo.Created otherTeam = createTeam("다른팀-" + UUID.randomUUID());
+		MemberInfo alice = addMember(team.id(), team.teamKey(), "하늘", "claude-code");
+		MemberInfo bob = addMember(team.id(), team.teamKey(), "바다", "claude-code");
+		MemberInfo outsider = addMember(otherTeam.id(), otherTeam.teamKey(), "외부인", "claude-code");
+
+		String aliceKey = issueKey(team.id(), alice.id(), team.teamKey()).key();
+		String bobKey = issueKey(team.id(), bob.id(), team.teamKey()).key();
+		String outsiderKey = issueKey(otherTeam.id(), outsider.id(), otherTeam.teamKey()).key();
+
+		String sessionId = "priv-" + UUID.randomUUID();
+		sendEvent(aliceKey, new IncomingEvent("p-1-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
+				Instant.now(), null, null, null, null, null, null,
+				"로그인 API 고쳐줘. 테스트용 password=secret_pw_123 야."));
+
+		UUID sessionPk = listSessions(aliceKey, team.id(), alice.id()).getFirst().id();
+
+		// 본인 키: owner=true, 마스킹된 원문 조회 가능
+		SessionViews.Detail aliceDetail = sessionDetail(aliceKey, sessionPk);
+		assertThat(aliceDetail.owner()).isTrue();
+		assertThat(aliceDetail.events().getFirst().prompt())
+			.contains("로그인 API 고쳐줘")
+			.contains("password=[REDACTED]")
+			.doesNotContain("secret_pw_123");
+
+		// 같은 팀 다른 팀원 키: owner=false, 원문은 null
+		SessionViews.Detail bobDetail = sessionDetail(bobKey, sessionPk);
+		assertThat(bobDetail.owner()).isFalse();
+		assertThat(bobDetail.events().getFirst().prompt()).isNull();
+
+		// 팀 키: owner=false, 원문은 null
+		SessionViews.Detail teamDetail = sessionDetail(team.teamKey(), sessionPk);
+		assertThat(teamDetail.owner()).isFalse();
+		assertThat(teamDetail.events().getFirst().prompt()).isNull();
+
+		// 다른 팀 키: 403 Forbidden
+		assertThatThrownBy(() -> sessionDetail(outsiderKey, sessionPk))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+	}
+
+	@Test
+	void batchIngestDeduplicatesOutboxReplaysAndAggregatesSessionCorrectly() {
+		TeamInfo.Created team = createTeam("배치팀-" + UUID.randomUUID());
+		MemberInfo member = addMember(team.id(), team.teamKey(), "도윤", "claude-code");
+		String memberKey = issueKey(team.id(), member.id(), team.teamKey()).key();
+
+		String sessionId = "batch-" + UUID.randomUUID();
+		Instant t0 = Instant.now().minusSeconds(40);
+		List<IncomingEvent> batch = List.of(
+				new IncomingEvent("b-1-" + sessionId, "SessionStart", "claude-code", sessionId, t0, null, null, null,
+						null, "startup", null, null),
+				new IncomingEvent("b-2-" + sessionId, "PostToolUse", "claude-code", sessionId, t0.plusSeconds(5),
+						"Write", "web/src/App.tsx", null, null, null, null, null),
+				new IncomingEvent("b-3-" + sessionId, "PostToolUse", "claude-code", sessionId, t0.plusSeconds(10),
+						"Edit", "web/src/App.tsx", null, null, null, null, null),
+				new IncomingEvent("b-4-" + sessionId, "SessionEnd", "claude-code", sessionId, t0.plusSeconds(15), null,
+						null, null, null, null, "exit", null),
+				new IncomingEvent("", "InvalidEvent", "claude-code", sessionId, t0, null, null, null, null, null, null,
+						null));
+
+		EventService.Result first = sendBatch(memberKey, batch);
+		assertThat(first.accepted()).isEqualTo(4);
+		assertThat(first.duplicates()).isZero();
+		assertThat(first.rejected()).isEqualTo(1);
+
+		// outbox 재전송 시 중복 이벤트는 무시되고 세션 집계가 중복 증가하지 않는다.
+		EventService.Result replay = sendBatch(memberKey, batch);
+		assertThat(replay.accepted()).isZero();
+		assertThat(replay.duplicates()).isEqualTo(4);
+		assertThat(replay.rejected()).isEqualTo(1);
+
+		SessionViews.Item item = listSessions(memberKey, team.id(), member.id()).getFirst();
+		assertThat(item.closed()).isTrue();
+		assertThat(item.toolCount()).isEqualTo(2);
+
+		SessionViews.Detail detail = sessionDetail(memberKey, item.id());
+		assertThat(detail.files()).hasSize(1);
+		assertThat(detail.files().getFirst().path()).isEqualTo("web/src/App.tsx");
+		assertThat(detail.files().getFirst().changeCount()).isEqualTo(2);
+	}
+
+	private TeamInfo.Created createTeam(String name) {
+		return http.post()
+			.uri("/api/teams")
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("name", name))
+			.retrieve()
+			.body(TeamInfo.Created.class);
+	}
+
+	private MemberInfo addMember(UUID teamId, String key, String name, String agent) {
+		return http.post()
+			.uri("/api/teams/{teamId}/members", teamId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("name", name, "agent", agent))
+			.retrieve()
+			.body(MemberInfo.class);
+	}
+
+	private TeamInfo.IssuedKey issueKey(UUID teamId, UUID memberId, String teamKey) {
+		return http.post()
+			.uri("/api/teams/{teamId}/members/{memberId}/keys", teamId, memberId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + teamKey)
+			.retrieve()
+			.body(TeamInfo.IssuedKey.class);
+	}
+
+	private Map<String, Object> getMe(String key) {
+		return http.get()
+			.uri("/api/me")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.retrieve()
+			.body(new ParameterizedTypeReference<>() {
+			});
+	}
+
+	private EventService.Result sendEvent(String memberKey, IncomingEvent event) {
+		var response = http.post()
+			.uri("/v1/events")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + memberKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(event)
+			.retrieve()
+			.toEntity(EventService.Result.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+		return response.getBody();
+	}
+
+	private EventService.Result sendBatch(String memberKey, List<IncomingEvent> events) {
+		return http.post()
+			.uri("/v1/events/batch")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + memberKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(events)
+			.retrieve()
+			.body(EventService.Result.class);
+	}
+
+	private List<EventView> recentEvents(String memberKey) {
+		return http.get()
+			.uri("/v1/events/recent?limit=30")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + memberKey)
+			.retrieve()
+			.body(new ParameterizedTypeReference<>() {
+			});
+	}
+
+	private List<SessionViews.Item> listSessions(String key, UUID teamId, UUID memberId) {
+		String uri = memberId == null ? "/api/teams/" + teamId + "/sessions"
+				: "/api/teams/" + teamId + "/sessions?memberId=" + memberId;
+		return http.get()
+			.uri(uri)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.retrieve()
+			.body(new ParameterizedTypeReference<>() {
+			});
+	}
+
+	private SessionViews.Detail sessionDetail(String key, UUID sessionPk) {
+		return http.get()
+			.uri("/api/sessions/{id}", sessionPk)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.retrieve()
+			.body(SessionViews.Detail.class);
+	}
+
+	private SessionViews.Item saveSummary(String key, String sessionId, String summary) {
+		return http.post()
+			.uri("/v1/sessions/{sessionId}/summary", sessionId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("summary", summary))
+			.retrieve()
+			.body(SessionViews.Item.class);
+	}
+
+}

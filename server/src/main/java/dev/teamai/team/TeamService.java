@@ -85,6 +85,9 @@ public class TeamService {
 
 	public List<MemberInfo> members(UUID teamId) {
 		List<Member> list = members.findByTeamIdOrderByCreatedAtAsc(teamId);
+		if (list.isEmpty()) {
+			return List.of();
+		}
 		Map<UUID, MemberKey> activeKeys = keys
 			.findByMemberIdInAndRevokedAtIsNull(list.stream().map(Member::getId).toList())
 			.stream()
