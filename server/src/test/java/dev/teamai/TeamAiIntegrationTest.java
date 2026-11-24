@@ -63,7 +63,7 @@ class TeamAiIntegrationTest {
 				"select key_hash from member_key where member_id = ? and revoked_at is null", String.class, alice.id());
 		assertThat(storedMemberHash).isNotEqualTo(firstKey.key()).hasSize(64);
 
-		// 팀원 키로는 팀원 추가나 키 발급 불가
+		// 기록 키로는 팀원 추가나 키 발급 불가
 		assertThatThrownBy(() -> addMember(team.id(), firstKey.key(), "영희", "claude-code"))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
 

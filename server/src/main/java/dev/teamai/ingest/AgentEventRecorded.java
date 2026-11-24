@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * 이벤트 하나가 저장된 뒤 발행되는 도메인 이벤트. session 모듈이 이를 받아 세션으로 묶는다.
- * 프롬프트 원문은 담지 않는다.
+ * 원문은 담지 않는다.
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult) {

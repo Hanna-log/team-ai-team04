@@ -21,7 +21,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
     e.preventDefault();
     const trimmed = keyInput.trim();
     if (!trimmed) {
-      setError('팀 키 또는 팀원 개인 키를 입력해 주세요.');
+      setError('팀 키 또는 기록 키를 입력해 주세요.');
       return;
     }
     setError(null);
@@ -115,17 +115,17 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
         {mode === 'connect' ? (
           <form onSubmit={handleConnectSubmit} className="stack">
             <label className="field">
-              <span>팀 키 또는 팀원 개인 키</span>
+              <span>팀 키 또는 기록 키</span>
               <input
                 type="password"
                 value={keyInput}
                 onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="tai_t_... (팀 관리용) 또는 tai_m_... (팀원 개인용)"
+                placeholder="tai_t_... (팀 키) 또는 tai_m_... (기록 키)"
                 autoComplete="off"
               />
             </label>
             <p className="help-text">
-              팀 키로 들어가면 팀원을 추가하고 키를 발급할 수 있으며, 팀원 개인 키로 들어가면 기록 연결 확인과 팀
+              팀 키로 들어가면 팀원을 추가하고 기록 키를 발급할 수 있으며, 기록 키로 들어가면 기록 연결 확인과 팀
               타임라인을 볼 수 있습니다.
             </p>
             <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -168,7 +168,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
               />
             </label>
             <p className="help-text">
-              팀을 만들면 팀원 추가와 개인 키 발급에 쓰는 팀 키(<code>tai_t_...</code>)가 한 번 발급됩니다.
+              팀을 만들면 팀원 추가와 기록 키 발급에 쓰는 팀 키(<code>tai_t_...</code>)가 한 번 발급됩니다.
             </p>
             <button type="submit" className="btn btn-primary" disabled={loading}>
               {loading ? '생성 중…' : '팀 만들기'}

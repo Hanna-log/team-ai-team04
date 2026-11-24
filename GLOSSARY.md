@@ -18,8 +18,8 @@ _Avoid_: 사용자, 유저, 계정, 개발자
 팀을 만들 때 한 번 발급되어 팀원 추가와 기록 키 발급에 쓰는 팀 관리용 키.
 _Avoid_: 관리자 비밀번호, 마스터 키, 어드민 토큰
 
-**기록 키** (`MemberKey`, `member_key`, `.teamai/key`):
-팀원마다 발급되는 개인 키로, 훅이 서버에 이벤트를 보낼 때와 본인 기록을 조회할 때 쓴다.
+**기록 키** (코드 이름: `MemberKey`, `member_key`, `.teamai/key`):
+팀원마다 발급되는 키로, 훅이 서버에 이벤트를 보낼 때와 기록을 조회할 때 쓴다.
 _Avoid_: 개인 키, 팀원 키, 팀원 개인 키, 멤버 키, API 키, 액세스 토큰
 
 ### 기록 수집과 프라이버시
@@ -28,11 +28,11 @@ _Avoid_: 개인 키, 팀원 키, 팀원 개인 키, 멤버 키, API 키, 액세�
 에이전트가 세션 시작, 도구 실행 전후, 종료 같은 정해진 시점에 자동으로 실행하는 명령.
 _Avoid_: 플러그인, 익스텐션, 웹훅, 콜백, 데몬
 
-**이벤트** (`AgentEvent`, `agent_event`, `IncomingEvent`, `EventView`):
+**이벤트** (코드 이름: `AgentEvent`, `agent_event`, `IncomingEvent`, `EventView` — 훅·JSON `eventId` ↔ DB `client_event_id`·`clientEventId`, 훅·JSON `event` ↔ DB `event_type`·`eventType`):
 훅이 서버로 보낸 하나의 작업 기록.
 _Avoid_: 로그, 액션, 텔레메트리, 핑
 
-**세션** (`AgentSession`, `agent_session`, `SessionViews`):
+**세션** (코드 이름: `AgentSession`, `agent_session`, `SessionViews` — 서버 세션 기본 키 `id`·`sessionPk`·REST `/api/sessions/{id}` ↔ 에이전트 세션 식별자 `sessionId`):
 팀원이 코딩 에이전트를 한 번 켜서 끄기까지의 작업 묶음.
 _Avoid_: 스레드, 대화방, 런(run), 작업 기록
 
@@ -40,13 +40,13 @@ _Avoid_: 스레드, 대화방, 런(run), 작업 기록
 세션이 끝날 때 팀원 본인의 에이전트가 만든 짧은 한국어 요약.
 _Avoid_: AI 리포트, 회고록, 커밋 요약, 자동 일지
 
-**원문** (`AgentEvent.prompt`, `agent_event.prompt`, `transcript_path`):
-팀원이 AI에게 보낸 프롬프트와 AI의 답 그대로.
-_Avoid_: 전문, 로우 데이터, 원본 로그, 채팅 내역
+**원문** (코드 이름: `AgentEvent.prompt`, `agent_event.prompt`, `IncomingEvent.prompt`, `EventView.prompt`):
+팀원이 AI에게 보낸 프롬프트 그대로(AI의 답은 포함하지 않음).
+_Avoid_: 프롬프트 원문, 전문, 로우 데이터, 원본 로그, 채팅 내역
 
-**원문 공유** (`sharePrompts` in `.teamai/local.json`):
-원문을 서버로 보내기로 팀원이 직접 고른 상태.
-_Avoid_: 프롬프트 공개, 전체 공유, 로깅 허용, 감시 모드
+**원문 공유** (코드 이름: `.teamai/local.json`의 `sharePrompts`):
+원문을 서버로 보내 팀이 볼 수 있게 팀원이 고른 상태.
+_Avoid_: 원문 전송, 프롬프트 공개, 전체 공유, 로깅 허용, 감시 모드
 
 **아웃박스** (`.teamai/outbox.jsonl`):
 서버로 못 보낸 이벤트를 임시로 쌓아 두는 로컬 파일.

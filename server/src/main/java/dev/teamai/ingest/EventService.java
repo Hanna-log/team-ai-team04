@@ -51,7 +51,7 @@ public class EventService {
 	}
 
 	/**
-	 * 팀원 키로 들어온 이벤트를 저장한다. 같은 eventId는 한 번만 저장한다(outbox 재전송 대비). 형식이 틀린 이벤트는 건너뛰고
+	 * 기록 키로 들어온 이벤트를 저장한다. 같은 eventId는 한 번만 저장한다(아웃박스 재전송 대비). 형식이 틀린 이벤트는 건너뛰고
 	 * rejected로 센다.
 	 */
 	@Transactional

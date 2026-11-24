@@ -15,7 +15,7 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 | 모듈 | 역할 | 허용 의존성 |
 |---|---|---|
 | `common` | `ApiException`, `SecretMasker`, 전역 오류 핸들러, CORS 설정 | 없음 |
-| `team` | 팀 생성, 팀원 추가, 팀원 키 발급/폐기, Bearer 키 해석(`Caller`) | `common` |
+| `team` | 팀 생성, 팀원 추가, 기록 키 발급/폐기, Bearer 키 해석(`Caller`) | `common` |
 | `ingest` | `POST /v1/events`, `POST /v1/events/batch`, `GET /v1/events/recent`, `AgentEventRecorded` 발행 | `common`, `team` |
 | `session` | `AgentEventRecorded` 동기 프로젝션(`SessionProjector`), 세션 목록/상세, 요약 저장(`POST /v1/sessions/{id}/summary`) | `common`, `team`, `ingest` |
 
@@ -27,8 +27,8 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 
 ### 2.2 인증·권한 모델 (1단계 단순화)
 1단계는 별도 로그인 없이 2종류의 Bearer 키로 구분한다.
-- **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 팀원 개인 키 발급/재발급, 팀 전체 세션 목록/상세(요약만, 원문 없음) 조회 가능.
-- **팀원 개인 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 기존 키 즉시 폐기). 훅 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회(본인 세션에 한해 저장된 프롬프트 원문 포함, 타 팀원 세션은 원문 제거).
+- **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 기록 키 발급/재발급, 팀 전체 세션 목록/상세(원문 공유를 켠 원문 포함) 조회 가능.
+- **기록 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 기존 키 즉시 폐기). 훅 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회(원문 공유를 켠 원문 포함).
 - 두 키 모두 32자(약 190비트 엔트로피) 무작위 문자열이며 서버 DB에는 SHA-256 해시만 저장한다.
 
 ### 2.3 인계 시 확인 및 수정 사항
@@ -45,11 +45,11 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
    - Vite 개발 서버(`http://localhost:5173`) 프록시 외에 직접 호출에도 동작하도록 `dev.teamai.common.web.CorsConfig`를 추가한다.
 
 ### 2.4 Claude Code 훅 및 백그라운드 요약 설계
-- `.claude/settings.json`: 공용 설정 파일(개인 키 없음). `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/send.sh" <event>`를 호출한다.
+- `.claude/settings.json`: 공용 설정 파일(기록 키 없음). `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/send.sh" <event>`를 호출한다.
 - `.teamai/hooks/lib.py`: macOS·Linux 기본 `python3` 표준 라이브러리만 쓰는 공용 헬퍼. 초기 구현에서 `send.sh` 내 heredoc(`python3 - <<'PY'`)이 macOS 기본 Bash 3.2 파서 및 `stdin` 파이프 점유 충돌을 일으키는 문제를 E2E 검증에서 발견하여, `send.sh`와 `summarize.sh`가 공통으로 호출하는 별도 헬퍼 `lib.py`로 분리했다.
 - `.teamai/hooks/send.sh`:
   - `TEAMAI_SUMMARY=1`이면 즉시 `exit 0`으로 종료해 요약용 `claude -p` 세션이 다시 기록되는 무한 루프를 차단한다.
-  - 개인 키는 `TEAMAI_KEY` 환경 변수 또는 gitignore된 `.teamai/key`에서 읽는다. 키가 없으면 조용히 종료한다.
+  - 기록 키는 `TEAMAI_KEY` 환경 변수 또는 gitignore된 `.teamai/key`에서 읽는다. 키가 없으면 조용히 종료한다.
   - macOS·Linux 기본 도구(`bash`, `curl`, `python3` 표준 라이브러리)만 사용한다.
   - `UserPromptSubmit`의 `prompt`는 `.teamai/local.json`에 `"sharePrompts": true`가 명시된 경우에만 전송한다.
   - 전송 전 클라이언트 측에서 서버 `SecretMasker`와 동일한 패턴으로 비밀 문자열을 `[REDACTED]`로 마스킹한다.
@@ -61,10 +61,10 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 ### 2.5 웹 UI 설계 (`web/`)
 - Node 20.12.1 호환을 위해 Vite 6.4.6 + React 19.3.1 + TypeScript 5.8.3 + Vitest 3.2.7을 사용한다(시스템 전역 설치 없음).
 - 한국어 UI로 다음 화면을 제공한다:
-  1. 접속/시작 화면 (팀 만들기 + 팀 키/팀원 키 입력 + "무엇이 기록되고 무엇이 공유되는지" 안내)
-  2. 팀·키 관리 화면 (팀원 추가, 개인 키 발급/재발급, `.teamai/key` 설정 방법 및 프라이버시 안내를 한 화면에 표시)
+  1. 접속/시작 화면 (팀 만들기 + 팀 키/기록 키 입력 + "무엇이 기록되고 무엇이 공유되는지" 안내)
+  2. 팀·키 관리 화면 (팀원 추가, 기록 키 발급/재발급, `.teamai/key` 설정 방법 및 프라이버시 안내를 한 화면에 표시)
   3. 기록 연결 확인 화면 (`GET /v1/events/recent`로 내 키의 최근 이벤트 확인)
-  4. 팀 기록 화면 (팀원별 필터, 세션 타임라인 카드, 세션 상세: 요약·바뀐 파일·테스트 결과·이벤트 타임라인, 본인 세션에만 원문 표시)
+  4. 팀 기록 화면 (팀원별 필터, 세션 타임라인 카드, 세션 상세: 요약·바뀐 파일·테스트 결과·이벤트 타임라인, 원문 공유를 켠 원문 표시)
 
 ## 3. 구현 및 완료 조건 체크리스트
 
@@ -86,14 +86,14 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 ### 완료 조건 3: 끝에서 끝까지(E2E) 검증
 - [x] `.claude/settings.json`, `.teamai/hooks/send.sh`, `.teamai/hooks/summarize.sh`, `.teamai/hooks/lib.py` 작성
 - [x] 로컬 PostgreSQL(`docker compose up -d`) + Spring Boot 서버 + Vite 웹 기동
-- [x] 팀·팀원 생성 및 개인 키 발급
+- [x] 팀·팀원 생성 및 기록 키 발급
 - [x] Claude Code 훅 형식 샘플 JSON을 `send.sh`에 파이프 입력 (`SessionStart` → `UserPromptSubmit` → `PostToolUse` → `Stop`)
 - [x] API 및 실제 렌더링된 웹 화면(Orca 헤드리스 브라우저, 콘솔 오류 0건)에서 세션·이벤트 표시 확인
 - [x] 서버 중단 상태에서 `send.sh` 실행(차단 없이 exit 0) → `.teamai/outbox.jsonl` 2건 적재 → 서버 재기동 후 `SessionEnd` 훅에서 일괄 재전송 및 outbox 비워짐 확인
 
-### 완료 조건 4: 기본 설정 프롬프트 원문 비저장 확인
+### 완료 조건 4: 기본 설정 원문 비저장 확인
 - [x] 통합 테스트 및 E2E PostgreSQL 직접 조회에서 `sharePrompts` 미설정 시 `prompt`가 전부 `NULL`임을 검증
-- [x] `sharePrompts: true` 옵트인 시 마스킹 저장 및 본인 키 전용 조회(타 팀원·팀 키에는 `null`) 검증
+- [x] `sharePrompts: true`(원문 공유) 옵트인 시 마스킹 저장 및 같은 팀(팀원·팀 키) 조회 허용, 다른 팀 차단 검증
 
 ### 완료 조건 5: 문서 및 프로젝트 기준
 - [x] `.teamai/standards.md` 작성 및 `CLAUDE.md` 연결

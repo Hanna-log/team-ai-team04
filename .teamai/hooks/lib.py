@@ -301,7 +301,7 @@ def read_transcript(path):
             continue
         parts = extract_content(msg.get("content"))
         if parts:
-            label = "사용자" if role == "user" else "에이전트"
+            label = "팀원" if role == "user" else "에이전트"
             entries.append(f"{label}: " + " ".join(parts)[:600])
     if not parsed_any:
         entries.append(raw[:12000])
@@ -317,7 +317,7 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
         return 0
 
     prompt = (
-        "다음은 개발자와 코딩 에이전트의 작업 기록 발췌입니다. "
+        "다음은 팀원과 코딩 에이전트의 작업 기록 발췌입니다. "
         "팀원이 한눈에 파악할 수 있도록 한국어로 3~5줄 이내의 짧은 요약을 작성하세요.\n"
         "포함할 내용:\n"
         "1) 무엇을 요청했는지\n"

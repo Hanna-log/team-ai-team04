@@ -8,7 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** 팀원 개인 키. 원문은 저장하지 않고 SHA-256 해시와 앞 몇 글자(식별용)만 저장한다. */
+/** 기록 키. 키 평문은 저장하지 않고 SHA-256 해시와 앞 몇 글자(식별용)만 저장한다. */
 @Entity
 @Table(name = "member_key")
 public class MemberKey {

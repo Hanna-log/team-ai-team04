@@ -18,13 +18,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}, apiKey?: string): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, accessKey?: string): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (apiKey) {
-    headers.set('Authorization', `Bearer ${apiKey.trim()}`);
+  if (accessKey) {
+    headers.set('Authorization', `Bearer ${accessKey.trim()}`);
   }
 
   let response: Response;

@@ -11,7 +11,7 @@ const STORAGE_KEY = 'teamai_access_key';
 type Tab = 'timeline' | 'check' | 'team';
 
 export function App() {
-  const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
+  const [accessKey, setAccessKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
   const [tab, setTab] = useState<Tab>('timeline');
@@ -22,7 +22,7 @@ export function App() {
     const profile = await api.getMe(key);
     const memberList = await api.listMembers(profile.team.id, key);
     localStorage.setItem(STORAGE_KEY, key);
-    setApiKey(key);
+    setAccessKey(key);
     setMe(profile);
     setMembers(memberList);
     setConnectError(null);
@@ -30,16 +30,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!apiKey) {
+    if (!accessKey) {
       setBooting(false);
       return;
     }
     let cancelled = false;
-    loadSession(apiKey)
+    loadSession(accessKey)
       .catch((err) => {
         if (cancelled) return;
         localStorage.removeItem(STORAGE_KEY);
-        setApiKey('');
+        setAccessKey('');
         setMe(null);
         setConnectError(err instanceof ApiError ? err.message : '저장된 키가 유효하지 않습니다.');
       })
@@ -54,14 +54,14 @@ export function App() {
   }, []);
 
   const refreshMembers = useCallback(async () => {
-    if (!me || !apiKey) return;
-    const list = await api.listMembers(me.team.id, apiKey);
+    if (!me || !accessKey) return;
+    const list = await api.listMembers(me.team.id, accessKey);
     setMembers(list);
-  }, [me, apiKey]);
+  }, [me, accessKey]);
 
   function handleDisconnect() {
     localStorage.removeItem(STORAGE_KEY);
-    setApiKey('');
+    setAccessKey('');
     setMe(null);
     setMembers([]);
     setConnectError(null);
@@ -123,12 +123,12 @@ export function App() {
       </header>
 
       <main className="main-content">
-        {tab === 'timeline' && <TeamTimelineTab me={me} apiKey={apiKey} members={members} />}
-        {tab === 'check' && <ConnectionCheckTab me={me} apiKey={apiKey} />}
+        {tab === 'timeline' && <TeamTimelineTab me={me} accessKey={accessKey} members={members} />}
+        {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
         {tab === 'team' && (
           <TeamManagementTab
             me={me}
-            apiKey={apiKey}
+            accessKey={accessKey}
             members={members}
             onMembersChanged={refreshMembers}
             onSwitchKey={loadSession}

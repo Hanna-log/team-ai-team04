@@ -96,7 +96,7 @@ public class TeamService {
 	}
 
 	/**
-	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 팀원 키를 모두 받는다.
+	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 기록 키를 모두 받는다.
 	 * @throws ApiException 401 키가 없거나 올바르지 않을 때
 	 */
 	public Caller resolve(String authorizationHeader) {
@@ -112,7 +112,7 @@ public class TeamService {
 			.orElseThrow(ApiException::unauthorized);
 	}
 
-	/** 팀원 개인 키만 받는다(이벤트 전송, 요약 저장용). */
+	/** 기록 키만 받는다(이벤트 전송, 세션 요약 저장용). */
 	public Caller resolveMember(String authorizationHeader) {
 		return resolve(authorizationHeader).requireMemberKey();
 	}

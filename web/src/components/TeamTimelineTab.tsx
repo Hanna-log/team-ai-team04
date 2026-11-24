@@ -5,14 +5,14 @@ import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../type
 
 interface TeamTimelineTabProps {
   me: MeResponse;
-  apiKey: string;
+  accessKey: string;
   members: MemberInfo[];
 }
 
-export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
+export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [selectedSessionPk, setSelectedSessionPk] = useState<string | null>(null);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -22,9 +22,9 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
     setLoadingList(true);
     setError(null);
     try {
-      const list = await api.listSessions(me.team.id, apiKey, selectedMemberId, 50);
+      const list = await api.listSessions(me.team.id, accessKey, selectedMemberId, 50);
       setSessions(list);
-      setSelectedSessionId((current) => {
+      setSelectedSessionPk((current) => {
         if (current && list.some((s) => s.id === current)) return current;
         return list.length > 0 ? list[0].id : null;
       });
@@ -33,21 +33,21 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
     } finally {
       setLoadingList(false);
     }
-  }, [me.team.id, apiKey, selectedMemberId]);
+  }, [me.team.id, accessKey, selectedMemberId]);
 
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
 
   useEffect(() => {
-    if (!selectedSessionId) {
+    if (!selectedSessionPk) {
       setDetail(null);
       return;
     }
     let cancelled = false;
     setLoadingDetail(true);
     api
-      .getSessionDetail(selectedSessionId, apiKey)
+      .getSessionDetail(selectedSessionPk, accessKey)
       .then((res) => {
         if (!cancelled) setDetail(res);
       })
@@ -62,7 +62,7 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [selectedSessionId, apiKey]);
+  }, [selectedSessionPk, accessKey]);
 
   return (
     <div className="stack-lg">
@@ -108,13 +108,13 @@ export function TeamTimelineTab({ me, apiKey, members }: TeamTimelineTabProps) {
         <div className="timeline-layout">
           <section className="session-list" aria-label="세션 목록">
             {sessions.map((s) => {
-              const isSelected = s.id === selectedSessionId;
+              const isSelected = s.id === selectedSessionPk;
               return (
                 <button
                   key={s.id}
                   type="button"
                   className={`session-card ${isSelected ? 'selected' : ''}`}
-                  onClick={() => setSelectedSessionId(s.id)}
+                  onClick={() => setSelectedSessionPk(s.id)}
                 >
                   <div className="session-card-top">
                     <div className="row-wrap">

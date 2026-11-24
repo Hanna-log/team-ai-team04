@@ -6,7 +6,7 @@ import { PrivacyNotice } from './PrivacyNotice';
 
 interface TeamManagementTabProps {
   me: MeResponse;
-  apiKey: string;
+  accessKey: string;
   members: MemberInfo[];
   onMembersChanged: () => Promise<void>;
   onSwitchKey: (newKey: string) => Promise<void>;
@@ -14,7 +14,7 @@ interface TeamManagementTabProps {
 
 export function TeamManagementTab({
   me,
-  apiKey,
+  accessKey,
   members,
   onMembersChanged,
   onSwitchKey,
@@ -39,11 +39,11 @@ export function TeamManagementTab({
     setError(null);
     setSubmitting(true);
     try {
-      const added = await api.addMember(me.team.id, trimmed, agent, apiKey);
+      const added = await api.addMember(me.team.id, trimmed, agent, accessKey);
       setName('');
       await onMembersChanged();
-      // 팀원 추가 직후 바로 키를 발급해 한 화면에서 연결 안내까지 보여준다.
-      const keyResult = await api.issueKey(me.team.id, added.id, apiKey);
+      // 팀원 추가 직후 바로 기록 키를 발급해 한 화면에서 연결 안내까지 보여준다.
+      const keyResult = await api.issueKey(me.team.id, added.id, accessKey);
       setIssued(keyResult);
       await onMembersChanged();
     } catch (err) {
@@ -57,7 +57,7 @@ export function TeamManagementTab({
     setError(null);
     setBusyMemberId(memberId);
     try {
-      const keyResult = await api.issueKey(me.team.id, memberId, apiKey);
+      const keyResult = await api.issueKey(me.team.id, memberId, accessKey);
       setIssued(keyResult);
       await onMembersChanged();
     } catch (err) {
@@ -79,7 +79,7 @@ export function TeamManagementTab({
 
   const setupCommand = issued
     ? `mkdir -p .teamai && printf '%s\\n' '${issued.key}' > .teamai/key`
-    : "mkdir -p .teamai && printf '%s\\n' '<발급받은_개인_키>' > .teamai/key";
+    : "mkdir -p .teamai && printf '%s\\n' '<발급받은_기록_키>' > .teamai/key";
 
   return (
     <div className="stack-lg">
@@ -90,11 +90,11 @@ export function TeamManagementTab({
       )}
 
       {issued && (
-        <section className="card highlight-card" aria-label="발급된 개인 키 및 연결 안내">
+        <section className="card highlight-card" aria-label="발급된 기록 키 및 연결 안내">
           <div className="card-head">
             <div>
               <span className="badge badge-warn">1회만 표시</span>
-              <h2>{issued.memberName} 님의 개인 키가 발급되었습니다</h2>
+              <h2>{issued.memberName} 님의 기록 키가 발급되었습니다</h2>
             </div>
             <button type="button" className="btn btn-ghost" onClick={() => setIssued(null)}>
               닫기
@@ -106,7 +106,7 @@ export function TeamManagementTab({
           </p>
 
           <div className="secret-box">
-            <div className="secret-label">팀원 개인 키</div>
+            <div className="secret-label">기록 키</div>
             <code className="secret-value">{issued.key}</code>
             <div className="row-actions">
               <button type="button" className="btn btn-secondary" onClick={() => copy('raw-key', issued.key)}>
@@ -117,7 +117,7 @@ export function TeamManagementTab({
                 className="btn btn-ghost"
                 onClick={() => onSwitchKey(issued.key)}
               >
-                이 팀원 키로 화면 전환
+                이 기록 키로 화면 전환
               </button>
             </div>
           </div>
@@ -136,7 +136,7 @@ export function TeamManagementTab({
                 </div>
               </li>
               <li>
-                서버 주소가 <code>http://localhost:8080</code>이 아니거나 프롬프트 원문 저장·요약 옵션을 바꾸려면
+                서버 주소가 <code>http://localhost:8080</code>이 아니거나 원문 공유·세션 요약 옵션을 바꾸려면
                 <code>.teamai/local.json</code>에 선택 설정을 넣습니다.
                 <pre className="code-pre">{`{
   "serverUrl": "http://localhost:8080",
@@ -171,7 +171,7 @@ export function TeamManagementTab({
                   <tr>
                     <th>이름</th>
                     <th>에이전트</th>
-                    <th>개인 키 상태</th>
+                    <th>기록 키 상태</th>
                     {isTeamAdmin && <th>관리</th>}
                   </tr>
                 </thead>
@@ -217,9 +217,9 @@ export function TeamManagementTab({
         <section className="card">
           {isTeamAdmin ? (
             <>
-              <h2>팀원 추가 및 개인 키 발급</h2>
+              <h2>팀원 추가 및 기록 키 발급</h2>
               <p className="muted-sm">
-                팀원을 추가하면 개인 키가 즉시 발급되며, 위 안내 영역에서 <code>.teamai/key</code> 설정 방법까지 한
+                팀원을 추가하면 기록 키가 즉시 발급되며, 위 안내 영역에서 <code>.teamai/key</code> 설정 방법까지 한
                 번에 확인할 수 있습니다.
               </p>
               <form onSubmit={handleAddMember} className="stack mt-md">
@@ -250,13 +250,13 @@ export function TeamManagementTab({
             <>
               <h2>내 훅 연결 방법</h2>
               <p className="muted-sm">
-                현재 팀원 개인 키로 접속 중입니다. 팀원 추가와 키 재발급은 팀 키(<code>tai_t_...</code>)로 접속한
-                관리자만 수행할 수 있습니다.
+                현재 기록 키로 접속 중입니다. 팀원 추가와 키 재발급은 팀 키(<code>tai_t_...</code>)로 접속한
+                경우에만 수행할 수 있습니다.
               </p>
               <div className="setup-steps mt-md">
                 <ol>
                   <li>
-                    저장소 루트에서 <code>.teamai/key</code> 파일에 발급받은 개인 키를 저장합니다.
+                    저장소 루트에서 <code>.teamai/key</code> 파일에 발급받은 기록 키를 저장합니다.
                     <div className="code-block">
                       <code>{setupCommand}</code>
                       <button type="button" className="btn btn-xs" onClick={() => copy('member-cmd', setupCommand)}>

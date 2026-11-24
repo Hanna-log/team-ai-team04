@@ -5,12 +5,12 @@ import type { EventView, MeResponse } from '../types';
 
 interface ConnectionCheckTabProps {
   me: MeResponse;
-  apiKey: string;
+  accessKey: string;
 }
 
-export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
+export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
   const [memberKeyInput, setMemberKeyInput] = useState('');
-  const [activeMemberKey, setActiveMemberKey] = useState<string>(me.kind === 'MEMBER' ? apiKey : '');
+  const [activeMemberKey, setActiveMemberKey] = useState<string>(me.kind === 'MEMBER' ? accessKey : '');
   const [events, setEvents] = useState<EventView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,16 +33,16 @@ export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
 
   useEffect(() => {
     if (me.kind === 'MEMBER') {
-      setActiveMemberKey(apiKey);
-      void loadRecent(apiKey);
+      setActiveMemberKey(accessKey);
+      void loadRecent(accessKey);
     }
-  }, [me.kind, apiKey, loadRecent]);
+  }, [me.kind, accessKey, loadRecent]);
 
   function handleCheckCustomKey(e: FormEvent) {
     e.preventDefault();
     const trimmed = memberKeyInput.trim();
     if (!trimmed) {
-      setError('확인할 팀원 개인 키(tai_m_...)를 입력해 주세요.');
+      setError('확인할 기록 키(tai_m_...)를 입력해 주세요.');
       return;
     }
     setActiveMemberKey(trimmed);
@@ -56,7 +56,7 @@ export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
           <div>
             <h2>기록 연결 확인</h2>
             <p className="muted-sm">
-              개인 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
+              기록 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
               표시됩니다.
             </p>
           </div>
@@ -78,7 +78,7 @@ export function ConnectionCheckTab({ me, apiKey }: ConnectionCheckTabProps) {
               type="password"
               value={memberKeyInput}
               onChange={(e) => setMemberKeyInput(e.target.value)}
-              placeholder="확인할 팀원 개인 키 입력 (tai_m_...)"
+              placeholder="확인할 기록 키 입력 (tai_m_...)"
               autoComplete="off"
             />
             <button type="submit" className="btn btn-primary" disabled={loading}>

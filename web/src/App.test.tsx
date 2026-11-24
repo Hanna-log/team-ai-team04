@@ -50,7 +50,7 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
-  it('팀 키로 접속하면 팀원을 추가하고 개인 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
+  it('팀 키로 접속하면 팀원을 추가하고 기록 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
     const members: Array<Record<string, unknown>> = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -94,13 +94,13 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
 
     await waitFor(() => {
-      expect(screen.getByText('팀원 추가 및 개인 키 발급')).toBeInTheDocument();
+      expect(screen.getByText('팀원 추가 및 기록 키 발급')).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByLabelText('팀원 이름'), { target: { value: '김민수' } });
@@ -209,7 +209,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -220,7 +220,7 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
-  it('팀원 키로 접속 시 타인 세션에는 원문 비공개 안내를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
+  it('기록 키로 접속 시 원문 공유가 꺼진 세션에는 안내 문구를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/me') {
@@ -345,7 +345,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
