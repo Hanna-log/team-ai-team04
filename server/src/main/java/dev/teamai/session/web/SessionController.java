@@ -1,0 +1,58 @@
+package dev.teamai.session.web;
+
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import dev.teamai.session.SessionService;
+import dev.teamai.session.SessionViews;
+import dev.teamai.team.TeamService;
+
+@RestController
+class SessionController {
+
+	private final TeamService teams;
+
+	private final SessionService sessions;
+
+	SessionController(TeamService teams, SessionService sessions) {
+		this.teams = teams;
+		this.sessions = sessions;
+	}
+
+	record SummaryRequest(@NotBlank @Size(max = 20_000) String summary) {
+	}
+
+	@GetMapping("/api/teams/{teamId}/sessions")
+	List<SessionViews.Item> list(@PathVariable UUID teamId, @RequestParam(required = false) UUID memberId,
+			@RequestParam(defaultValue = "50") int limit,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.list(teams.resolve(auth), teamId, memberId, limit);
+	}
+
+	@GetMapping("/api/sessions/{id}")
+	SessionViews.Detail detail(@PathVariable UUID id,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.detail(teams.resolve(auth), id);
+	}
+
+	/** 훅이 백그라운드로 만든 세션 요약을 저장한다. {sessionId}는 Claude Code의 session_id. */
+	@PostMapping("/v1/sessions/{sessionId}/summary")
+	SessionViews.Item summary(@PathVariable String sessionId, @Valid @RequestBody SummaryRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.saveSummary(teams.resolveMember(auth), sessionId, request.summary());
+	}
+
+}

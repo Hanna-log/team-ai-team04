@@ -1,0 +1,122 @@
+package dev.teamai.session;
+
+import java.time.Clock;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import dev.teamai.common.ApiException;
+import dev.teamai.common.SecretMasker;
+import dev.teamai.ingest.EventService;
+import dev.teamai.ingest.EventView;
+import dev.teamai.session.internal.AgentSession;
+import dev.teamai.session.internal.AgentSessionRepository;
+import dev.teamai.session.internal.SessionFile;
+import dev.teamai.session.internal.SessionTestRun;
+import dev.teamai.team.Caller;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamService;
+
+/** session 모듈의 공개 API: 세션 목록·상세 조회와 요약 저장. */
+@Service
+@Transactional(readOnly = true)
+public class SessionService {
+
+	static final int MAX_SUMMARY = 4_000;
+
+	private final AgentSessionRepository sessions;
+
+	private final TeamService teams;
+
+	private final EventService events;
+
+	private final Clock clock;
+
+	SessionService(AgentSessionRepository sessions, TeamService teams, EventService events, Optional<Clock> clock) {
+		this.sessions = sessions;
+		this.teams = teams;
+		this.events = events;
+		this.clock = clock.orElse(Clock.systemUTC());
+	}
+
+	/** 팀 전체 또는 팀원 한 명의 세션 목록(최근 활동순). 팀 키와 같은 팀 팀원 키 모두 볼 수 있다. */
+	public List<SessionViews.Item> list(Caller caller, UUID teamId, UUID memberId, int limit) {
+		caller.requireTeam(teamId);
+		Limit max = Limit.of(Math.clamp(limit, 1, 200));
+		List<AgentSession> found = memberId == null ? sessions.findByTeamIdOrderByLastEventAtDesc(teamId, max)
+				: sessions.findByTeamIdAndMemberIdOrderByLastEventAtDesc(teamId, memberId, max);
+		return toItems(teamId, found);
+	}
+
+	public SessionViews.Detail detail(Caller caller, UUID sessionPk) {
+		AgentSession session = sessions.findById(sessionPk)
+			.orElseThrow(() -> ApiException.notFound("세션을 찾을 수 없습니다."));
+		caller.requireTeam(session.getTeamId());
+		boolean owner = caller.isMember(session.getMemberId());
+		List<UUID> pk = List.of(session.getId());
+		List<SessionViews.FileChange> files = sessions.findFiles(pk)
+			.stream()
+			.map(f -> new SessionViews.FileChange(f.getPath(), f.getChangeCount(), f.getLastChangedAt()))
+			.toList();
+		List<SessionViews.TestRun> testRuns = sessions.findTestRuns(pk)
+			.stream()
+			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
+			.toList();
+		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId())
+			.stream()
+			.map(e -> owner ? e : e.withoutPrompt())
+			.toList();
+		SessionViews.Item item = toItems(session.getTeamId(), List.of(session)).getFirst();
+		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
+	}
+
+	/** 요약 저장. 세션 주인의 개인 키로만 쓸 수 있다. */
+	@Transactional
+	public SessionViews.Item saveSummary(Caller caller, String sessionId, String summary) {
+		caller.requireMemberKey();
+		AgentSession session = sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId)
+			.orElseThrow(() -> ApiException.notFound("내 키로 기록된 세션이 아닙니다."));
+		String cleaned = summary == null ? null : summary.strip();
+		if (cleaned == null || cleaned.isEmpty()) {
+			throw ApiException.badRequest("요약이 비어 있습니다.");
+		}
+		session.updateSummary(SecretMasker.maskAndTruncate(cleaned, MAX_SUMMARY), clock.instant());
+		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
+	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found) {
+		if (found.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, String> names = teams.members(teamId)
+			.stream()
+			.collect(Collectors.toMap(MemberInfo::id, MemberInfo::name));
+		List<UUID> pks = found.stream().map(AgentSession::getId).toList();
+		Map<UUID, List<String>> files = sessions.findFiles(pks)
+			.stream()
+			.collect(Collectors.groupingBy(SessionFile::getSessionPk,
+					Collectors.mapping(SessionFile::getPath, Collectors.toList())));
+		Map<UUID, SessionTestRun> lastTest = sessions.findTestRuns(pks)
+			.stream()
+			.collect(Collectors.toMap(SessionTestRun::getSessionPk, Function.identity(),
+					(a, b) -> b.getOccurredAt().isBefore(a.getOccurredAt()) ? a : b));
+		return found.stream()
+			.sorted(Comparator.comparing(AgentSession::getLastEventAt).reversed())
+			.map(s -> new SessionViews.Item(s.getId(), s.getSessionId(), s.getMemberId(),
+					names.getOrDefault(s.getMemberId(), "(알 수 없음)"), s.getAgent(), s.getStartedAt(),
+					s.getEndedAt(), s.isClosed(), s.getLastEventAt(), s.getPromptCount(), s.getToolCount(),
+					s.getTestsPassed(), s.getTestsFailed(),
+					Optional.ofNullable(lastTest.get(s.getId())).map(SessionTestRun::getResult).orElse(null),
+					s.getSummary(), s.getSummaryAt(), files.getOrDefault(s.getId(), List.of())))
+			.toList();
+	}
+
+}

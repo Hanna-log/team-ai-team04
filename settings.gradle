@@ -1,0 +1,8 @@
+plugins {
+	// Java 25 툴체인이 로컬에 없으면 Gradle이 ~/.gradle/jdks 아래로 자동 내려받는다.
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'team-ai'
+
+include 'server'

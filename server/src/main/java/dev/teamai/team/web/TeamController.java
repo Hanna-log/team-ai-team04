@@ -1,0 +1,85 @@
+package dev.teamai.team.web;
+
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import dev.teamai.team.Caller;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamInfo;
+import dev.teamai.team.TeamService;
+
+@RestController
+class TeamController {
+
+	private final TeamService teams;
+
+	TeamController(TeamService teams) {
+		this.teams = teams;
+	}
+
+	record CreateTeamRequest(@NotBlank @Size(max = 100) String name) {
+	}
+
+	record AddMemberRequest(@NotBlank @Size(max = 50) String name, @NotBlank String agent) {
+	}
+
+	/** 키 하나로 내가 누구인지 확인한다. 웹 화면이 접속할 때 쓴다. */
+	record Me(String kind, TeamInfo team, MemberInfo member) {
+	}
+
+	@PostMapping("/api/teams")
+	@ResponseStatus(HttpStatus.CREATED)
+	TeamInfo.Created createTeam(@Valid @RequestBody CreateTeamRequest request) {
+		return teams.createTeam(request.name());
+	}
+
+	@GetMapping("/api/me")
+	Me me(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		Caller caller = teams.resolve(auth);
+		TeamInfo team = teams.team(caller.teamId());
+		MemberInfo member = caller.isMember() ? teams.members(caller.teamId())
+			.stream()
+			.filter(m -> m.id().equals(caller.memberId()))
+			.findFirst()
+			.orElse(null) : null;
+		return new Me(caller.kind().name(), team, member);
+	}
+
+	@GetMapping("/api/teams/{teamId}/members")
+	List<MemberInfo> members(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.resolve(auth).requireTeam(teamId);
+		return teams.members(teamId);
+	}
+
+	@PostMapping("/api/teams/{teamId}/members")
+	@ResponseStatus(HttpStatus.CREATED)
+	MemberInfo addMember(@PathVariable UUID teamId, @Valid @RequestBody AddMemberRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.resolve(auth).requireTeamKey(teamId);
+		return teams.addMember(teamId, request.name(), request.agent());
+	}
+
+	@PostMapping("/api/teams/{teamId}/members/{memberId}/keys")
+	@ResponseStatus(HttpStatus.CREATED)
+	TeamInfo.IssuedKey issueKey(@PathVariable UUID teamId, @PathVariable UUID memberId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.resolve(auth).requireTeamKey(teamId);
+		return teams.issueKey(teamId, memberId);
+	}
+
+}

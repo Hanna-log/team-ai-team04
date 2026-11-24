@@ -1,0 +1,136 @@
+package dev.teamai.ingest;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.validation.Validator;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import dev.teamai.common.SecretMasker;
+import dev.teamai.ingest.internal.AgentEvent;
+import dev.teamai.ingest.internal.AgentEventRepository;
+import dev.teamai.team.Caller;
+
+/** ingest 모듈의 공개 API: 이벤트 저장과 조회. */
+@Service
+@Transactional(readOnly = true)
+public class EventService {
+
+	static final int MAX_PROMPT = 20_000;
+
+	static final int MAX_TEXT = 1_000;
+
+	private static final List<String> KNOWN_AGENTS = List.of("claude-code", "codex", "antigravity");
+
+	private final AgentEventRepository events;
+
+	private final ApplicationEventPublisher publisher;
+
+	private final Validator validator;
+
+	private final Clock clock;
+
+	EventService(AgentEventRepository events, ApplicationEventPublisher publisher, Validator validator,
+			Optional<Clock> clock) {
+		this.events = events;
+		this.publisher = publisher;
+		this.validator = validator;
+		this.clock = clock.orElse(Clock.systemUTC());
+	}
+
+	public record Result(int accepted, int duplicates, int rejected) {
+	}
+
+	/**
+	 * 팀원 키로 들어온 이벤트를 저장한다. 같은 eventId는 한 번만 저장한다(outbox 재전송 대비). 형식이 틀린 이벤트는 건너뛰고
+	 * rejected로 센다.
+	 */
+	@Transactional
+	public Result ingest(Caller member, List<IncomingEvent> incoming) {
+		member.requireMemberKey();
+		int accepted = 0;
+		int duplicates = 0;
+		int rejected = 0;
+		Instant now = clock.instant();
+		for (IncomingEvent e : incoming) {
+			if (e == null || !validator.validate(e).isEmpty()) {
+				rejected++;
+				continue;
+			}
+			if (events.existsByMemberIdAndClientEventId(member.memberId(), e.eventId())) {
+				duplicates++;
+				continue;
+			}
+			AgentEvent saved = events.save(new AgentEvent(member.teamId(), member.memberId(), e.eventId(),
+					e.sessionId(), e.event(), agent(e.agent()), occurredAt(e.occurredAt(), now), now,
+					clean(e.toolName(), 100), clean(e.filePath(), MAX_TEXT), clean(e.testCommand(), MAX_TEXT),
+					e.testResult(), detail(e), prompt(e)));
+			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
+					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
+					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult()));
+			accepted++;
+		}
+		return new Result(accepted, duplicates, rejected);
+	}
+
+	/** 내 키로 보낸 최근 이벤트(기록 연결 확인용). 본인 조회이므로 원문도 포함한다. */
+	public List<EventView> recentForMember(UUID memberId, int limit) {
+		return events.findByMemberIdOrderByReceivedAtDesc(memberId, Limit.of(Math.clamp(limit, 1, 200)))
+			.stream()
+			.map(AgentEvent::toView)
+			.toList();
+	}
+
+	/** 세션 하나의 이벤트(시간순). 원문을 감출지는 호출하는 쪽이 정한다. */
+	public List<EventView> forSession(UUID memberId, String sessionId) {
+		return events.findByMemberIdAndSessionIdOrderByOccurredAtAscReceivedAtAsc(memberId, sessionId)
+			.stream()
+			.map(AgentEvent::toView)
+			.toList();
+	}
+
+	private static String agent(String agent) {
+		if (agent == null || agent.isBlank()) {
+			return "claude-code";
+		}
+		String normalized = agent.strip().toLowerCase(Locale.ROOT);
+		return KNOWN_AGENTS.contains(normalized) ? normalized : "other";
+	}
+
+	private static Instant occurredAt(Instant occurredAt, Instant now) {
+		if (occurredAt == null || occurredAt.isAfter(now.plus(Duration.ofMinutes(5)))) {
+			return now;
+		}
+		return occurredAt;
+	}
+
+	private static String clean(String value, int max) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		return SecretMasker.maskAndTruncate(value.strip(), max);
+	}
+
+	private static String detail(IncomingEvent e) {
+		String value = e.source() != null ? e.source() : e.reason();
+		return clean(value, 100);
+	}
+
+	/** 원문은 UserPromptSubmit에서, 클라이언트가 명시적으로 보냈을 때만 저장한다. 서버에서 한 번 더 가린다. */
+	private static String prompt(IncomingEvent e) {
+		if (!AgentEventRecorded.USER_PROMPT_SUBMIT.equals(e.event()) || e.prompt() == null || e.prompt().isBlank()) {
+			return null;
+		}
+		return SecretMasker.maskAndTruncate(e.prompt(), MAX_PROMPT);
+	}
+
+}

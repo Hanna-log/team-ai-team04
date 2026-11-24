@@ -1,0 +1,58 @@
+package dev.teamai.session.internal;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID> {
+
+	/** 동시에 들어온 첫 이벤트끼리 경쟁해도 세션이 하나만 생기도록 ON CONFLICT로 만든다. */
+	@Modifying
+	@Query(value = """
+			insert into agent_session (id, team_id, member_id, session_id, agent, started_at, last_event_at)
+			values (:id, :teamId, :memberId, :sessionId, :agent, :at, :at)
+			on conflict (member_id, session_id) do nothing
+			""", nativeQuery = true)
+	int insertIfAbsent(@Param("id") UUID id, @Param("teamId") UUID teamId, @Param("memberId") UUID memberId,
+			@Param("sessionId") String sessionId, @Param("agent") String agent, @Param("at") Instant at);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select s from AgentSession s where s.memberId = :memberId and s.sessionId = :sessionId")
+	Optional<AgentSession> lockByMemberAndSessionId(@Param("memberId") UUID memberId,
+			@Param("sessionId") String sessionId);
+
+	Optional<AgentSession> findByMemberIdAndSessionId(UUID memberId, String sessionId);
+
+	List<AgentSession> findByTeamIdOrderByLastEventAtDesc(UUID teamId, Limit limit);
+
+	List<AgentSession> findByTeamIdAndMemberIdOrderByLastEventAtDesc(UUID teamId, UUID memberId, Limit limit);
+
+	@Modifying
+	@Query(value = """
+			insert into session_file (id, session_pk, path, change_count, last_changed_at)
+			values (:id, :sessionPk, :path, 1, :at)
+			on conflict (session_pk, path) do update
+			set change_count = session_file.change_count + 1,
+			    last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at)
+			""", nativeQuery = true)
+	int upsertFile(@Param("id") UUID id, @Param("sessionPk") UUID sessionPk, @Param("path") String path,
+			@Param("at") Instant at);
+
+	@Query("select f from SessionFile f where f.sessionPk in :sessionPks order by f.lastChangedAt desc")
+	List<SessionFile> findFiles(@Param("sessionPks") Collection<UUID> sessionPks);
+
+	@Query("select t from SessionTestRun t where t.sessionPk in :sessionPks order by t.occurredAt asc")
+	List<SessionTestRun> findTestRuns(@Param("sessionPks") Collection<UUID> sessionPks);
+
+}

@@ -1,0 +1,36 @@
+package dev.teamai.ingest;
+
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 이벤트 하나가 저장된 뒤 발행되는 도메인 이벤트. session 모듈이 이를 받아 세션으로 묶는다.
+ * 프롬프트 원문은 담지 않는다.
+ */
+public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
+		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult) {
+
+	public static final String SESSION_START = "SessionStart";
+
+	public static final String USER_PROMPT_SUBMIT = "UserPromptSubmit";
+
+	public static final String POST_TOOL_USE = "PostToolUse";
+
+	public static final String POST_TOOL_USE_FAILURE = "PostToolUseFailure";
+
+	public static final String STOP = "Stop";
+
+	public static final String SESSION_END = "SessionEnd";
+
+	public static final Set<String> TYPES = Set.of(SESSION_START, USER_PROMPT_SUBMIT, POST_TOOL_USE,
+			POST_TOOL_USE_FAILURE, STOP, SESSION_END);
+
+	/** 파일을 바꾸는 도구. 이 도구의 file_path만 "바뀐 파일"로 센다(Read 등은 제외). */
+	public static final Set<String> FILE_CHANGING_TOOLS = Set.of("Write", "Edit", "MultiEdit", "NotebookEdit");
+
+	public boolean changesFile() {
+		return filePath != null && toolName != null && FILE_CHANGING_TOOLS.contains(toolName);
+	}
+
+}
