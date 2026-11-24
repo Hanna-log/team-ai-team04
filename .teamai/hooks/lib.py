@@ -497,17 +497,19 @@ def cmd_trim_outbox(path):
     return 0
 
 
-LOCAL_CMD_TAG_RE = re.compile(
-    r"<(?:local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)>[\s\S]*?</(?:local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)>"
+AUTO_INJECTED_TAG_RE = re.compile(
+    r"<(?:system-reminder|user-prompt-submit-hook|local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)\b[^>]*>[\s\S]*?</(?:system-reminder|user-prompt-submit-hook|local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)>"
 )
+UNCLOSED_SYSTEM_REMINDER_RE = re.compile(r"<system-reminder\b[^>]*>[\s\S]*$")
 EXIT_ONLY_INPUTS = {"exit", "/exit", "quit", "/quit", ":q"}
 
 
 def clean_transcript_text(text):
     if not isinstance(text, str) or not text:
         return ""
-    cleaned = LOCAL_CMD_TAG_RE.sub("", text).strip()
-    return cleaned
+    cleaned = AUTO_INJECTED_TAG_RE.sub("", text)
+    cleaned = UNCLOSED_SYSTEM_REMINDER_RE.sub("", cleaned)
+    return cleaned.strip()
 
 
 def is_meaningful_user_text(text):
@@ -564,7 +566,11 @@ def read_transcript(path):
             continue
         if not isinstance(obj, dict):
             continue
-        if obj.get("isMeta") is True or obj.get("isCompactSummary") is True:
+        if (
+            obj.get("isMeta") is True
+            or obj.get("isCompactSummary") is True
+            or obj.get("isVisibleInTranscriptOnly") is True
+        ):
             continue
         role = obj.get("type") or obj.get("role")
         msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
@@ -610,7 +616,18 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
 
     try:
         proc = subprocess.run(
-            [claude_bin, "-p", prompt],
+            [
+                claude_bin,
+                "-p",
+                "--safe-mode",
+                "--setting-sources",
+                "",
+                "--no-session-persistence",
+                "--tools",
+                "",
+                "--",
+                prompt,
+            ],
             cwd=project_root if os.path.isdir(project_root) else None,
             env=env,
             stdin=subprocess.DEVNULL,

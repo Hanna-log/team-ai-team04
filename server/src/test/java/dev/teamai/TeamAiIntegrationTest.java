@@ -629,6 +629,72 @@ class TeamAiIntegrationTest {
 			.allSatisfy(s -> assertThat(s.summary()).isNull());
 	}
 
+	@Test
+	void summaryExcludesSystemRemindersMetaAndCommandNoticesAndDisablesClaudeSettingSources(@TempDir Path tempDir)
+			throws Exception {
+		TeamInfo.Created team = createTeam("요약지침분리팀-" + UUID.randomUUID());
+		MemberInfo member = addMember(team.id(), team.teamKey(), "해인", "claude-code");
+		String memberKey = issueKey(team.id(), member.id(), team.teamKey()).key();
+
+		Path fakeBinDir = tempDir.resolve("bin");
+		Files.createDirectories(fakeBinDir);
+		Path capturedEnvFile = tempDir.resolve("claude-env.txt");
+		Path capturedArgsFile = tempDir.resolve("claude-args.txt");
+		Path fakeClaude = fakeBinDir.resolve("claude");
+		Files.writeString(fakeClaude, """
+				#!/usr/bin/env bash
+				printf '%%s' "${TEAMAI_SUMMARY:-}" > "%s"
+				for arg in "$@"; do
+				  printf 'ARG:<<%%s>>\\n' "$arg" >> "%s"
+				done
+				printf '정제된 요약 결과입니다.\\n'
+				""".formatted(capturedEnvFile, capturedArgsFile));
+		fakeClaude.toFile().setExecutable(true);
+
+		Map<String, String> hookEnv = Map.of("PATH", fakeBinDir.toAbsolutePath() + ":" + System.getenv("PATH"));
+		Path projectDir = tempDir.resolve("project");
+		Files.createDirectories(projectDir.resolve(".teamai"));
+
+		Path transcript = tempDir.resolve("mixed-transcript.jsonl");
+		Files.writeString(transcript, """
+				{"type":"user","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\\n# claudeMd\\nContents of ~/.claude/CLAUDE.md: 요약 작성 규칙, PDF 변환 규칙\\n</system-reminder>"},{"type":"text","text":"세션 목록 조회 쿼리를 최적화해줘"}]}}
+				{"type":"user","isMeta":true,"message":{"role":"user","content":"메타 전용 스킬 본문: 요약 입력에서 제외되어야 함"}}
+				{"type":"user","message":{"role":"user","content":"<local-command-caveat>로컬 명령 안내</local-command-caveat><command-name>/status</command-name><local-command-stdout>정상 연결됨</local-command-stdout>"}}
+				{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Edit","input":{"file_path":"SessionService.java"}},{"type":"text","text":"쿼리를 최적화했습니다.<system-reminder>백그라운드 훅 알림</system-reminder>"}]}}
+				""");
+
+		String sessionId = "clean-summary-" + UUID.randomUUID();
+		runSendHook(projectDir, memberKey, "SessionStart", """
+				{"session_id":"%s","source":"startup"}
+				""".formatted(sessionId), hookEnv);
+		runSendHook(projectDir, memberKey, "SessionEnd", """
+				{"session_id":"%s","reason":"exit","transcript_path":"%s"}
+				""".formatted(sessionId, transcript), hookEnv);
+
+		SessionViews.Item summarized = awaitSessionSummary(memberKey, team.id(), member.id(), sessionId);
+		assertThat(summarized.summary()).isEqualTo("정제된 요약 결과입니다.");
+
+		assertThat(Files.readString(capturedEnvFile)).isEqualTo("1");
+		String argsDump = Files.readString(capturedArgsFile);
+		assertThat(argsDump)
+			.contains("ARG:<<-p>>")
+			.contains("ARG:<<--safe-mode>>")
+			.contains("ARG:<<--setting-sources>>\nARG:<<>>")
+			.contains("ARG:<<--no-session-persistence>>")
+			.contains("ARG:<<--tools>>\nARG:<<>>")
+			.contains("ARG:<<-->>")
+			.contains("세션 목록 조회 쿼리를 최적화해줘")
+			.contains("[도구 Edit] SessionService.java")
+			.contains("쿼리를 최적화했습니다.")
+			.doesNotContain("<system-reminder>")
+			.doesNotContain("요약 작성 규칙, PDF 변환 규칙")
+			.doesNotContain("메타 전용 스킬 본문")
+			.doesNotContain("로컬 명령 안내")
+			.doesNotContain("/status")
+			.doesNotContain("정상 연결됨")
+			.doesNotContain("백그라운드 훅 알림");
+	}
+
 	private void recordSampleSession(String memberKey, String sessionId, Instant t0, int fileCount, int testRunCount) {
 		List<IncomingEvent> batch = new ArrayList<>();
 		int seq = 1;
