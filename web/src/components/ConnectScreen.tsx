@@ -113,7 +113,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
         )}
 
         {mode === 'connect' ? (
-          <form onSubmit={handleConnectSubmit} className="stack">
+          <form key="connect-form" onSubmit={handleConnectSubmit} className="stack">
             <label className="field">
               <span>팀 키 또는 기록 키</span>
               <input
@@ -156,7 +156,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
             </div>
           </div>
         ) : (
-          <form onSubmit={handleCreateSubmit} className="stack">
+          <form key="create-form" onSubmit={handleCreateSubmit} className="stack">
             <label className="field">
               <span>팀 이름</span>
               <input

@@ -32,6 +32,7 @@ docker compose up -d
 - 기본 주소: `http://localhost:8080`
 - 헬스 체크: `GET http://localhost:8080/actuator/health`
 - 환경 변수로 DB·포트 조정 가능: `PORT`, `TEAMAI_DB_URL`, `TEAMAI_DB_USER`, `TEAMAI_DB_PASSWORD`
+- 프록시를 거치지 않고 다른 출처에서 서버를 직접 호출할 때는 `teamai.cors.allowed-origins`(기본값 `http://localhost:5173,http://127.0.0.1:5173`)로 허용 출처를 지정합니다(예: `SPRING_APPLICATION_JSON='{"teamai.cors.allowed-origins":"http://localhost:5175"}' ./gradlew :server:bootRun`).
 
 ### 3) React 웹 실행
 ```bash

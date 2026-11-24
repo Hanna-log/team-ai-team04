@@ -50,6 +50,19 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
+  it('접속 방식 탭을 전환하면 팀 이름 입력칸은 비밀번호 입력칸과 다른 새 DOM 요소로 생성된다', () => {
+    render(<App />);
+
+    const passwordInput = screen.getByLabelText('팀 키 또는 기록 키');
+    expect(passwordInput).toHaveAttribute('type', 'password');
+
+    fireEvent.click(screen.getByRole('tab', { name: '새 팀 만들기' }));
+
+    const teamNameInput = screen.getByLabelText('팀 이름');
+    expect(teamNameInput).toHaveAttribute('type', 'text');
+    expect(teamNameInput).not.toBe(passwordInput);
+  });
+
   it('팀 키로 접속하면 팀원을 추가하고 기록 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
     const members: Array<Record<string, unknown>> = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
