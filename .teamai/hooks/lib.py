@@ -443,6 +443,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         and not stop_hook_active
         and bool(transcript_path)
         and os.path.isfile(transcript_path)
+        and bool(read_transcript(transcript_path))
     )
 
     print(server_url)
@@ -496,32 +497,66 @@ def cmd_trim_outbox(path):
     return 0
 
 
-def extract_content(content):
+LOCAL_CMD_TAG_RE = re.compile(
+    r"<(?:local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)>[\s\S]*?</(?:local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|command-args)>"
+)
+EXIT_ONLY_INPUTS = {"exit", "/exit", "quit", "/quit", ":q"}
+
+
+def clean_transcript_text(text):
+    if not isinstance(text, str) or not text:
+        return ""
+    cleaned = LOCAL_CMD_TAG_RE.sub("", text).strip()
+    return cleaned
+
+
+def is_meaningful_user_text(text):
+    cleaned = clean_transcript_text(text)
+    if not cleaned:
+        return False
+    return cleaned.lower() not in EXIT_ONLY_INPUTS
+
+
+def extract_content(content, role):
+    text_parts = []
+    used_tool = False
     if isinstance(content, str):
-        return [content.strip()] if content.strip() else []
-    out = []
+        cleaned = clean_transcript_text(content)
+        if cleaned and (role != "user" or is_meaningful_user_text(cleaned)):
+            text_parts.append(cleaned)
+        return text_parts, used_tool
+
     if isinstance(content, list):
         for block in content:
-            if isinstance(block, str) and block.strip():
-                out.append(block.strip())
+            if isinstance(block, str):
+                cleaned = clean_transcript_text(block)
+                if cleaned and (role != "user" or is_meaningful_user_text(cleaned)):
+                    text_parts.append(cleaned)
             elif isinstance(block, dict):
                 btype = block.get("type")
-                if btype == "text" and isinstance(block.get("text"), str) and block["text"].strip():
-                    out.append(block["text"].strip())
+                if btype == "text" and isinstance(block.get("text"), str):
+                    cleaned = clean_transcript_text(block["text"])
+                    if cleaned and (role != "user" or is_meaningful_user_text(cleaned)):
+                        text_parts.append(cleaned)
                 elif btype == "tool_use":
+                    used_tool = True
                     name = block.get("name", "tool")
                     inp = block.get("input") if isinstance(block.get("input"), dict) else {}
                     target = inp.get("file_path") or inp.get("command") or ""
-                    out.append(f"[도구 {name}] {str(target)[:160]}".strip())
-    return out
+                    text_parts.append(f"[도구 {name}] {str(target)[:160]}".strip())
+    return text_parts, used_tool
 
 
 def read_transcript(path):
     entries = []
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        raw = f.read()
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            raw = f.read()
+    except OSError:
+        return ""
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-    parsed_any = False
+    has_real_prompt = False
+    has_tool_use = False
     for ln in lines:
         try:
             obj = json.loads(ln)
@@ -529,19 +564,26 @@ def read_transcript(path):
             continue
         if not isinstance(obj, dict):
             continue
-        parsed_any = True
+        if obj.get("isMeta") is True or obj.get("isCompactSummary") is True:
+            continue
         role = obj.get("type") or obj.get("role")
         msg = obj.get("message") if isinstance(obj.get("message"), dict) else obj
+        if msg.get("isMeta") is True:
+            continue
         if isinstance(msg.get("role"), str):
             role = msg["role"]
         if role not in ("user", "assistant"):
             continue
-        parts = extract_content(msg.get("content"))
+        parts, used_tool = extract_content(msg.get("content"), role)
+        if used_tool:
+            has_tool_use = True
+        if role == "user" and parts:
+            has_real_prompt = True
         if parts:
             label = "팀원" if role == "user" else "에이전트"
             entries.append(f"{label}: " + " ".join(parts)[:600])
-    if not parsed_any:
-        entries.append(raw[:12000])
+    if not has_real_prompt and not has_tool_use:
+        return ""
     joined = "\n".join(entries)
     if len(joined) > 12000:
         joined = joined[-12000:]
