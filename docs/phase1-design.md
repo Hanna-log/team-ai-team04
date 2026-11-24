@@ -45,7 +45,8 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
    - Vite 개발 서버(`http://localhost:5173`) 프록시 외에 직접 호출에도 동작하도록 `dev.teamai.common.web.CorsConfig`를 추가한다.
 
 ### 2.4 Claude Code 훅 및 백그라운드 요약 설계
-- `.claude/settings.json`: 공용 설정 파일(기록 키 없음). `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/send.sh" <event>`를 호출한다.
+- `.claude/settings.json`: 공용 설정 파일(기록 키 없음). `PreToolUse`(`Bash`)에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/block-dangerous-git.sh"`를, `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/send.sh" <event>`를 호출한다.
+- `.teamai/hooks/block-dangerous-git.sh`: `Bash` 도구 실행 전에 `git push`, `git reset --hard`, `git clean -f`/`--force`, `git branch -D`/`-d -f`, `git checkout .`, `git restore .`를 종료 코드 `2`로 차단하되, `git restore --staged .`(작업 트리 미변경 스테이징 해제)과 `git` 하위 명령이 아닌 문자열 인자는 허용한다.
 - `.teamai/hooks/lib.py`: macOS·Linux 기본 `python3` 표준 라이브러리만 쓰는 공용 헬퍼. 초기 구현에서 `send.sh` 내 heredoc(`python3 - <<'PY'`)이 macOS 기본 Bash 3.2 파서 및 `stdin` 파이프 점유 충돌을 일으키는 문제를 E2E 검증에서 발견하여, `send.sh`와 `summarize.sh`가 공통으로 호출하는 별도 헬퍼 `lib.py`로 분리했다.
 - `.teamai/hooks/send.sh`:
   - `TEAMAI_SUMMARY=1`이면 즉시 `exit 0`으로 종료해 요약용 `claude -p` 세션이 다시 기록되는 무한 루프를 차단한다.

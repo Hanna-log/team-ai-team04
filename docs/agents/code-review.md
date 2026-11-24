@@ -26,7 +26,7 @@
 규칙 축은 아래 저장소 표준과 기본 코드 냄새 12개를 기준으로 삼는다. **도구가 이미 자동으로 잡는 항목(컴파일 오류, TypeScript 타입 오류, `ArchitectureTest`가 이미 실패시키는 패키지 참조 등)은 `./gradlew build`와 `npm run build`에 맡기고 리뷰 지적에서 뺀다.**
 
 #### 저장소 표준 (확정 위반 대상)
-- **프로젝트 기준**: [`.teamai/standards.md`](../../.teamai/standards.md) — 고정 버전, 4개 모듈(`common`, `team`, `ingest`, `session`) 역할과 의존 방향, 원문 기본 비전송·본인 기록 키 전용 조회, 이중 비밀 마스킹, 키 해시 저장
+- **프로젝트 기준**: [`.teamai/standards.md`](../../.teamai/standards.md) — 고정 버전, 4개 모듈(`common`, `team`, `ingest`, `session`) 역할과 의존 방향, 원문 기본 비전송·원문 공유 시 같은 팀 조회, 이중 비밀 마스킹, 키 해시 저장
 - **도메인 용어 및 결정**: [`GLOSSARY.md`](../../GLOSSARY.md), [`docs/adr/`](../adr/) — `_Avoid_`로 금지한 용어 사용 여부, 기존 ADR 결정을 예고 없이 뒤집는 변경 여부
 - **자동 아키텍처 규칙**: `server/src/test/java/dev/teamai/ArchitectureTest.java` (`ApplicationModules.verify()`, ArchUnit 경계 검사)
 - **서버 계층·설계 규칙**:

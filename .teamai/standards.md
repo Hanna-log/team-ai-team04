@@ -21,8 +21,9 @@
 - **Test**: Vitest 3.2.7 (`@testing-library/react` 16.x, `jsdom` 26.x)
 
 ### 훅 (`.claude/`, `.teamai/hooks/`)
-- **대상 에이전트 (1단계)**: Claude Code (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`)
+- **대상 에이전트 (1단계)**: Claude Code (`PreToolUse`, `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`)
 - **런타임 의존성**: macOS·Linux 기본 도구(`bash`, `curl`, `python3`)만 사용, 추가 패키지 설치 없음
+- **위험 git 명령 차단 가드레일 (`PreToolUse` · `Bash`)**: `.teamai/hooks/block-dangerous-git.sh`가 실행 전 `git push`, `git reset --hard`, `git clean -f`/`--force`, `git branch -D`(및 `-d`/`--delete`와 `-f`/`--force` 조합), `git checkout .`/`./`, `git restore .`/`./`를 감지하면 종료 코드 `2`와 안내 메시지로 차단한다(래퍼·셸 체인·서브셸·`bash -c`/`eval` 포함). 단, 작업 트리를 덮어쓰지 않는 스테이징 해제(`git restore --staged .`, `-S` 단독)와 `git` 하위 명령이 아닌 일반 인자·문자열(예: `git status && echo push`)은 허용한다.
 
 ## 2. 서버 모듈 아키텍처 규칙
 
@@ -51,4 +52,4 @@
 
 - 서버 변경 시 `./gradlew build` 실행 (Modulith verify + ArchUnit + Testcontainers PostgreSQL 통합 테스트 포함)
 - 웹 변경 시 `cd web && npm test && npm run build` 실행
-- 훅 변경 시 `sharePrompts` 기본값(미전송), 비밀 마스킹, 서버 중단 시 outbox 적재·재전송 시나리오 확인
+- 훅 변경 시 `sharePrompts` 기본값(미전송), 비밀 마스킹, 서버 중단 시 outbox 적재·재전송, 위험 git 명령 차단·허용 시나리오 확인
