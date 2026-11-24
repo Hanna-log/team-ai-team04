@@ -7,6 +7,9 @@ import type {
   SessionDetail,
   SessionItem,
   TeamCreated,
+  CardStatusApi,
+  NewWorkCard,
+  WorkCard,
 } from './types';
 
 export class ApiError extends Error {
@@ -104,5 +107,17 @@ export const api = {
 
   getRecentEvents(memberKey: string, limit = 30): Promise<EventView[]> {
     return request<EventView[]>(`/v1/events/recent?limit=${limit}`, { method: 'GET' }, memberKey);
+  },
+
+  listCards(teamId: string, key: string): Promise<WorkCard[]> {
+    return request<WorkCard[]>(`/api/teams/${teamId}/cards`, { method: 'GET' }, key);
+  },
+
+  createCard(teamId: string, card: NewWorkCard, key: string): Promise<WorkCard> {
+    return request<WorkCard>(`/api/teams/${teamId}/cards`, { method: 'POST', body: JSON.stringify(card) }, key);
+  },
+
+  moveCard(cardId: string, status: CardStatusApi, key: string): Promise<WorkCard> {
+    return request<WorkCard>(`/api/cards/${cardId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, key);
   },
 };

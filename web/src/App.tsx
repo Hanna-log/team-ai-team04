@@ -4,8 +4,9 @@ import { ConnectScreen } from './components/ConnectScreen';
 import { ConnectionCheckTab } from './components/ConnectionCheckTab';
 import { TeamManagementTab } from './components/TeamManagementTab';
 import { TeamTimelineTab } from './components/TeamTimelineTab';
+import { PlanBoardTab } from './components/PlanBoardTab';
 import type { MeResponse, MemberInfo } from './types';
-import { Activity, History, KeyRound, LogOut } from 'lucide-react';
+import { Activity, History, KanbanSquare, KeyRound, LogOut } from 'lucide-react';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState } from './components/common';
 import { Badge } from '@/components/ui/badge';
@@ -13,11 +14,12 @@ import { Button } from '@/components/ui/button';
 
 const STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'timeline' | 'check' | 'team';
+type Tab = 'timeline' | 'board' | 'check' | 'team';
 
 /** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
 const NAV_ITEMS: readonly NavItem<Tab>[] = [
   { id: 'timeline', label: '팀 기록', icon: History },
+  { id: 'board', label: '계획판', icon: KanbanSquare },
   { id: 'check', label: '기록 연결 확인', icon: Activity },
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
 ];
@@ -113,6 +115,7 @@ export function App() {
       }
     >
       {tab === 'timeline' && <TeamTimelineTab me={me} accessKey={accessKey} members={members} />}
+      {tab === 'board' && <PlanBoardTab me={me} accessKey={accessKey} members={members} />}
       {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
       {tab === 'team' && (
         <TeamManagementTab

@@ -88,3 +88,38 @@ export interface SessionDetail {
   testRuns: TestRun[];
   events: EventView[];
 }
+
+export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
+
+export interface CardAgentSession {
+  id: string;
+  sessionId: string;
+  active: boolean;
+  lastEventAt: string;
+}
+
+export interface CardAssignee {
+  memberId: string;
+  name: string;
+  agent: string;
+  session: CardAgentSession | null;
+}
+
+export interface WorkCard {
+  id: string;
+  teamId: string;
+  title: string;
+  status: CardStatusApi;
+  assignee: CardAssignee | null;
+  dueDate: string | null;
+  fileScope: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewWorkCard {
+  title: string;
+  assigneeId: string | null;
+  dueDate: string | null;
+  fileScope: string[];
+}
