@@ -21,7 +21,7 @@ class ArchitectureTest {
 		.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 		.importPackages("dev.teamai");
 
-	private static final List<String> MODULES = List.of("common", "team", "ingest", "session");
+	private static final List<String> MODULES = List.of("common", "team", "ingest", "session", "board");
 
 	@Test
 	void verifiesSpringModulithBoundaries() {
@@ -91,21 +91,29 @@ class ArchitectureTest {
 			.resideInAPackage("dev.teamai.common..")
 			.should()
 			.dependOnClassesThat()
-			.resideInAnyPackage("dev.teamai.team..", "dev.teamai.ingest..", "dev.teamai.session..")
+			.resideInAnyPackage("dev.teamai.team..", "dev.teamai.ingest..", "dev.teamai.session..",
+					"dev.teamai.board..")
 			.check(CLASSES);
 
 		noClasses().that()
 			.resideInAPackage("dev.teamai.team..")
 			.should()
 			.dependOnClassesThat()
-			.resideInAnyPackage("dev.teamai.ingest..", "dev.teamai.session..")
+			.resideInAnyPackage("dev.teamai.ingest..", "dev.teamai.session..", "dev.teamai.board..")
 			.check(CLASSES);
 
 		noClasses().that()
 			.resideInAPackage("dev.teamai.ingest..")
 			.should()
 			.dependOnClassesThat()
+			.resideInAnyPackage("dev.teamai.session..", "dev.teamai.board..")
+			.check(CLASSES);
+
+		noClasses().that()
 			.resideInAPackage("dev.teamai.session..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAPackage("dev.teamai.board..")
 			.check(CLASSES);
 	}
 

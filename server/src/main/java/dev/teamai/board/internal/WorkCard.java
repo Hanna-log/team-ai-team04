@@ -1,0 +1,104 @@
+package dev.teamai.board.internal;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import dev.teamai.board.CardStatus;
+
+@Entity
+@Table(name = "work_card")
+public class WorkCard {
+
+	@Id
+	private UUID id;
+
+	@Column(name = "team_id", nullable = false)
+	private UUID teamId;
+
+	@Column(nullable = false)
+	private String title;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
+	private CardStatus status;
+
+	@Column(name = "assignee_id")
+	private UUID assigneeId;
+
+	@Column(name = "due_date")
+	private LocalDate dueDate;
+
+	@Column(name = "file_scope", nullable = false)
+	private String fileScope;
+
+	@Column(name = "created_at", nullable = false)
+	private Instant createdAt;
+
+	@Column(name = "updated_at", nullable = false)
+	private Instant updatedAt;
+
+	protected WorkCard() {
+	}
+
+	public WorkCard(UUID teamId, String title, UUID assigneeId, LocalDate dueDate, String fileScope, Instant now) {
+		this.id = UUID.randomUUID();
+		this.teamId = teamId;
+		this.title = title;
+		this.status = CardStatus.TODO;
+		this.assigneeId = assigneeId;
+		this.dueDate = dueDate;
+		this.fileScope = fileScope;
+		this.createdAt = now;
+		this.updatedAt = now;
+	}
+
+	public void moveTo(CardStatus status, Instant now) {
+		this.status = status;
+		this.updatedAt = now;
+	}
+
+	public UUID getId() {
+		return id;
+	}
+
+	public UUID getTeamId() {
+		return teamId;
+	}
+
+	public String getTitle() {
+		return title;
+	}
+
+	public CardStatus getStatus() {
+		return status;
+	}
+
+	public UUID getAssigneeId() {
+		return assigneeId;
+	}
+
+	public LocalDate getDueDate() {
+		return dueDate;
+	}
+
+	public String getFileScope() {
+		return fileScope;
+	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
+	public Instant getUpdatedAt() {
+		return updatedAt;
+	}
+
+}

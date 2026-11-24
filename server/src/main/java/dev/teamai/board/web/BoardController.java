@@ -1,0 +1,67 @@
+package dev.teamai.board.web;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import dev.teamai.board.BoardService;
+import dev.teamai.board.CardStatus;
+import dev.teamai.board.CardView;
+import dev.teamai.team.TeamService;
+
+@RestController
+class BoardController {
+
+	private final BoardService board;
+
+	private final TeamService teams;
+
+	BoardController(BoardService board, TeamService teams) {
+		this.board = board;
+		this.teams = teams;
+	}
+
+	record CreateCardRequest(@NotBlank @Size(max = 200) String title, UUID assigneeId, LocalDate dueDate,
+			List<String> fileScope) {
+	}
+
+	record MoveCardRequest(@NotNull CardStatus status) {
+	}
+
+	@GetMapping("/api/teams/{teamId}/cards")
+	List<CardView> list(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.list(teams.resolve(auth), teamId);
+	}
+
+	@PostMapping("/api/teams/{teamId}/cards")
+	@ResponseStatus(HttpStatus.CREATED)
+	CardView create(@PathVariable UUID teamId, @Valid @RequestBody CreateCardRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.create(teams.resolve(auth), teamId, new BoardService.NewCard(request.title(),
+				request.assigneeId(), request.dueDate(), request.fileScope()));
+	}
+
+	@PatchMapping("/api/cards/{cardId}/status")
+	CardView move(@PathVariable UUID cardId, @Valid @RequestBody MoveCardRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.move(teams.resolve(auth), cardId, request.status());
+	}
+
+}
