@@ -14,11 +14,11 @@
 - **Schema Migration**: Flyway (`server/src/main/resources/db/migration`)
 
 ### 웹 (`web/`)
-- **Node.js**: 20.12.x 이상 (로컬 기준 20.12.1 호환)
-- **React**: 19.x
-- **TypeScript**: 5.8.x
-- **Vite**: 6.x
-- **Test**: Vitest 3.x
+- **Node.js**: 20.12.1 이상 (`>=20.12.0`, 로컬 Node 20.12.1 기준)
+- **React**: 19.3.1 (`react`, `react-dom`)
+- **TypeScript**: 5.8.3
+- **Vite**: 6.4.6 (`@vitejs/plugin-react` 4.7.0)
+- **Test**: Vitest 3.2.7 (`@testing-library/react` 16.x, `jsdom` 26.x)
 
 ### 훅 (`.claude/`, `.teamai/hooks/`)
 - **대상 에이전트 (1단계)**: Claude Code (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`)

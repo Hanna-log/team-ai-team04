@@ -1,0 +1,364 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('team-ai 웹 화면', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('첫 화면에서 기록·공유 안내를 보여주고 새 팀을 만들면 팀 키를 표시한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/teams') {
+        return jsonResponse(
+          {
+            id: 'team-1',
+            name: '캡스톤 1팀',
+            createdAt: '2026-11-24T02:00:00Z',
+            teamKey: 'tai_t_TESTTEAMKEY12345678901234567890',
+          },
+          201,
+        );
+      }
+      return jsonResponse({ status: 404, error: 'not found' }, 404);
+    });
+
+    render(<App />);
+
+    expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
+    expect(screen.getByText(/프롬프트 원문은 기본으로 전송되지 않습니다/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: '새 팀 만들기' }));
+    fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '캡스톤 1팀' } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('tai_t_TESTTEAMKEY12345678901234567890')).toBeInTheDocument();
+    });
+  });
+
+  it('팀 키로 접속하면 팀원을 추가하고 개인 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
+    const members: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'TEAM',
+          team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: null,
+        });
+      }
+      if (url === '/api/teams/team-1/members' && method === 'GET') {
+        return jsonResponse(members);
+      }
+      if (url === '/api/teams/team-1/members' && method === 'POST') {
+        const created = {
+          id: 'mem-1',
+          teamId: 'team-1',
+          name: '김민수',
+          agent: 'claude-code',
+          createdAt: '2026-11-24T02:01:00Z',
+          keyPrefix: null,
+          keyIssuedAt: null,
+        };
+        members.push(created);
+        return jsonResponse(created, 201);
+      }
+      if (url === '/api/teams/team-1/members/mem-1/keys' && method === 'POST') {
+        members[0] = { ...members[0], keyPrefix: 'tai_m_ABCD', keyIssuedAt: '2026-11-24T02:01:01Z' };
+        return jsonResponse(
+          {
+            memberId: 'mem-1',
+            memberName: '김민수',
+            key: 'tai_m_MEMBERKEY1234567890123456789012',
+            issuedAt: '2026-11-24T02:01:01Z',
+          },
+          201,
+        );
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+      target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('팀원 추가 및 개인 키 발급')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('팀원 이름'), { target: { value: '김민수' } });
+    fireEvent.click(screen.getByRole('button', { name: '팀원 추가하고 키 발급' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('tai_m_MEMBERKEY1234567890123456789012')).toBeInTheDocument();
+      expect(
+        screen.getByText("mkdir -p .teamai && printf '%s\\n' 'tai_m_MEMBERKEY1234567890123456789012' > .teamai/key"),
+      ).toBeInTheDocument();
+      expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
+    });
+  });
+
+  it('본인 세션(owner=true) 상세에서는 저장된 본인 프롬프트 원문을 표시한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'MEMBER',
+          team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: {
+            id: 'mem-1',
+            teamId: 'team-1',
+            name: '김민수',
+            agent: 'claude-code',
+            createdAt: '2026-11-24T02:00:00Z',
+            keyPrefix: 'tai_m_MIN',
+            keyIssuedAt: '2026-11-24T02:00:00Z',
+          },
+        });
+      }
+      if (url === '/api/teams/team-1/members') {
+        return jsonResponse([
+          { id: 'mem-1', teamId: 'team-1', name: '김민수', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_MIN', keyIssuedAt: '2026-11-24T02:00:00Z' },
+        ]);
+      }
+      if (url.startsWith('/api/teams/team-1/sessions')) {
+        return jsonResponse([
+          {
+            id: 'sess-own-1',
+            sessionId: 'own-sess',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:10:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-24T02:11:00Z',
+            promptCount: 1,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: null,
+            summaryAt: null,
+            changedFiles: [],
+          },
+        ]);
+      }
+      if (url === '/api/sessions/sess-own-1') {
+        return jsonResponse({
+          session: {
+            id: 'sess-own-1',
+            sessionId: 'own-sess',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:10:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-24T02:11:00Z',
+            promptCount: 1,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: null,
+            summaryAt: null,
+            changedFiles: [],
+          },
+          owner: true,
+          files: [],
+          testRuns: [],
+          events: [
+            {
+              id: 'ev-own-1',
+              memberId: 'mem-1',
+              sessionId: 'own-sess',
+              event: 'UserPromptSubmit',
+              agent: 'claude-code',
+              occurredAt: '2026-11-24T02:10:05Z',
+              receivedAt: '2026-11-24T02:10:06Z',
+              toolName: null,
+              filePath: null,
+              testCommand: null,
+              testResult: null,
+              detail: null,
+              prompt: '내 세션에서만 보이는 프롬프트 원문',
+            },
+          ],
+        });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+      target: { value: 'tai_m_MINSU_12345678901234567890123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('내 프롬프트 원문 (본인 키에만 표시)')).toBeInTheDocument();
+      expect(screen.getByText('내 세션에서만 보이는 프롬프트 원문')).toBeInTheDocument();
+    });
+  });
+
+  it('팀원 키로 접속 시 타인 세션에는 원문 비공개 안내를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'MEMBER',
+          team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: {
+            id: 'mem-2',
+            teamId: 'team-1',
+            name: '이서준',
+            agent: 'claude-code',
+            createdAt: '2026-11-24T02:00:00Z',
+            keyPrefix: 'tai_m_SEOX',
+            keyIssuedAt: '2026-11-24T02:00:00Z',
+          },
+        });
+      }
+      if (url === '/api/teams/team-1/members') {
+        return jsonResponse([
+          { id: 'mem-1', teamId: 'team-1', name: '김민수', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_MIN', keyIssuedAt: '2026-11-24T02:00:00Z' },
+          { id: 'mem-2', teamId: 'team-1', name: '이서준', agent: 'claude-code', createdAt: '2026-11-24T02:00:00Z', keyPrefix: 'tai_m_SEO', keyIssuedAt: '2026-11-24T02:00:00Z' },
+        ]);
+      }
+      if (url.startsWith('/api/teams/team-1/sessions')) {
+        return jsonResponse([
+          {
+            id: 'sess-pk-1',
+            sessionId: 'claude-sess-1',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:10:00Z',
+            endedAt: '2026-11-24T02:15:00Z',
+            closed: true,
+            lastEventAt: '2026-11-24T02:15:00Z',
+            promptCount: 1,
+            toolCount: 2,
+            testsPassed: 1,
+            testsFailed: 0,
+            lastTestResult: 'passed',
+            summary: '로그인 API 응답 형식을 정리하고 테스트를 통과시켰습니다.',
+            summaryAt: '2026-11-24T02:15:10Z',
+            changedFiles: ['server/src/main/java/dev/teamai/team/TeamService.java'],
+          },
+        ]);
+      }
+      if (url === '/api/sessions/sess-pk-1') {
+        return jsonResponse({
+          session: {
+            id: 'sess-pk-1',
+            sessionId: 'claude-sess-1',
+            memberId: 'mem-1',
+            memberName: '김민수',
+            agent: 'claude-code',
+            startedAt: '2026-11-24T02:10:00Z',
+            endedAt: '2026-11-24T02:15:00Z',
+            closed: true,
+            lastEventAt: '2026-11-24T02:15:00Z',
+            promptCount: 1,
+            toolCount: 2,
+            testsPassed: 1,
+            testsFailed: 0,
+            lastTestResult: 'passed',
+            summary: '로그인 API 응답 형식을 정리하고 테스트를 통과시켰습니다.',
+            summaryAt: '2026-11-24T02:15:10Z',
+            changedFiles: ['server/src/main/java/dev/teamai/team/TeamService.java'],
+          },
+          owner: false,
+          files: [
+            {
+              path: 'server/src/main/java/dev/teamai/team/TeamService.java',
+              changeCount: 1,
+              lastChangedAt: '2026-11-24T02:12:00Z',
+            },
+          ],
+          testRuns: [
+            {
+              command: './gradlew test',
+              result: 'passed',
+              occurredAt: '2026-11-24T02:14:00Z',
+            },
+          ],
+          events: [
+            {
+              id: 'ev-1',
+              memberId: 'mem-1',
+              sessionId: 'claude-sess-1',
+              event: 'UserPromptSubmit',
+              agent: 'claude-code',
+              occurredAt: '2026-11-24T02:10:05Z',
+              receivedAt: '2026-11-24T02:10:06Z',
+              toolName: null,
+              filePath: null,
+              testCommand: null,
+              testResult: null,
+              detail: null,
+              prompt: null,
+            },
+          ],
+        });
+      }
+      if (url.startsWith('/v1/events/recent')) {
+        return jsonResponse([
+          {
+            id: 'ev-my-1',
+            memberId: 'mem-2',
+            sessionId: 'my-sess-9',
+            event: 'PostToolUse',
+            agent: 'claude-code',
+            occurredAt: '2026-11-24T02:20:00Z',
+            receivedAt: '2026-11-24T02:20:01Z',
+            toolName: 'Edit',
+            filePath: 'web/src/App.tsx',
+            testCommand: null,
+            testResult: null,
+            detail: null,
+            prompt: null,
+          },
+        ]);
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('팀 키 또는 팀원 개인 키'), {
+      target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('김민수의 세션')).toBeInTheDocument();
+      expect(screen.getByText(/팀원 프롬프트 원문은 공유되지 않으며/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '기록 연결 확인' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/최근 이벤트 1건이 수신되었습니다/)).toBeInTheDocument();
+      expect(screen.getByText('web/src/App.tsx')).toBeInTheDocument();
+    });
+  });
+});

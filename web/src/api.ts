@@ -1,0 +1,108 @@
+import type {
+  AgentType,
+  EventView,
+  IssuedKey,
+  MeResponse,
+  MemberInfo,
+  SessionDetail,
+  SessionItem,
+  TeamCreated,
+} from './types';
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}, apiKey?: string): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (apiKey) {
+    headers.set('Authorization', `Bearer ${apiKey.trim()}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch {
+    throw new ApiError(0, '서버에 연결할 수 없습니다. 서버 실행 상태를 확인해 주세요.');
+  }
+
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const serverMsg =
+      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : `요청에 실패했습니다. (HTTP ${response.status})`;
+    throw new ApiError(response.status, serverMsg);
+  }
+
+  return data as T;
+}
+
+export const api = {
+  createTeam(name: string): Promise<TeamCreated> {
+    return request<TeamCreated>('/api/teams', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  getMe(key: string): Promise<MeResponse> {
+    return request<MeResponse>('/api/me', { method: 'GET' }, key);
+  },
+
+  listMembers(teamId: string, key: string): Promise<MemberInfo[]> {
+    return request<MemberInfo[]>(`/api/teams/${teamId}/members`, { method: 'GET' }, key);
+  },
+
+  addMember(teamId: string, name: string, agent: AgentType, teamKey: string): Promise<MemberInfo> {
+    return request<MemberInfo>(
+      `/api/teams/${teamId}/members`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ name, agent }),
+      },
+      teamKey,
+    );
+  },
+
+  issueKey(teamId: string, memberId: string, teamKey: string): Promise<IssuedKey> {
+    return request<IssuedKey>(
+      `/api/teams/${teamId}/members/${memberId}/keys`,
+      { method: 'POST' },
+      teamKey,
+    );
+  },
+
+  listSessions(teamId: string, key: string, memberId?: string | null, limit = 50): Promise<SessionItem[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (memberId) {
+      params.set('memberId', memberId);
+    }
+    return request<SessionItem[]>(`/api/teams/${teamId}/sessions?${params.toString()}`, { method: 'GET' }, key);
+  },
+
+  getSessionDetail(sessionPk: string, key: string): Promise<SessionDetail> {
+    return request<SessionDetail>(`/api/sessions/${sessionPk}`, { method: 'GET' }, key);
+  },
+
+  getRecentEvents(memberKey: string, limit = 30): Promise<EventView[]> {
+    return request<EventView[]>(`/v1/events/recent?limit=${limit}`, { method: 'GET' }, memberKey);
+  },
+};
