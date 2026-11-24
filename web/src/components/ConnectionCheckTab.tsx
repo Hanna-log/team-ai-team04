@@ -2,6 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { eventLabel, formatDateTime } from '../format';
 import type { EventView, MeResponse } from '../types';
+import { CircleCheck, Clock } from 'lucide-react';
+import { ErrorAlert, Mono } from './common';
+import { SignalNotice } from './SignalNotice';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 interface ConnectionCheckTabProps {
   me: MeResponse;
@@ -49,116 +58,127 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
     void loadRecent(trimmed);
   }
 
-  return (
-    <div className="stack-lg">
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>기록 연결 확인</h2>
-            <p className="muted-sm">
-              기록 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
-              표시됩니다.
-            </p>
-          </div>
-          {activeMemberKey && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={loading}
-              onClick={() => loadRecent(activeMemberKey)}
-            >
-              {loading ? '불러오는 중…' : '새로고침'}
-            </button>
-          )}
-        </div>
+  const connected = events.length > 0;
+  const StatusIcon = connected ? CircleCheck : Clock;
 
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-lg font-semibold">기록 연결 확인</h2>
+        </CardTitle>
+        <CardDescription>
+          기록 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
+          표시됩니다.
+        </CardDescription>
+        {activeMemberKey && (
+          <CardAction>
+            <Button type="button" variant="outline" disabled={loading} onClick={() => loadRecent(activeMemberKey)}>
+              {loading ? '불러오는 중…' : '새로고침'}
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+
+      <CardContent className="flex flex-col gap-3">
         {me.kind === 'TEAM' && (
-          <form onSubmit={handleCheckCustomKey} className="inline-form mt-md">
-            <input
+          <form onSubmit={handleCheckCustomKey} className="flex flex-col gap-2 sm:flex-row">
+            <Input
               type="password"
+              aria-label="확인할 기록 키"
+              className="font-mono sm:flex-1"
               value={memberKeyInput}
               onChange={(e) => setMemberKeyInput(e.target.value)}
               placeholder="확인할 기록 키 입력 (tai_m_...)"
               autoComplete="off"
             />
-            <button type="submit" className="btn btn-primary" disabled={loading}>
+            <Button type="submit" disabled={loading}>
               연결 확인
-            </button>
+            </Button>
           </form>
         )}
 
-        {error && (
-          <div className="alert alert-error mt-md" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
 
         {checkedOnce && !error && (
-          <div className={`status-banner mt-md ${events.length > 0 ? 'status-ok' : 'status-wait'}`}>
-            {events.length > 0 ? (
-              <>
-                <strong>연결됨</strong> · 최근 이벤트 {events.length}건이 수신되었습니다. 마지막 수신:{' '}
-                {formatDateTime(events[0].receivedAt)}
-              </>
-            ) : (
-              <>
-                <strong>대기 중</strong> · 아직 이 키로 수신된 이벤트가 없습니다. <code>.teamai/key</code>를 설정한
-                뒤 Claude Code에서 작업을 시작해 보세요.
-              </>
+          <div
+            className={cn(
+              'flex items-start gap-2 rounded-md border px-3 py-2 text-sm',
+              connected
+                ? 'border-signal-check-passed/40 bg-signal-check-passed-bg'
+                : 'border-signal-overlap/40 bg-signal-overlap-bg',
             )}
+          >
+            <StatusIcon
+              aria-hidden="true"
+              className={cn('mt-0.5 size-4 shrink-0', connected ? 'text-signal-check-passed' : 'text-signal-overlap')}
+            />
+            <div>
+              {connected ? (
+                <>
+                  <strong>연결됨</strong> · 최근 이벤트 {events.length}건이 수신되었습니다. 마지막 수신:{' '}
+                  {formatDateTime(events[0].receivedAt)}
+                </>
+              ) : (
+                <>
+                  <strong>대기 중</strong> · 아직 이 키로 수신된 이벤트가 없습니다. <Mono>.teamai/key</Mono>를 설정한
+                  뒤 Claude Code에서 작업을 시작해 보세요.
+                </>
+              )}
+            </div>
           </div>
         )}
 
         {events.length > 0 && (
-          <div className="table-wrap mt-md">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>수신 시각</th>
-                  <th>이벤트</th>
-                  <th>세션 ID</th>
-                  <th>도구 / 대상</th>
-                  <th>테스트</th>
-                  <th>원문</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((ev) => (
-                  <tr key={ev.id}>
-                    <td className="mono-sm">{formatDateTime(ev.receivedAt)}</td>
-                    <td>
-                      <span className="badge badge-neutral">{eventLabel(ev.event)}</span>
-                    </td>
-                    <td className="mono-sm">{ev.sessionId}</td>
-                    <td>
-                      {ev.toolName && <span className="badge badge-info mr-xs">{ev.toolName}</span>}
-                      {ev.filePath && <code className="path-inline">{ev.filePath}</code>}
-                      {ev.testCommand && <code className="path-inline">{ev.testCommand}</code>}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>수신 시각</TableHead>
+                <TableHead>이벤트</TableHead>
+                <TableHead>세션 ID</TableHead>
+                <TableHead>도구 / 대상</TableHead>
+                <TableHead>테스트</TableHead>
+                <TableHead>원문</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {events.map((ev) => (
+                <TableRow key={ev.id}>
+                  <TableCell className="font-mono text-sm">{formatDateTime(ev.receivedAt)}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{eventLabel(ev.event)}</Badge>
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">{ev.sessionId}</TableCell>
+                  <TableCell className="whitespace-normal">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {ev.toolName && <Badge variant="secondary">{ev.toolName}</Badge>}
+                      {ev.filePath && <Mono>{ev.filePath}</Mono>}
+                      {ev.testCommand && <Mono>{ev.testCommand}</Mono>}
                       {!ev.toolName && !ev.filePath && !ev.testCommand && ev.detail && (
-                        <span className="muted-sm">{ev.detail}</span>
+                        <span className="text-sm text-muted-foreground">{ev.detail}</span>
                       )}
-                    </td>
-                    <td>
-                      {ev.testResult === 'passed' && <span className="badge badge-pass">통과</span>}
-                      {ev.testResult === 'failed' && <span className="badge badge-fail">실패</span>}
-                      {!ev.testResult && <span className="muted-sm">-</span>}
-                    </td>
-                    <td>
-                      {ev.prompt ? (
-                        <span className="badge badge-warn" title={ev.prompt}>
-                          공유됨
-                        </span>
-                      ) : (
-                        <span className="muted-sm">미전송</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {ev.testResult === 'passed' && <SignalNotice kind="check-passed" label="통과" />}
+                    {ev.testResult === 'failed' && <SignalNotice kind="check-failed" label="실패" />}
+                    {!ev.testResult && <span className="text-sm text-muted-foreground">-</span>}
+                  </TableCell>
+                  <TableCell>
+                    {ev.prompt ? (
+                      <Badge variant="outline" title={ev.prompt}>
+                        공유됨
+                      </Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">미전송</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </section>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
