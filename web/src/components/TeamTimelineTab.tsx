@@ -2,6 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
+import { EyeOff } from 'lucide-react';
+import { EmptyState, ErrorAlert, Mono } from './common';
+import { SignalNotice } from './SignalNotice';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 
 interface TeamTimelineTabProps {
   me: MeResponse;
@@ -65,93 +74,90 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
   }, [selectedSessionPk, accessKey]);
 
   return (
-    <div className="stack-lg">
-      <section className="card filter-bar">
-        <div className="filter-pills" role="group" aria-label="팀원 필터">
-          <button
-            type="button"
-            className={`pill-btn ${selectedMemberId === null ? 'active' : ''}`}
-            onClick={() => setSelectedMemberId(null)}
+    <div className="flex flex-col gap-4">
+      <Card size="sm">
+        <CardContent className="flex flex-wrap items-center justify-between gap-2">
+          <ToggleGroup
+            aria-label="팀원 필터"
+            variant="outline"
+            size="sm"
+            className="flex-wrap"
+            value={[selectedMemberId ?? 'all']}
+            onValueChange={(values: unknown[]) => {
+              const next = values[0];
+              if (typeof next === 'string') setSelectedMemberId(next === 'all' ? null : next);
+            }}
           >
-            전체 팀원
-          </button>
-          {members.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={`pill-btn ${selectedMemberId === m.id ? 'active' : ''}`}
-              onClick={() => setSelectedMemberId(m.id)}
-            >
-              {m.name}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={loadSessions} disabled={loadingList}>
-          {loadingList ? '갱신 중…' : '새로고침'}
-        </button>
-      </section>
+            <ToggleGroupItem value="all">전체 팀원</ToggleGroupItem>
+            {members.map((m) => (
+              <ToggleGroupItem key={m.id} value={m.id}>
+                {m.name}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <Button type="button" variant="outline" size="sm" onClick={loadSessions} disabled={loadingList}>
+            {loadingList ? '갱신 중…' : '새로고침'}
+          </Button>
+        </CardContent>
+      </Card>
 
-      {error && (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
 
       {sessions.length === 0 && !loadingList ? (
-        <section className="card">
-          <p className="empty-state">
-            아직 기록된 세션이 없습니다. 팀원이 <code>.teamai/key</code>를 설정하고 Claude Code를 사용하면 타임라인에
-            자동으로 나타납니다.
-          </p>
-        </section>
+        <EmptyState>
+          아직 기록된 세션이 없습니다. 팀원이 <Mono>.teamai/key</Mono>를 설정하고 Claude Code를 사용하면 타임라인에
+          자동으로 나타납니다.
+        </EmptyState>
       ) : (
-        <div className="timeline-layout">
-          <section className="session-list" aria-label="세션 목록">
+        <div className="grid items-start gap-4 lg:grid-cols-5">
+          <section className="flex flex-col gap-2 lg:col-span-2" aria-label="세션 목록">
             {sessions.map((s) => {
               const isSelected = s.id === selectedSessionPk;
               return (
                 <button
                   key={s.id}
                   type="button"
-                  className={`session-card ${isSelected ? 'selected' : ''}`}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    'flex flex-col gap-2 rounded-md border bg-card p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    isSelected && 'border-primary bg-accent hover:bg-accent',
+                  )}
                   onClick={() => setSelectedSessionPk(s.id)}
                 >
-                  <div className="session-card-top">
-                    <div className="row-wrap">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <strong>{s.memberName}</strong>
-                      <span className="badge badge-neutral">{agentLabel(s.agent)}</span>
-                      <span className={`badge ${s.closed ? 'badge-muted' : 'badge-info'}`}>
-                        {s.closed ? '종료됨' : '진행 중'}
-                      </span>
+                      <Badge variant="outline">{agentLabel(s.agent)}</Badge>
+                      <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
                     </div>
-                    <span className="muted-sm">{formatShortTime(s.lastEventAt)}</span>
+                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
                   </div>
 
-                  <p className={`session-summary ${s.summary ? '' : 'muted-sm'}`}>
+                  <p className={cn('text-base', !s.summary && 'text-sm text-muted-foreground')}>
                     {s.summary || '세션 요약 대기 중 (Stop/SessionEnd 시 자동 생성)'}
                   </p>
 
-                  <div className="session-meta">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     <span>프롬프트 {s.promptCount}회</span>
                     <span>도구 {s.toolCount}회</span>
                     <span>바뀐 파일 {s.changedFiles.length}개</span>
                     {(s.testsPassed > 0 || s.testsFailed > 0) && (
-                      <span className="row-wrap">
-                        {s.testsPassed > 0 && <span className="badge badge-pass">통과 {s.testsPassed}</span>}
-                        {s.testsFailed > 0 && <span className="badge badge-fail">실패 {s.testsFailed}</span>}
+                      <span className="flex flex-wrap gap-1">
+                        {s.testsPassed > 0 && <SignalNotice kind="check-passed" label={`통과 ${s.testsPassed}`} />}
+                        {s.testsFailed > 0 && <SignalNotice kind="check-failed" label={`실패 ${s.testsFailed}`} />}
                       </span>
                     )}
                   </div>
 
                   {s.changedFiles.length > 0 && (
-                    <div className="file-chips">
+                    <div className="flex flex-wrap items-center gap-1">
                       {s.changedFiles.slice(0, 3).map((path) => (
-                        <code key={path} className="file-chip">
+                        <code key={path} className="rounded-sm bg-muted px-1.5 font-mono text-xs break-all">
                           {path}
                         </code>
                       ))}
                       {s.changedFiles.length > 3 && (
-                        <span className="muted-sm">+{s.changedFiles.length - 3}개</span>
+                        <span className="text-sm text-muted-foreground">+{s.changedFiles.length - 3}개</span>
                       )}
                     </div>
                   )}
@@ -160,112 +166,123 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
             })}
           </section>
 
-          <section className="card detail-panel" aria-label="세션 상세">
-            {loadingDetail && !detail ? (
-              <p className="empty-state">세션 상세를 불러오는 중입니다…</p>
-            ) : !detail ? (
-              <p className="empty-state">왼쪽 목록에서 세션을 선택해 주세요.</p>
-            ) : (
-              <div className="stack">
-                <div className="card-head">
-                  <div>
-                    <div className="row-wrap">
-                      <h2>{detail.session.memberName}의 세션</h2>
-                      <span className="badge badge-neutral">{agentLabel(detail.session.agent)}</span>
-                      {detail.owner && <span className="badge badge-info">내 세션</span>}
+          <Card className="lg:col-span-3" role="region" aria-label="세션 상세">
+            <CardContent>
+              {loadingDetail && !detail ? (
+                <EmptyState>세션 상세를 불러오는 중입니다…</EmptyState>
+              ) : !detail ? (
+                <EmptyState>왼쪽 목록에서 세션을 선택해 주세요.</EmptyState>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="text-lg font-semibold">{detail.session.memberName}의 세션</h2>
+                      <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>
+                      {detail.owner && <Badge variant="secondary">내 세션</Badge>}
                     </div>
-                    <div className="mono-sm muted-sm mt-xs">
+                    <div className="font-mono text-sm break-all text-muted-foreground">
                       세션 ID: {detail.session.sessionId} · 시작 {formatDateTime(detail.session.startedAt)}
                       {detail.session.endedAt ? ` · 종료 ${formatDateTime(detail.session.endedAt)}` : ''}
                     </div>
                   </div>
-                </div>
 
-                <div className="summary-box">
-                  <h3>세션 요약</h3>
-                  <p className={detail.session.summary ? '' : 'muted-sm'}>
-                    {detail.session.summary || '아직 저장된 요약이 없습니다.'}
-                  </p>
-                </div>
+                  <div className="rounded-md border bg-muted p-3">
+                    <h3 className="text-sm font-semibold text-muted-foreground">세션 요약</h3>
+                    <p className={cn('mt-1', !detail.session.summary && 'text-sm text-muted-foreground')}>
+                      {detail.session.summary || '아직 저장된 요약이 없습니다.'}
+                    </p>
+                  </div>
 
-                {detail.events.some((ev) => ev.event === 'UserPromptSubmit') &&
-                  !detail.events.some((ev) => Boolean(ev.prompt)) && (
-                    <div className="privacy-banner">
-                      원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다. 요약·바뀐 파일·테스트 결과만 표시됩니다.
-                    </div>
-                  )}
+                  {detail.events.some((ev) => ev.event === 'UserPromptSubmit') &&
+                    !detail.events.some((ev) => Boolean(ev.prompt)) && (
+                      <div className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                        <EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                          원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다. 요약·바뀐 파일·테스트 결과만 표시됩니다.
+                        </span>
+                      </div>
+                    )}
 
-                <div>
-                  <h3>바뀐 파일 ({detail.files.length})</h3>
-                  {detail.files.length === 0 ? (
-                    <p className="muted-sm">이 세션에서 수정된 파일이 없습니다.</p>
-                  ) : (
-                    <ul className="clean-list">
-                      {detail.files.map((f) => (
-                        <li key={f.path} className="list-row">
-                          <code className="path-inline">{f.path}</code>
-                          <span className="muted-sm">
-                            {f.changeCount}회 변경 · {formatShortTime(f.lastChangedAt)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                  <Separator />
 
-                <div>
-                  <h3>테스트 실행 ({detail.testRuns.length})</h3>
-                  {detail.testRuns.length === 0 ? (
-                    <p className="muted-sm">감지된 테스트 실행 기록이 없습니다.</p>
-                  ) : (
-                    <ul className="clean-list">
-                      {detail.testRuns.map((t, idx) => (
-                        <li key={`${t.occurredAt}-${idx}`} className="list-row">
-                          <div className="row-wrap">
-                            <span className={`badge ${t.result === 'passed' ? 'badge-pass' : 'badge-fail'}`}>
-                              {t.result === 'passed' ? '성공' : '실패'}
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-base font-semibold">바뀐 파일 ({detail.files.length})</h3>
+                    {detail.files.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">이 세션에서 수정된 파일이 없습니다.</p>
+                    ) : (
+                      <ul className="flex flex-col divide-y">
+                        {detail.files.map((f) => (
+                          <li key={f.path} className="flex items-center justify-between gap-2 py-1.5">
+                            <Mono>{f.path}</Mono>
+                            <span className="text-sm whitespace-nowrap text-muted-foreground">
+                              {f.changeCount}회 변경 · {formatShortTime(f.lastChangedAt)}
                             </span>
-                            <code className="path-inline">{t.command}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-base font-semibold">테스트 실행 ({detail.testRuns.length})</h3>
+                    {detail.testRuns.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">감지된 테스트 실행 기록이 없습니다.</p>
+                    ) : (
+                      <ul className="flex flex-col divide-y">
+                        {detail.testRuns.map((t, idx) => (
+                          <li key={`${t.occurredAt}-${idx}`} className="flex items-center justify-between gap-2 py-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <SignalNotice
+                                kind={t.result === 'passed' ? 'check-passed' : 'check-failed'}
+                                label={t.result === 'passed' ? '성공' : '실패'}
+                              />
+                              <Mono>{t.command}</Mono>
+                            </div>
+                            <span className="text-sm whitespace-nowrap text-muted-foreground">
+                              {formatShortTime(t.occurredAt)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-base font-semibold">이벤트 타임라인 ({detail.events.length})</h3>
+                    <ol className="flex flex-col border-l pl-3">
+                      {detail.events.map((ev) => (
+                        <li key={ev.id} className="flex flex-col gap-1.5 py-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline">{eventLabel(ev.event)}</Badge>
+                            {ev.toolName && <Badge variant="secondary">{ev.toolName}</Badge>}
+                            {ev.filePath && <Mono>{ev.filePath}</Mono>}
+                            {ev.testResult && (
+                              <SignalNotice
+                                kind={ev.testResult === 'passed' ? 'check-passed' : 'check-failed'}
+                                label={`테스트 ${ev.testResult === 'passed' ? '성공' : '실패'}`}
+                              />
+                            )}
+                            {ev.detail && <span className="text-sm text-muted-foreground">({ev.detail})</span>}
+                            <span className="ml-auto font-mono text-sm text-muted-foreground">
+                              {formatShortTime(ev.occurredAt)}
+                            </span>
                           </div>
-                          <span className="muted-sm">{formatShortTime(t.occurredAt)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div>
-                  <h3>이벤트 타임라인 ({detail.events.length})</h3>
-                  <ol className="event-timeline">
-                    {detail.events.map((ev) => (
-                      <li key={ev.id} className="timeline-item">
-                        <div className="timeline-row">
-                          <span className="badge badge-neutral">{eventLabel(ev.event)}</span>
-                          {ev.toolName && <span className="badge badge-info">{ev.toolName}</span>}
-                          {ev.filePath && <code className="path-inline">{ev.filePath}</code>}
-                          {ev.testResult && (
-                            <span className={`badge ${ev.testResult === 'passed' ? 'badge-pass' : 'badge-fail'}`}>
-                              테스트 {ev.testResult === 'passed' ? '성공' : '실패'}
-                            </span>
+                          {ev.prompt && (
+                            <div className="rounded-md border border-status-in-review/30 bg-status-in-review-bg p-2">
+                              <span className="text-xs font-semibold text-status-in-review">
+                                {detail.session.memberName} 님이 공유한 원문
+                              </span>
+                              <p className="mt-0.5 whitespace-pre-wrap">{ev.prompt}</p>
+                            </div>
                           )}
-                          {ev.detail && <span className="muted-sm">({ev.detail})</span>}
-                          <span className="mono-sm muted-sm ml-auto">{formatShortTime(ev.occurredAt)}</span>
-                        </div>
-                        {ev.prompt && (
-                          <div className="shared-prompt-box">
-                            <span className="shared-prompt-label">
-                              {detail.session.memberName} 님이 공유한 원문
-                            </span>
-                            <p>{ev.prompt}</p>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>
