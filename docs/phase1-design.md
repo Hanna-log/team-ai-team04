@@ -23,7 +23,7 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 - **동시성·멱등성 처리**:
   - 이벤트는 `(member_id, client_event_id)` 유니크 제약으로 outbox 재전송 시 중복 저장을 막는다.
   - 세션 생성은 `INSERT ... ON CONFLICT (member_id, session_id) DO NOTHING` 후 `PESSIMISTIC_WRITE` 잠금으로 동시 훅 경쟁을 막는다.
-  - 바뀐 파일은 `session_file`에 `ON CONFLICT (session_pk, path) DO UPDATE`로 변경 횟수와 마지막 변경 시각을 집계하며, 파일을 실제로 수정하는 도구(`Write`, `Edit`, `MultiEdit`, `NotebookEdit`)만 포함한다.
+  - 바뀐 파일은 `SessionStart`와 `Stop`·`SessionEnd` 사이의 git 상태(세션 중 커밋 + 미커밋 변경, 시작 전부터 더러웠던 파일 제외)로 계산해 `Stop`·`SessionEnd` 이벤트의 선택 필드 `changedFiles`(`string[]`, 옛 훅·비-git·git 실패 시 생략 가능)로 동기화하며, `changedFiles`가 생략되면 도구 이벤트(`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) 집계를 그대로 쓴다.
 
 ### 2.2 인증·권한 모델 (1단계 단순화)
 1단계는 별도 로그인 없이 2종류의 Bearer 키로 구분한다.

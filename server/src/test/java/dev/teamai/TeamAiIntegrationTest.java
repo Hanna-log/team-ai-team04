@@ -1,10 +1,16 @@
 package dev.teamai;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -12,6 +18,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -98,21 +105,22 @@ class TeamAiIntegrationTest {
 
 		// 1. SessionStart -> UserPromptSubmit(기본: prompt 미전송) -> Read(비변경) -> Edit(변경) -> Bash 테스트 성공/실패 -> Stop
 		sendEvent(aliceKey, new IncomingEvent("ev-1-" + sessionId, "SessionStart", "claude-code", sessionId, t0, null,
-				null, null, null, "startup", null, null));
+				null, null, null, "startup", null, null, null));
 		sendEvent(aliceKey, new IncomingEvent("ev-2-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
-				t0.plusSeconds(5), null, null, null, null, null, null, null));
+				t0.plusSeconds(5), null, null, null, null, null, null, null, null));
 		sendEvent(aliceKey, new IncomingEvent("ev-3-" + sessionId, "PostToolUse", "claude-code", sessionId,
 				t0.plusSeconds(10), "Read", "server/src/main/java/dev/teamai/TeamAiServerApplication.java", null, null,
-				null, null, null));
+				null, null, null, null));
 		sendEvent(aliceKey, new IncomingEvent("ev-4-" + sessionId, "PostToolUse", "claude-code", sessionId,
 				t0.plusSeconds(15), "Edit", "server/src/main/java/dev/teamai/common/SecretMasker.java", null, null,
-				null, null, null));
+				null, null, null, null));
 		sendEvent(aliceKey, new IncomingEvent("ev-5-" + sessionId, "PostToolUse", "claude-code", sessionId,
-				t0.plusSeconds(20), "Bash", null, "./gradlew test -Dpassword=topsecret", "passed", null, null, null));
+				t0.plusSeconds(20), "Bash", null, "./gradlew test -Dpassword=topsecret", "passed", null, null, null,
+				null));
 		sendEvent(aliceKey, new IncomingEvent("ev-6-" + sessionId, "PostToolUseFailure", "claude-code", sessionId,
-				t0.plusSeconds(25), "Bash", null, "./gradlew check", "failed", null, null, null));
+				t0.plusSeconds(25), "Bash", null, "./gradlew check", "failed", null, null, null, null));
 		sendEvent(aliceKey, new IncomingEvent("ev-7-" + sessionId, "Stop", "claude-code", sessionId, t0.plusSeconds(30),
-				null, null, null, null, null, null, null));
+				null, null, null, null, null, null, null, null));
 
 		// 기본 설정에서는 DB에도 prompt가 전혀 저장되지 않는다.
 		Integer promptCountInDb = jdbc.queryForObject(
@@ -172,7 +180,7 @@ class TeamAiIntegrationTest {
 		String sharedSessionId = "shared-" + UUID.randomUUID();
 		sendEvent(aliceKey, new IncomingEvent("p-1-" + sharedSessionId, "UserPromptSubmit", "claude-code",
 				sharedSessionId, Instant.now(), null, null, null, null, null, null,
-				"로그인 API 고쳐줘. 테스트용 password=secret_pw_123 야."));
+				"로그인 API 고쳐줘. 테스트용 password=secret_pw_123 야.", null));
 
 		UUID sharedSessionPk = listSessions(aliceKey, team.id(), alice.id()).getFirst().id();
 
@@ -207,7 +215,7 @@ class TeamAiIntegrationTest {
 		// 원문 공유를 끈 경우(prompt 미전송): DB에 저장되지 않는다
 		String unsharedSessionId = "unshared-" + UUID.randomUUID();
 		sendEvent(bobKey, new IncomingEvent("p-2-" + unsharedSessionId, "UserPromptSubmit", "claude-code",
-				unsharedSessionId, Instant.now(), null, null, null, null, null, null, null));
+				unsharedSessionId, Instant.now(), null, null, null, null, null, null, null, null));
 
 		Integer storedUnsharedCount = jdbc.queryForObject(
 				"select count(*) from agent_event where member_id = ? and session_id = ? and prompt is not null",
@@ -228,15 +236,15 @@ class TeamAiIntegrationTest {
 		Instant t0 = Instant.now().minusSeconds(40);
 		List<IncomingEvent> batch = List.of(
 				new IncomingEvent("b-1-" + sessionId, "SessionStart", "claude-code", sessionId, t0, null, null, null,
-						null, "startup", null, null),
+						null, "startup", null, null, null),
 				new IncomingEvent("b-2-" + sessionId, "PostToolUse", "claude-code", sessionId, t0.plusSeconds(5),
-						"Write", "web/src/App.tsx", null, null, null, null, null),
+						"Write", "web/src/App.tsx", null, null, null, null, null, null),
 				new IncomingEvent("b-3-" + sessionId, "PostToolUse", "claude-code", sessionId, t0.plusSeconds(10),
-						"Edit", "web/src/App.tsx", null, null, null, null, null),
+						"Edit", "web/src/App.tsx", null, null, null, null, null, null),
 				new IncomingEvent("b-4-" + sessionId, "SessionEnd", "claude-code", sessionId, t0.plusSeconds(15), null,
-						null, null, null, null, "exit", null),
+						null, null, null, null, "exit", null, null),
 				new IncomingEvent("", "InvalidEvent", "claude-code", sessionId, t0, null, null, null, null, null, null,
-						null));
+						null, null));
 
 		EventService.Result first = sendBatch(memberKey, batch);
 		assertThat(first.accepted()).isEqualTo(4);
@@ -334,25 +342,123 @@ class TeamAiIntegrationTest {
 		assertThat(largeDetailSql).isEqualTo(smallDetailSql);
 	}
 
+	@Test
+	void gitHookTracksBashAndCommittedFilesWhileIgnoringPreExistingDirtyAndOutsideFilesWithFallback(
+			@TempDir Path tempDir) throws Exception {
+		TeamInfo.Created team = createTeam("깃변경추적팀-" + UUID.randomUUID());
+		MemberInfo member = addMember(team.id(), team.teamKey(), "서연", "claude-code");
+		String memberKey = issueKey(team.id(), member.id(), team.teamKey()).key();
+
+		Path gitRepo = tempDir.resolve("repo");
+		Path outsideDir = tempDir.resolve("outside");
+		Files.createDirectories(gitRepo.resolve("src"));
+		Files.createDirectories(outsideDir);
+
+		runCommand(gitRepo, "git", "init", "-q");
+		runCommand(gitRepo, "git", "config", "user.email", "seoyeon@example.com");
+		runCommand(gitRepo, "git", "config", "user.name", "Seoyeon");
+		Files.writeString(gitRepo.resolve("already-dirty.txt"), "v1\n");
+		Files.writeString(gitRepo.resolve("src/bash-edited.txt"), "before\n");
+		Files.writeString(gitRepo.resolve("src/committed.txt"), "before\n");
+		runCommand(gitRepo, "git", "add", ".");
+		runCommand(gitRepo, "git", "commit", "-qm", "initial");
+
+		// 세션 시작 전부터 이미 수정·추가돼 있던 파일
+		Files.writeString(gitRepo.resolve("already-dirty.txt"), "dirty-before-session\n");
+		Files.writeString(gitRepo.resolve("already-untracked.txt"), "untracked-before-session\n");
+
+		Files.createDirectories(gitRepo.resolve(".teamai"));
+		Files.writeString(gitRepo.resolve(".teamai/local.json"), "{\"summary\":false}\n");
+
+		String gitSessionId = "git-sess-" + UUID.randomUUID();
+		runSendHook(gitRepo, memberKey, "SessionStart", """
+				{"session_id":"%s","source":"startup"}
+				""".formatted(gitSessionId), Map.of());
+
+		// 1) Bash로 수정·생성한 미커밋 파일 (도구 이벤트에 file_path 없음)
+		Files.writeString(gitRepo.resolve("src/bash-edited.txt"), "after-bash\n");
+		Files.writeString(gitRepo.resolve("src/bash-created.txt"), "new-from-bash\n");
+		runSendHook(gitRepo, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"sed -i '' 's/before/after-bash/' src/bash-edited.txt"}}
+				""".formatted(gitSessionId), Map.of());
+
+		// 2) 세션 중에 생성한 커밋에 포함된 파일
+		Files.writeString(gitRepo.resolve("src/committed.txt"), "committed-in-session\n");
+		runCommand(gitRepo, "git", "add", "src/committed.txt");
+		runCommand(gitRepo, "git", "commit", "-qm", "update committed.txt");
+
+		// 3) 저장소 바깥 임시 폴더에 쓴 파일
+		Path outsideFile = outsideDir.resolve("agent-temp.txt");
+		Files.writeString(outsideFile, "outside\n");
+		runSendHook(gitRepo, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"echo outside > %s"}}
+				""".formatted(gitSessionId, outsideFile), Map.of());
+
+		// Stop 후 SessionEnd까지 두 번 보내도 changeCount가 중복 증가하지 않아야 한다
+		runSendHook(gitRepo, memberKey, "Stop", """
+				{"session_id":"%s"}
+				""".formatted(gitSessionId), Map.of());
+		runSendHook(gitRepo, memberKey, "SessionEnd", """
+				{"session_id":"%s","reason":"exit"}
+				""".formatted(gitSessionId), Map.of());
+
+		SessionViews.Item gitSession = listSessions(memberKey, team.id(), member.id()).stream()
+			.filter(s -> s.sessionId().equals(gitSessionId))
+			.findFirst()
+			.orElseThrow();
+		assertThat(gitSession.changedFiles()).containsExactlyInAnyOrder(
+				"src/bash-edited.txt", "src/bash-created.txt", "src/committed.txt");
+
+		SessionViews.Detail gitDetail = sessionDetail(memberKey, gitSession.id());
+		assertThat(gitDetail.files()).extracting(SessionViews.FileChange::path)
+			.containsExactlyInAnyOrder("src/bash-edited.txt", "src/bash-created.txt", "src/committed.txt");
+		assertThat(gitDetail.files()).allSatisfy(f -> assertThat(f.changeCount()).isEqualTo(1));
+
+		// 비-git 디렉터리에서는 기존 도구 이벤트(Edit 등) 방식으로 돌아간다
+		Path nonGitDir = tempDir.resolve("non-git");
+		Files.createDirectories(nonGitDir.resolve("src"));
+		Files.createDirectories(nonGitDir.resolve(".teamai"));
+		Files.writeString(nonGitDir.resolve(".teamai/local.json"), "{\"summary\":false}\n");
+		Path fallbackTarget = nonGitDir.resolve("src/fallback.txt");
+		Files.writeString(fallbackTarget, "fallback\n");
+
+		String nonGitSessionId = "nongit-sess-" + UUID.randomUUID();
+		runSendHook(nonGitDir, memberKey, "SessionStart", """
+				{"session_id":"%s","source":"startup"}
+				""".formatted(nonGitSessionId), Map.of());
+		runSendHook(nonGitDir, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s"}}
+				""".formatted(nonGitSessionId, fallbackTarget), Map.of());
+		runSendHook(nonGitDir, memberKey, "SessionEnd", """
+				{"session_id":"%s","reason":"exit"}
+				""".formatted(nonGitSessionId), Map.of());
+
+		SessionViews.Item nonGitSession = listSessions(memberKey, team.id(), member.id()).stream()
+			.filter(s -> s.sessionId().equals(nonGitSessionId))
+			.findFirst()
+			.orElseThrow();
+		assertThat(nonGitSession.changedFiles()).containsExactly("src/fallback.txt");
+	}
+
 	private void recordSampleSession(String memberKey, String sessionId, Instant t0, int fileCount, int testRunCount) {
 		List<IncomingEvent> batch = new ArrayList<>();
 		int seq = 1;
 		batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "SessionStart", "claude-code", sessionId, t0,
-				null, null, null, null, "startup", null, null));
+				null, null, null, null, "startup", null, null, null));
 		batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "UserPromptSubmit", "claude-code", sessionId,
-				t0.plusSeconds(seq), null, null, null, null, null, null, "세션 쿼리 수 검증 프롬프트"));
+				t0.plusSeconds(seq), null, null, null, null, null, null, "세션 쿼리 수 검증 프롬프트", null));
 		for (int f = 1; f <= fileCount; f++) {
 			batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, "PostToolUse", "claude-code", sessionId,
-					t0.plusSeconds(seq), "Edit", "server/src/File" + f + ".java", null, null, null, null, null));
+					t0.plusSeconds(seq), "Edit", "server/src/File" + f + ".java", null, null, null, null, null, null));
 		}
 		for (int r = 1; r <= testRunCount; r++) {
 			String result = (r % 2 == 0) ? "failed" : "passed";
 			String eventType = "failed".equals(result) ? "PostToolUseFailure" : "PostToolUse";
 			batch.add(new IncomingEvent("ev-" + (seq++) + "-" + sessionId, eventType, "claude-code", sessionId,
-					t0.plusSeconds(seq), "Bash", null, "./gradlew test", result, null, null, null));
+					t0.plusSeconds(seq), "Bash", null, "./gradlew test", result, null, null, null, null));
 		}
 		batch.add(new IncomingEvent("ev-" + seq + "-" + sessionId, "SessionEnd", "claude-code", sessionId,
-				t0.plusSeconds(seq + 1L), null, null, null, null, null, "exit", null));
+				t0.plusSeconds(seq + 1L), null, null, null, null, null, "exit", null, null));
 		EventService.Result res = sendBatch(memberKey, batch);
 		assertThat(res.accepted()).isEqualTo(batch.size());
 	}
@@ -458,6 +564,36 @@ class TeamAiIntegrationTest {
 			.body(Map.of("summary", summary))
 			.retrieve()
 			.body(SessionViews.Item.class);
+	}
+
+	private void runSendHook(Path projectDir, String memberKey, String eventName, String stdinJson,
+			Map<String, String> extraEnv) throws IOException, InterruptedException {
+		Path sendScript = Files.exists(Path.of(".teamai/hooks/send.sh"))
+				? Path.of(".teamai/hooks/send.sh").toAbsolutePath().normalize()
+				: Path.of("../.teamai/hooks/send.sh").toAbsolutePath().normalize();
+		ProcessBuilder pb = new ProcessBuilder("bash", sendScript.toString(), eventName);
+		pb.directory(projectDir.toFile());
+		pb.environment().remove("TEAMAI_SUMMARY");
+		pb.environment().put("CLAUDE_PROJECT_DIR", projectDir.toAbsolutePath().toString());
+		pb.environment().put("TEAMAI_URL", "http://localhost:" + port);
+		pb.environment().put("TEAMAI_KEY", memberKey);
+		pb.environment().putAll(extraEnv);
+		Process process = pb.start();
+		try (OutputStream os = process.getOutputStream()) {
+			os.write(stdinJson.getBytes(StandardCharsets.UTF_8));
+		}
+		boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+		assertThat(finished).isTrue();
+		assertThat(process.exitValue()).isZero();
+	}
+
+	private void runCommand(Path cwd, String... command) throws IOException, InterruptedException {
+		ProcessBuilder pb = new ProcessBuilder(command);
+		pb.directory(cwd.toFile());
+		Process process = pb.start();
+		boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+		assertThat(finished).isTrue();
+		assertThat(process.exitValue()).isZero();
 	}
 
 }

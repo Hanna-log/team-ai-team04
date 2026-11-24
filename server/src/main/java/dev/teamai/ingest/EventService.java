@@ -76,7 +76,8 @@ public class EventService {
 					e.testResult(), detail(e), prompt(e)));
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
-					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult()));
+					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
+					changedFiles(e)));
 			accepted++;
 		}
 		return new Result(accepted, duplicates, rejected);
@@ -131,6 +132,19 @@ public class EventService {
 			return null;
 		}
 		return SecretMasker.maskAndTruncate(e.prompt(), MAX_PROMPT);
+	}
+
+	private static List<String> changedFiles(IncomingEvent e) {
+		if ((!AgentEventRecorded.STOP.equals(e.event()) && !AgentEventRecorded.SESSION_END.equals(e.event()))
+				|| e.changedFiles() == null) {
+			return null;
+		}
+		return e.changedFiles()
+			.stream()
+			.map(path -> clean(path, MAX_TEXT))
+			.filter(path -> path != null && !path.isBlank())
+			.distinct()
+			.toList();
 	}
 
 }

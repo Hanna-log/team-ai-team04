@@ -1,6 +1,7 @@
 package dev.teamai.ingest;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -9,7 +10,8 @@ import java.util.UUID;
  * 원문은 담지 않는다.
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
-		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult) {
+		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
+		List<String> changedFiles) {
 
 	public static final String SESSION_START = "SessionStart";
 
@@ -30,7 +32,8 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 	public static final Set<String> FILE_CHANGING_TOOLS = Set.of("Write", "Edit", "MultiEdit", "NotebookEdit");
 
 	public boolean changesFile() {
-		return filePath != null && toolName != null && FILE_CHANGING_TOOLS.contains(toolName);
+		return POST_TOOL_USE.equals(eventType) && filePath != null && toolName != null
+				&& FILE_CHANGING_TOOLS.contains(toolName);
 	}
 
 }

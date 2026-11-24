@@ -9,4 +9,5 @@ web/dist/
 .teamai/local.json
 .teamai/outbox.jsonl
 .teamai/.outbox.lock/
+.teamai/git-state/
 .teamai/summary.log

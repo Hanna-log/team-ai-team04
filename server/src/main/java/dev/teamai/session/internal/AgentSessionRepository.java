@@ -49,6 +49,24 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 	int upsertFile(@Param("id") UUID id, @Param("sessionPk") UUID sessionPk, @Param("path") String path,
 			@Param("at") Instant at);
 
+	@Modifying
+	@Query(value = """
+			insert into session_file (id, session_pk, path, change_count, last_changed_at)
+			values (:id, :sessionPk, :path, 1, :at)
+			on conflict (session_pk, path) do update
+			set last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at)
+			""", nativeQuery = true)
+	int upsertGitFile(@Param("id") UUID id, @Param("sessionPk") UUID sessionPk, @Param("path") String path,
+			@Param("at") Instant at);
+
+	@Modifying
+	@Query("delete from SessionFile f where f.sessionPk = :sessionPk")
+	int deleteFilesBySessionPk(@Param("sessionPk") UUID sessionPk);
+
+	@Modifying
+	@Query("delete from SessionFile f where f.sessionPk = :sessionPk and f.path not in :paths")
+	int deleteFilesNotIn(@Param("sessionPk") UUID sessionPk, @Param("paths") Collection<String> paths);
+
 	@Query("select f from SessionFile f where f.sessionPk in :sessionPks order by f.lastChangedAt desc")
 	List<SessionFile> findFiles(@Param("sessionPks") Collection<UUID> sessionPks);
 

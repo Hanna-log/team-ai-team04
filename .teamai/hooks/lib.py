@@ -2,11 +2,13 @@
 """team-ai 훅 공용 헬퍼(표준 라이브러리 전용: macOS/Linux 추가 설치 없음)."""
 
 import datetime
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import uuid
 
@@ -125,6 +127,219 @@ def single_line(value):
     return str(value or "").replace("\r", "").replace("\n", "").strip()
 
 
+GIT_TIMEOUT_SEC = 1.5
+INTERNAL_TEAMAI_FILES = {
+    ".teamai/key",
+    ".teamai/local.json",
+    ".teamai/outbox.jsonl",
+    ".teamai/summary.log",
+}
+INTERNAL_TEAMAI_PREFIXES = (
+    ".teamai/git-state/",
+    ".teamai/.outbox.lock/",
+    ".git/",
+)
+
+
+def is_internal_path(rel_path):
+    norm = rel_path.replace("\\", "/").strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm == ".git" or norm in INTERNAL_TEAMAI_FILES:
+        return True
+    return norm.startswith(INTERNAL_TEAMAI_PREFIXES)
+
+
+def git_run(cwd, args, timeout=GIT_TIMEOUT_SEC):
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+        )
+        return proc.returncode, proc.stdout
+    except Exception:
+        return 1, b""
+
+
+def git_toplevel(project_root):
+    if not project_root or not os.path.isdir(project_root):
+        return None
+    rc, out = git_run(project_root, ["rev-parse", "--show-toplevel"])
+    if rc != 0:
+        return None
+    top = out.decode("utf-8", errors="replace").strip()
+    return os.path.realpath(top) if top and os.path.isdir(top) else None
+
+
+def git_head(toplevel):
+    rc, out = git_run(toplevel, ["rev-parse", "--verify", "HEAD"])
+    if rc != 0:
+        return None
+    val = out.decode("utf-8", errors="replace").strip()
+    return val or None
+
+
+def file_fingerprint(full_path):
+    try:
+        if not os.path.lexists(full_path):
+            return "deleted"
+        if os.path.islink(full_path):
+            return "link:" + os.readlink(full_path)
+        st = os.stat(full_path)
+        if not os.path.isfile(full_path):
+            return f"other:{st.st_mode}"
+        exec_bit = st.st_mode & 0o111
+        if st.st_size <= 5 * 1024 * 1024:
+            h = hashlib.sha256()
+            with open(full_path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+            return f"sha256:{h.hexdigest()}:{exec_bit}"
+        return f"stat:{st.st_size}:{st.st_mtime_ns}:{exec_bit}"
+    except OSError:
+        return "error"
+
+
+def git_dirty_map(toplevel):
+    rc, out = git_run(toplevel, ["status", "--porcelain=v1", "-z", "-uall"])
+    if rc != 0:
+        return None
+    tokens = out.split(b"\x00")
+    dirty = {}
+    i = 0
+    n = len(tokens)
+    while i < n:
+        entry = tokens[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        xy = entry[:2].decode("ascii", errors="replace")
+        rel = entry[3:].decode("utf-8", errors="replace").replace("\\", "/")
+        if rel and not is_internal_path(rel):
+            dirty[rel] = f"{xy}|{file_fingerprint(os.path.join(toplevel, rel))}"
+        if ("R" in xy or "C" in xy) and i < n:
+            orig = tokens[i].decode("utf-8", errors="replace").replace("\\", "/")
+            i += 1
+            if orig and not is_internal_path(orig):
+                dirty[orig] = f"{xy}-orig|{file_fingerprint(os.path.join(toplevel, orig))}"
+    return dirty
+
+
+def git_committed_files(toplevel, start_head, end_head):
+    if not end_head or start_head == end_head:
+        return set()
+    rev_arg = f"{start_head}..{end_head}" if start_head else end_head
+    rc, out = git_run(
+        toplevel,
+        ["log", "--root", "-m", "--first-parent", "--name-only", "--pretty=format:", "-z", rev_arg],
+    )
+    if rc != 0:
+        return None
+    files = set()
+    for raw in out.split(b"\x00"):
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", errors="replace").replace("\\", "/").strip()
+        if rel and not is_internal_path(rel):
+            files.add(rel)
+    return files
+
+
+def git_state_path(project_root, session_id):
+    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
+    return os.path.join(project_root, ".teamai", "git-state", f"{digest}.json")
+
+
+def save_git_baseline(project_root, session_id):
+    state_file = git_state_path(project_root, session_id)
+    if os.path.isfile(state_file):
+        return
+    toplevel = git_toplevel(project_root)
+    if not toplevel:
+        return
+    dirty = git_dirty_map(toplevel)
+    if dirty is None:
+        return
+    state_dir = os.path.dirname(state_file)
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        now = time.time()
+        for name in os.listdir(state_dir):
+            if name.endswith(".json"):
+                candidate = os.path.join(state_dir, name)
+                try:
+                    if now - os.path.getmtime(candidate) > 7 * 86400:
+                        os.remove(candidate)
+                except OSError:
+                    pass
+        tmp = state_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(
+                {"head": git_head(toplevel), "dirty": dirty, "savedAt": now},
+                f,
+                ensure_ascii=False,
+            )
+        os.replace(tmp, state_file)
+    except OSError:
+        pass
+
+
+def compute_git_changed_files(project_root, session_id, cleanup=False):
+    state_file = git_state_path(project_root, session_id)
+    if not os.path.isfile(state_file):
+        return None
+    try:
+        with open(state_file, "r", encoding="utf-8") as f:
+            baseline = json.load(f)
+        if not isinstance(baseline, dict):
+            return None
+    except Exception:
+        return None
+
+    toplevel = git_toplevel(project_root)
+    if not toplevel:
+        return None
+    end_dirty = git_dirty_map(toplevel)
+    if end_dirty is None:
+        return None
+    end_head = git_head(toplevel)
+    start_head = baseline.get("head")
+    start_dirty = baseline.get("dirty") if isinstance(baseline.get("dirty"), dict) else {}
+
+    committed = git_committed_files(toplevel, start_head, end_head)
+    if committed is None:
+        return None
+
+    changed = set(committed)
+    for rel, end_state in end_dirty.items():
+        if start_dirty.get(rel) != end_state:
+            changed.add(rel)
+
+    if cleanup:
+        try:
+            os.remove(state_file)
+        except OSError:
+            pass
+
+    cleaned = []
+    for rel in sorted(changed):
+        if is_internal_path(rel) or rel.startswith("/") or rel == ".." or rel.startswith("../") or "/../" in rel:
+            continue
+        cleaned.append(rel if len(rel) <= 1000 else rel[:999] + "…")
+        if len(cleaned) >= 500:
+            break
+    return cleaned
+
+
 def cmd_parse(event_arg, project_root, local_cfg_path):
     cfg = {}
     if os.path.isfile(local_cfg_path):
@@ -170,13 +385,21 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     }
 
     if event_name == "SessionStart":
+        save_git_baseline(project_root, session_id)
         src = mask_and_truncate(data.get("source"), 100)
         if src:
             payload["source"] = src
+    elif event_name == "Stop":
+        changed_files = compute_git_changed_files(project_root, session_id, cleanup=False)
+        if changed_files is not None:
+            payload["changedFiles"] = changed_files
     elif event_name == "SessionEnd":
         reason = mask_and_truncate(data.get("reason"), 100)
         if reason:
             payload["reason"] = reason
+        changed_files = compute_git_changed_files(project_root, session_id, cleanup=True)
+        if changed_files is not None:
+            payload["changedFiles"] = changed_files
     elif event_name == "UserPromptSubmit":
         if share_prompts:
             prompt = mask_and_truncate(data.get("prompt"), 20000)

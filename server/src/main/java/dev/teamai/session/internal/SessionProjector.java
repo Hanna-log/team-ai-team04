@@ -36,6 +36,17 @@ class SessionProjector {
 		if (e.changesFile()) {
 			sessions.upsertFile(UUID.randomUUID(), session.getId(), e.filePath(), e.occurredAt());
 		}
+		if (e.changedFiles() != null) {
+			if (e.changedFiles().isEmpty()) {
+				sessions.deleteFilesBySessionPk(session.getId());
+			}
+			else {
+				sessions.deleteFilesNotIn(session.getId(), e.changedFiles());
+				for (String path : e.changedFiles()) {
+					sessions.upsertGitFile(UUID.randomUUID(), session.getId(), path, e.occurredAt());
+				}
+			}
+		}
 		if (e.testResult() != null) {
 			String command = e.testCommand() != null ? e.testCommand() : "(테스트 명령)";
 			testRuns.save(new SessionTestRun(session.getId(), command, e.testResult(), e.occurredAt()));
