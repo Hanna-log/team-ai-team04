@@ -19,6 +19,11 @@
 - **TypeScript**: 5.8.3
 - **Vite**: 6.4.6 (`@vitejs/plugin-react` 4.7.0)
 - **Test**: Vitest 3.2.7 (`@testing-library/react` 16.x, `jsdom` 26.x)
+- **Styling**: Tailwind CSS 4.3.5 (`tailwindcss`, `@tailwindcss/vite` 4.3.5), `tw-animate-css` 1.4.0 — [ADR 0008](../docs/adr/0008-tailwind-shadcn-ui.md)
+- **UI 부품**: shadcn/ui CLI 4.23.0 (`shadcn`, 스타일 `base-nova`, 기본 바탕 Base UI `@base-ui/react` 1.9.0), `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1
+- **아이콘**: `lucide-react` 1.79.0 (shadcn 기본값)
+- **경로 별칭**: `@/*` → `web/src/*` (Vite `resolve.alias` + `tsconfig` `paths`)
+- **디자인 규칙**: [`docs/design.md`](../docs/design.md) — 웹 의존성은 `package.json`에 정확한 버전으로 고정한다(`^`·`~` 금지)
 
 ### 훅 (`.claude/`, `.teamai/hooks/`)
 - **대상 에이전트 (1단계)**: Claude Code (`PreToolUse`, `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`)
