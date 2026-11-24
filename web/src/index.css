@@ -142,6 +142,59 @@
     --signal-unapproved-rule-bg: #fbefff;
 }
 
+/* 어두운 화면 (시안 A의 색 역할) */
+.dark {
+    color-scheme: dark;
+    --background: #0f1116;
+    --foreground: #e6e8ec;
+    --card: #161920;
+    --card-foreground: #e6e8ec;
+    --popover: #1f2330;
+    --popover-foreground: #e6e8ec;
+    --primary: #4f5fd0;
+    --primary-foreground: #ffffff;
+    --secondary: #1f2330;
+    --secondary-foreground: #e6e8ec;
+    --muted: #1f2330;
+    --muted-foreground: #9ba3af;
+    --accent: #232a45;
+    --accent-foreground: #e6e8ec;
+    --destructive: #ff7b72;
+    --border: #2e3340;
+    --input: #3a3f55;
+    --ring: #7c8cf0;
+    --sidebar: #161920;
+    --sidebar-foreground: #e6e8ec;
+    --sidebar-primary: #4f5fd0;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #262b36;
+    --sidebar-accent-foreground: #e6e8ec;
+    --sidebar-border: #2e3340;
+    --sidebar-ring: #7c8cf0;
+
+    --status-todo: #b4bac5;
+    --status-todo-bg: #262b36;
+    --status-in-progress: #79c0ff;
+    --status-in-progress-bg: #0c2d4f;
+    --status-in-review: #d2a8ff;
+    --status-in-review-bg: #2b1d47;
+    --status-done: #5fcb8a;
+    --status-done-bg: #12301f;
+
+    --signal-overlap: #e3b341;
+    --signal-overlap-bg: #2a2410;
+    --signal-blocked: #f5b26b;
+    --signal-blocked-bg: #33200d;
+    --signal-check-failed: #ffa3a3;
+    --signal-check-failed-bg: #2e1b1e;
+    --signal-n-plus-one: #ff9bce;
+    --signal-n-plus-one-bg: #3a1229;
+    --signal-check-passed: #5fcb8a;
+    --signal-check-passed-bg: #12301f;
+    --signal-unapproved-rule: #d2a8ff;
+    --signal-unapproved-rule-bg: #2b1d47;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
