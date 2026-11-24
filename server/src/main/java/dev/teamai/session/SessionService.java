@@ -62,16 +62,17 @@ public class SessionService {
 		caller.requireTeam(session.getTeamId());
 		boolean owner = caller.isMember(session.getMemberId());
 		List<UUID> pk = List.of(session.getId());
-		List<SessionViews.FileChange> files = sessions.findFiles(pk)
-			.stream()
+		List<SessionFile> sessionFiles = sessions.findFiles(pk);
+		List<SessionTestRun> sessionTestRuns = sessions.findTestRuns(pk);
+		List<SessionViews.FileChange> files = sessionFiles.stream()
 			.map(f -> new SessionViews.FileChange(f.getPath(), f.getChangeCount(), f.getLastChangedAt()))
 			.toList();
-		List<SessionViews.TestRun> testRuns = sessions.findTestRuns(pk)
-			.stream()
+		List<SessionViews.TestRun> testRuns = sessionTestRuns.stream()
 			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
 			.toList();
 		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId());
-		SessionViews.Item item = toItems(session.getTeamId(), List.of(session)).getFirst();
+		SessionViews.Item item = toItems(session.getTeamId(), List.of(session), sessionFiles, sessionTestRuns)
+			.getFirst();
 		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
 	}
 
@@ -93,16 +94,22 @@ public class SessionService {
 		if (found.isEmpty()) {
 			return List.of();
 		}
+		List<UUID> pks = found.stream().map(AgentSession::getId).toList();
+		return toItems(teamId, found, sessions.findFiles(pks), sessions.findTestRuns(pks));
+	}
+
+	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found, List<SessionFile> sessionFiles,
+			List<SessionTestRun> sessionTestRuns) {
+		if (found.isEmpty()) {
+			return List.of();
+		}
 		Map<UUID, String> names = teams.members(teamId)
 			.stream()
 			.collect(Collectors.toMap(MemberInfo::id, MemberInfo::name));
-		List<UUID> pks = found.stream().map(AgentSession::getId).toList();
-		Map<UUID, List<String>> files = sessions.findFiles(pks)
-			.stream()
+		Map<UUID, List<String>> files = sessionFiles.stream()
 			.collect(Collectors.groupingBy(SessionFile::getSessionPk,
 					Collectors.mapping(SessionFile::getPath, Collectors.toList())));
-		Map<UUID, SessionTestRun> lastTest = sessions.findTestRuns(pks)
-			.stream()
+		Map<UUID, SessionTestRun> lastTest = sessionTestRuns.stream()
 			.collect(Collectors.toMap(SessionTestRun::getSessionPk, Function.identity(),
 					(a, b) -> b.getOccurredAt().isBefore(a.getOccurredAt()) ? a : b));
 		return found.stream()

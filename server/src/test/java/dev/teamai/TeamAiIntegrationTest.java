@@ -330,7 +330,7 @@ class TeamAiIntegrationTest {
 		assertThat(largeListSql).isEqualTo(smallListSql);
 		assertThat(smallMemberListSql).isBetween(1L, 7L);
 		assertThat(largeMemberListSql).isEqualTo(smallMemberListSql);
-		assertThat(smallDetailSql).isBetween(1L, 10L);
+		assertThat(smallDetailSql).isBetween(1L, 8L);
 		assertThat(largeDetailSql).isEqualTo(smallDetailSql);
 	}
 
