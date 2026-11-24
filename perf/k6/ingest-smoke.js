@@ -10,11 +10,12 @@ export const options = {
   vus: MEMBER_COUNT,
   duration: '30s',
   thresholds: {
-    http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<300'],
+    'http_req_failed{endpoint:events_single}': ['rate<0.01'],
+    'http_req_failed{endpoint:events_batch}': ['rate<0.01'],
     'http_req_duration{endpoint:events_single}': ['p(95)<300'],
     'http_req_duration{endpoint:events_batch}': ['p(95)<300'],
-    checks: ['rate>0.99'],
+    'checks{endpoint:events_single}': ['rate>0.99'],
+    'checks{endpoint:events_batch}': ['rate>0.99'],
   },
 };
 
@@ -221,27 +222,35 @@ export default function (data) {
   const singleRes = http.post(
     `${data.baseUrl}/v1/events`,
     JSON.stringify(singlePayload),
-    { headers, tags: { endpoint: 'events_single' } }
+    { headers, timeout: '3s', tags: { endpoint: 'events_single' } }
   );
 
-  check(singleRes, {
-    'POST /v1/events 202 응답': (r) => r.status === 202,
-    'POST /v1/events accepted=1': (r) => r.status === 202 && r.json('accepted') === 1,
-  });
+  check(
+    singleRes,
+    {
+      'POST /v1/events 202 응답': (r) => r.status === 202,
+      'POST /v1/events accepted=1': (r) => r.status === 202 && r.json('accepted') === 1,
+    },
+    { endpoint: 'events_single' }
+  );
 
   if (__ITER % BATCH_EVERY === BATCH_EVERY - 1) {
     const batchPayload = buildOutboxReplayBatch(data.runId, __VU, __ITER, singlePayload);
     const batchRes = http.post(
       `${data.baseUrl}/v1/events/batch`,
       JSON.stringify(batchPayload),
-      { headers, tags: { endpoint: 'events_batch' } }
+      { headers, timeout: '3s', tags: { endpoint: 'events_batch' } }
     );
 
-    check(batchRes, {
-      'POST /v1/events/batch 202 응답': (r) => r.status === 202,
-      'POST /v1/events/batch 신규 5건·중복 1건 처리': (r) =>
-        r.status === 202 && r.json('accepted') === 5 && r.json('duplicates') === 1 && r.json('rejected') === 0,
-    });
+    check(
+      batchRes,
+      {
+        'POST /v1/events/batch 202 응답': (r) => r.status === 202,
+        'POST /v1/events/batch 신규 5건·중복 1건 처리': (r) =>
+          r.status === 202 && r.json('accepted') === 5 && r.json('duplicates') === 1 && r.json('rejected') === 0,
+      },
+      { endpoint: 'events_batch' }
+    );
   }
 
   sleep(0.2);
