@@ -440,6 +440,110 @@ class TeamAiIntegrationTest {
 		assertThat(nonGitSession.changedFiles()).containsExactly("src/fallback.txt");
 	}
 
+	@Test
+	void changedFilesKeepOnlyRepoRelativePathsWithoutSecretMaskingWhileFreeTextStaysMasked(@TempDir Path tempDir)
+			throws Exception {
+		TeamInfo.Created team = createTeam("상대경로보존팀-" + UUID.randomUUID());
+		MemberInfo member = addMember(team.id(), team.teamKey(), "윤아", "claude-code");
+		String memberKey = issueKey(team.id(), member.id(), team.teamKey()).key();
+
+		Path repoDir = tempDir.resolve("repo");
+		Path outsideTempDir = tempDir.resolve("claude-tmp-a1b2c3d4e5f60123456789abcdef0123");
+		Files.createDirectories(repoDir.resolve("src/migrations"));
+		Files.createDirectories(repoDir.resolve("src/auth"));
+		Files.createDirectories(repoDir.resolve(".teamai"));
+		Files.createDirectories(outsideTempDir);
+		Files.writeString(repoDir.resolve(".teamai/local.json"), "{\"sharePrompts\":true,\"summary\":false}\n");
+
+		runCommand(repoDir, "git", "init", "-q");
+		runCommand(repoDir, "git", "config", "user.email", "yuna@example.com");
+		runCommand(repoDir, "git", "config", "user.name", "Yuna");
+		Files.writeString(repoDir.resolve("README.md"), "init\n");
+		runCommand(repoDir, "git", "add", "README.md");
+		runCommand(repoDir, "git", "commit", "-qm", "init");
+
+		String sessionId = "path-sess-" + UUID.randomUUID();
+		runSendHook(repoDir, memberKey, "SessionStart", """
+				{"session_id":"%s","source":"startup"}
+				""".formatted(sessionId), Map.of());
+
+		// 원문(자유 텍스트)의 비밀값은 계속 가려져야 한다
+		runSendHook(repoDir, memberKey, "UserPromptSubmit", """
+				{"session_id":"%s","prompt":"마이그레이션 추가해줘. api_key=my_secret_key_98765"}
+				""".formatted(sessionId), Map.of());
+
+		// 1) 저장소 밖 임시 폴더 파일을 Write 도구로 수정 -> 버려져야 한다
+		Path outsideFile = outsideTempDir.resolve("plan.md");
+		Files.writeString(outsideFile, "temp plan\n");
+		runSendHook(repoDir, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}
+				""".formatted(sessionId, outsideFile), Map.of());
+
+		// 2) 저장소 안 상대 경로에 해시·토큰처럼 보이는 조각이 있어도 [REDACTED]로 가리지 않아야 한다
+		String hashMigrationRel = "src/migrations/20261125_a1b2c3d4e5f60123456789abcdef0123.sql";
+		String tokenFileRel = "src/auth/token=validator.ts";
+		Path hashMigrationFile = repoDir.resolve(hashMigrationRel);
+		Path tokenFile = repoDir.resolve(tokenFileRel);
+		Files.writeString(hashMigrationFile, "select 1;\n");
+		Files.writeString(tokenFile, "export const ok = true;\n");
+
+		runSendHook(repoDir, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}
+				""".formatted(sessionId, hashMigrationFile), Map.of());
+
+		// 테스트 명령(자유 텍스트)의 비밀값은 계속 가려져야 한다
+		runSendHook(repoDir, memberKey, "PostToolUse", """
+				{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"./gradlew test -Dtoken=cli_secret_value"}}
+				""".formatted(sessionId), Map.of());
+
+		runSendHook(repoDir, memberKey, "SessionEnd", """
+				{"session_id":"%s","reason":"exit"}
+				""".formatted(sessionId), Map.of());
+
+		// 요약(자유 텍스트)의 비밀값도 계속 가려져야 한다
+		saveSummary(memberKey, sessionId, "마이그레이션 파일을 추가했습니다. 키 sk-ant-secret12345678901234 확인.");
+
+		SessionViews.Item item = listSessions(memberKey, team.id(), member.id()).stream()
+			.filter(s -> s.sessionId().equals(sessionId))
+			.findFirst()
+			.orElseThrow();
+		assertThat(item.changedFiles()).containsExactlyInAnyOrder(hashMigrationRel, tokenFileRel);
+		assertThat(item.changedFiles()).allSatisfy(p -> assertThat(p).doesNotContain("[REDACTED]"));
+
+		SessionViews.Detail detail = sessionDetail(memberKey, item.id());
+		assertThat(detail.session().summary()).contains("[REDACTED]").doesNotContain("sk-ant-secret12345678901234");
+		assertThat(detail.testRuns().getFirst().command()).contains("token=[REDACTED]")
+			.doesNotContain("cli_secret_value");
+		assertThat(detail.events())
+			.filteredOn(ev -> "UserPromptSubmit".equals(ev.event()))
+			.singleElement()
+			.satisfies(ev -> assertThat(ev.prompt()).contains("api_key=[REDACTED]").doesNotContain("my_secret_key_98765"));
+		assertThat(detail.events()).allSatisfy(ev -> {
+			if (ev.filePath() != null) {
+				assertThat(ev.filePath()).doesNotStartWith("/").doesNotContain("[REDACTED]");
+			}
+		});
+
+		// 구버전 훅이 직접 서버로 저장소 밖 경로나 ../ 경로를 보내더라도 서버가 버리고 저장소 상대 경로만 남긴다
+		String legacySessionId = "legacy-path-" + UUID.randomUUID();
+		Instant now = Instant.now();
+		String unmaskedFixtureRel = "src/sk-mock-fixture-1234567890abcdef.json";
+		sendBatch(memberKey, List.of(
+				new IncomingEvent("leg-1-" + legacySessionId, "PostToolUse", "claude-code", legacySessionId, now,
+						"Write", "/var/folders/zz/claude-a1b2c3d4e5f60123456789abcdef0123/outside.txt", null, null,
+						null, null, null, null),
+				new IncomingEvent("leg-2-" + legacySessionId, "PostToolUse", "claude-code", legacySessionId,
+						now.plusSeconds(1), "Edit", "../outside-parent.txt", null, null, null, null, null, null),
+				new IncomingEvent("leg-3-" + legacySessionId, "PostToolUse", "claude-code", legacySessionId,
+						now.plusSeconds(2), "Edit", "./" + unmaskedFixtureRel, null, null, null, null, null, null)));
+
+		SessionViews.Item legacyItem = listSessions(memberKey, team.id(), member.id()).stream()
+			.filter(s -> s.sessionId().equals(legacySessionId))
+			.findFirst()
+			.orElseThrow();
+		assertThat(legacyItem.changedFiles()).containsExactly(unmaskedFixtureRel);
+	}
+
 	private void recordSampleSession(String memberKey, String sessionId, Instant t0, int fileCount, int testRunCount) {
 		List<IncomingEvent> batch = new ArrayList<>();
 		int seq = 1;

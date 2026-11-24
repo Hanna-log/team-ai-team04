@@ -72,8 +72,8 @@ public class EventService {
 			}
 			AgentEvent saved = events.save(new AgentEvent(member.teamId(), member.memberId(), e.eventId(),
 					e.sessionId(), e.event(), agent(e.agent()), occurredAt(e.occurredAt(), now), now,
-					clean(e.toolName(), 100), clean(e.filePath(), MAX_TEXT), clean(e.testCommand(), MAX_TEXT),
-					e.testResult(), detail(e), prompt(e)));
+					clean(e.toolName(), 100), repoRelativePath(e.filePath(), MAX_TEXT),
+					clean(e.testCommand(), MAX_TEXT), e.testResult(), detail(e), prompt(e)));
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
@@ -134,6 +134,27 @@ public class EventService {
 		return SecretMasker.maskAndTruncate(e.prompt(), MAX_PROMPT);
 	}
 
+	/**
+	 * 저장소 안의 상대 경로만 남기고 바깥 경로(절대 경로, 상위 이동 등)는 버린다. 상대 경로 조각이 비밀 토큰으로 오인되지 않도록
+	 * {@link SecretMasker}는 거치지 않는다.
+	 */
+	private static String repoRelativePath(String value, int max) {
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String p = value.replace("\r", "").replace("\n", "").replace("\0", "").strip().replace('\\', '/');
+		while (p.startsWith("./")) {
+			p = p.substring(2);
+		}
+		p = p.replaceAll("/+", "/");
+		if (p.isEmpty() || ".".equals(p) || "..".equals(p) || p.startsWith("/") || p.startsWith("~")
+				|| p.startsWith("../") || p.endsWith("/..") || p.contains("/../")
+				|| (p.length() >= 2 && Character.isLetter(p.charAt(0)) && p.charAt(1) == ':')) {
+			return null;
+		}
+		return p.length() <= max ? p : p.substring(0, max - 1) + "…";
+	}
+
 	private static List<String> changedFiles(IncomingEvent e) {
 		if ((!AgentEventRecorded.STOP.equals(e.event()) && !AgentEventRecorded.SESSION_END.equals(e.event()))
 				|| e.changedFiles() == null) {
@@ -141,7 +162,7 @@ public class EventService {
 		}
 		return e.changedFiles()
 			.stream()
-			.map(path -> clean(path, MAX_TEXT))
+			.map(path -> repoRelativePath(path, MAX_TEXT))
 			.filter(path -> path != null && !path.isBlank())
 			.distinct()
 			.toList();

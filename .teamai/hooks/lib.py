@@ -87,18 +87,32 @@ def mask_and_truncate(value, max_len):
     return masked[: max_len - 1] + "…"
 
 
+def truncate_only(value, max_len):
+    if not isinstance(value, str):
+        return None
+    cleaned = value.replace("\r", "").replace("\n", "").strip()
+    if not cleaned:
+        return None
+    if len(cleaned) <= max_len:
+        return cleaned
+    return cleaned[: max_len - 1] + "…"
+
+
 def normalize_path(path, root):
-    if not isinstance(path, str) or not path.strip():
+    if not isinstance(path, str) or not path.strip() or not root:
         return None
     p = path.strip()
     try:
         real_root = os.path.realpath(root)
         real_p = os.path.realpath(p) if os.path.isabs(p) else os.path.realpath(os.path.join(root, p))
-        if real_p == real_root or real_p.startswith(real_root + os.sep):
-            p = os.path.relpath(real_p, real_root)
+        if not real_p.startswith(real_root + os.sep):
+            return None
+        rel = os.path.relpath(real_p, real_root).replace("\\", "/")
     except OSError:
-        pass
-    return mask_and_truncate(p.replace("\\", "/"), 1000)
+        return None
+    if is_internal_path(rel) or rel.startswith("/") or rel == ".." or rel.startswith("../") or "/../" in rel:
+        return None
+    return truncate_only(rel, 1000)
 
 
 def detect_test_result(event_name, tool_response):
