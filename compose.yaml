@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: team-ai-postgres
+    environment:
+      POSTGRES_DB: ${TEAMAI_DB_NAME:-teamai}
+      POSTGRES_USER: ${TEAMAI_DB_USER:-teamai}
+      POSTGRES_PASSWORD: ${TEAMAI_DB_PASSWORD:-teamai}
+    ports:
+      - "${TEAMAI_DB_PORT:-5433}:5432"
+    volumes:
+      - teamai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEAMAI_DB_USER:-teamai} -d ${TEAMAI_DB_NAME:-teamai}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  teamai_pgdata:

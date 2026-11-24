@@ -1,0 +1,54 @@
+# team-ai 프로젝트 기준 (standards)
+
+이 파일은 `team-ai` 저장소의 기술 스택, 모듈 경계, 보안·개인정보 규칙을 정의합니다. 저장소에서 작업하는 사람과 코딩 에이전트 모두 이 기준을 따릅니다.
+
+## 1. 기술 스택 및 고정 버전
+
+### 서버 (`server/`)
+- **Java**: 25 (LTS) — Gradle toolchain(`JavaLanguageVersion.of(25)`)으로 고정
+- **Gradle**: 9.9.2 (Wrapper 사용, `./gradlew`)
+- **Spring Boot**: 4.2.0
+- **Spring Modulith**: 2.2.0
+- **ArchUnit**: 1.5.1
+- **Database**: PostgreSQL 17 (`postgres:17`, 개발 `compose.yaml` 포트 `5433`, 테스트 Testcontainers)
+- **Schema Migration**: Flyway (`server/src/main/resources/db/migration`)
+
+### 웹 (`web/`)
+- **Node.js**: 20.12.x 이상 (로컬 기준 20.12.1 호환)
+- **React**: 19.x
+- **TypeScript**: 5.8.x
+- **Vite**: 6.x
+- **Test**: Vitest 3.x
+
+### 훅 (`.claude/`, `.teamai/hooks/`)
+- **대상 에이전트 (1단계)**: Claude Code (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`)
+- **런타임 의존성**: macOS·Linux 기본 도구(`bash`, `curl`, `python3`)만 사용, 추가 패키지 설치 없음
+
+## 2. 서버 모듈 아키텍처 규칙
+
+패키지 루트는 `dev.teamai`이며 Spring Modulith로 다음 4개 모듈로 나눕니다.
+
+1. `dev.teamai.common` — 공용 예외(`ApiException`), 비밀 마스킹(`SecretMasker`), 웹 오류 처리 및 CORS 설정. 다른 모듈에 의존하지 않는다.
+2. `dev.teamai.team` — 팀·팀원·키 관리 및 인증 해석(`TeamService`, `Caller`). `common`에만 의존한다.
+3. `dev.teamai.ingest` — 훅 이벤트 수신·저장 및 도메인 이벤트(`AgentEventRecorded`) 발행. `common`, `team`에만 의존한다.
+4. `dev.teamai.session` — `AgentEventRecorded`를 구독해 세션·바뀐 파일·테스트 실행을 집계하고 요약 저장 및 조회 API를 제공. `common`, `team`, `ingest`에만 의존한다.
+
+### 계층·경계 제약 (자동 검사)
+- `ApplicationModules.of(TeamAiServerApplication.class).verify()` 통과 필수
+- `..web..` 컨트롤러는 `JpaRepository` 구현체·인터페이스와 `..internal..` 패키지를 직접 참조하지 않는다.
+- `@Entity`와 `JpaRepository`는 반드시 각 모듈의 `..internal..` 패키지에 둔다.
+- 다른 모듈의 `..internal..`이나 `..web..` 패키지를 참조하지 않는다.
+
+## 3. 보안·프라이버시 규칙
+
+- **프롬프트 원문 기본 비전송**: `.teamai/local.json`에 `"sharePrompts": true`가 명시된 경우에만 `UserPromptSubmit`의 `prompt`를 전송한다.
+- **프롬프트 본인 전용 조회**: 저장된 원문은 본인 개인 키로 호출할 때만 반환한다(`GET /v1/events/recent`, 본인 세션의 `GET /api/sessions/{id}`). 팀 키나 다른 팀원 키에는 요약만 노출한다.
+- **이중 비밀 마스킹**: API 키 패턴(`sk-`, `ghp_`, `AKIA`, `xox*`, `AIza`, `tai_*`), JWT, `Bearer`, `password=`/`token=` 패턴, 긴 무작위 토큰, PEM 개인키는 훅 전송 전과 서버 저장 시 두 번 `[REDACTED]`로 가린다.
+- **키 해시 저장**: 팀 키(`tai_t_...`)와 팀원 개인 키(`tai_m_...`)는 발급 응답에서 단 한 번만 반환하고 DB에는 SHA-256 해시만 저장한다.
+- **로컬 비밀 파일 커밋 금지**: `.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl`은 `.gitignore`에 유지한다.
+
+## 4. 검증 기준
+
+- 서버 변경 시 `./gradlew build` 실행 (Modulith verify + ArchUnit + Testcontainers PostgreSQL 통합 테스트 포함)
+- 웹 변경 시 `cd web && npm test && npm run build` 실행
+- 훅 변경 시 `sharePrompts` 기본값(미전송), 비밀 마스킹, 서버 중단 시 outbox 적재·재전송 시나리오 확인
