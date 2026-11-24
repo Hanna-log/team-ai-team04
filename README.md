@@ -1,7 +1,124 @@
 # team-ai (가칭)
 
-학생 팀프로젝트에서 팀원들이 각자 쓰는 코딩 에이전트의 작업 기록, 계획, 교차 리뷰, 보고를 한곳에 모으는 도구예요.
+학생 팀프로젝트(3~6명)에서 팀원들이 각자 쓰는 코딩 에이전트의 작업 기록을 한 서버로 모아 보는 도구입니다.  
+**1단계(기록 수집 MVP)**에서는 팀원이 별도 앱을 설치하지 않아도 저장소에 커밋된 Claude Code 훅 설정만으로 세션 기록이 서버에 쌓이고, 웹에서 연결 상태와 팀원별 작업 타임라인을 볼 수 있습니다.
 
 - 기획서: [비공개 기획 문서]
 - MVP 기능 명세서: [비공개 기획 문서]
 - 확정된 기술 스택: [비공개 기획 문서]
+- 1단계 설계 문서: [docs/phase1-design.md](docs/phase1-design.md)
+- 프로젝트 기준: [.teamai/standards.md](.teamai/standards.md)
+
+---
+
+## 1. 실행 방법
+
+### 사전 요구 사항
+- Docker (Docker Compose 포함, PostgreSQL 17 구동용)
+- JDK (Gradle toolchain이 Java 25 LTS를 자동 선택/설치)
+- Node.js 20.12 이상
+- 훅 스크립트 실행: macOS·Linux 기본 도구(`bash`, `curl`, `python3`)만 사용하며 추가 설치 불필요
+
+### 1) 개발용 PostgreSQL 실행
+저장소 루트에서 실행합니다(호스트 포트 `5433` 사용).
+```bash
+docker compose up -d
+```
+
+### 2) Spring Boot 서버 실행
+```bash
+./gradlew :server:bootRun
+```
+- 기본 주소: `http://localhost:8080`
+- 헬스 체크: `GET http://localhost:8080/actuator/health`
+- 환경 변수로 DB·포트 조정 가능: `PORT`, `TEAMAI_DB_URL`, `TEAMAI_DB_USER`, `TEAMAI_DB_PASSWORD`
+
+### 3) React 웹 실행
+```bash
+cd web
+npm install
+npm run dev
+```
+- 기본 주소: `http://localhost:5173` (Vite 프록시가 `/api`, `/v1`, `/actuator`를 `http://localhost:8080`으로 전달)
+
+### 4) 빌드 및 테스트
+```bash
+# 서버 전체 빌드 (Spring Modulith verify + ArchUnit + Testcontainers PostgreSQL 통합 테스트)
+./gradlew build
+
+# 웹 테스트 및 프로덕션 빌드
+cd web && npm test && npm run build
+```
+
+---
+
+## 2. 팀원 연결 방법 (키 발급 및 `.teamai/key` 넣기)
+
+1. 웹(`http://localhost:5173`)에서 **새 팀 만들기**로 팀을 생성하고, 1회만 표시되는 **팀 키(`tai_t_...`)**를 안전한 곳에 보관합니다.
+2. 팀 키로 접속한 뒤 **팀·키 관리** 탭에서 팀원 이름과 사용 에이전트(`claude-code`)를 입력해 팀원을 추가하고 **개인 키(`tai_m_...`)**를 발급받습니다.
+3. 각 팀원은 자신의 로컬 저장소 루트에서 개인 키를 `.teamai/key` 파일에 저장합니다(또는 환경 변수 `TEAMAI_KEY`로 지정).
+   ```bash
+   mkdir -p .teamai && printf '%s\n' '<발급받은_개인_키>' > .teamai/key
+   ```
+   - `.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl`은 `.gitignore`에 포함되어 커밋되지 않습니다.
+4. (선택) 서버 주소나 프라이버시·요약 옵션을 바꾸려면 `.teamai/local.json`을 만듭니다.
+   ```json
+   {
+     "serverUrl": "http://localhost:8080",
+     "sharePrompts": false,
+     "summary": true
+   }
+   ```
+   - `sharePrompts`: 기본값 `false`. `true`로 켠 본인만 프롬프트 원문을 전송하며, 저장된 원문도 본인 키로만 조회할 수 있습니다.
+   - `summary`: 기본값 `true`. `false`로 끄면 `Stop`/`SessionEnd` 시 백그라운드 `claude -p` 요약을 실행하지 않습니다.
+5. 평소처럼 Claude Code를 실행하면 커밋된 `.claude/settings.json`이 자동으로 `.teamai/hooks/send.sh`를 호출합니다. 웹의 **기록 연결 확인** 탭에서 내 키로 도착한 최근 이벤트를 확인할 수 있습니다.
+
+---
+
+## 3. 훅이 보내는 데이터 목록
+
+커밋된 `.claude/settings.json`은 Claude Code의 `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd` 훅에서 `.teamai/hooks/send.sh <event>`를 실행합니다.
+
+### 전송하는 필드 (`POST /v1/events`, 재전송 `POST /v1/events/batch`)
+| 필드 | 설명 | 비고 |
+|---|---|---|
+| `eventId` | 이벤트 고유 UUID | outbox 재전송 시 중복 제거용 |
+| `event` | 훅 이벤트 종류 | `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd` |
+| `agent` | 에이전트 식별자 | 기본 `claude-code` |
+| `sessionId` | Claude Code `session_id` | 세션 묶기 기준 |
+| `occurredAt` | 이벤트 발생 UTC 시각 | ISO-8601 |
+| `toolName` | 실행한 도구 이름 | `PostToolUse` / `PostToolUseFailure` |
+| `filePath` | 대상 파일 경로 | 저장소 기준 상대 경로로 정규화. 실제 파일 변경(`Write`, `Edit`, `MultiEdit`, `NotebookEdit`)만 세션의 바뀐 파일 목록에 집계 |
+| `testCommand` | 테스트 실행 명령어 | `Bash` 도구에서 테스트 명령(`gradlew test/check/build`, `npm test`, `vitest`, `pytest` 등)이 감지된 경우 |
+| `testResult` | 테스트 결과 | `passed` 또는 `failed` |
+| `source` / `reason` | 세션 시작 원인·종료 사유 | `SessionStart`(`source`), `SessionEnd`(`reason`) |
+| `prompt` | 사용자 프롬프트 원문 | **기본 미전송.** `.teamai/local.json`에서 `"sharePrompts": true`를 켠 경우에만 `UserPromptSubmit`에 포함 |
+
+### 세션 요약 (`POST /v1/sessions/{sessionId}/summary`)
+- `Stop` 또는 `SessionEnd` 시 `transcript_path` 파일이 있고 `"summary": false`가 아니면 `.teamai/hooks/summarize.sh`가 백그라운드로 팀원 본인의 `claude -p`를 호출해 3~5줄의 짧은 한국어 요약(무엇을 요청했고, 무엇을 왜 바꿨는지)을 생성·전송합니다.
+- 요약 프로세스에는 환경 변수 `TEAMAI_SUMMARY=1`을 설정하며, `send.sh`는 `TEAMAI_SUMMARY=1`일 때 즉시 종료해 요약 세션이 다시 기록되는 무한 루프를 방지합니다.
+
+### 비밀 보호 및 장애 대비
+- **이중 비밀 마스킹**: `password=`/`token=`/`*_API_KEY=` 형태, `Bearer` 토큰, 알려진 API 키 접두사(`sk-`, `ghp_`, `github_pat_`, `AKIA`, `xox*`, `AIza`, `tai_*`), JWT, PEM 개인키, 32자 이상 영문·숫자 혼합 토큰을 훅 전송 전과 서버 저장 시 두 번 `[REDACTED]`로 치환합니다.
+- **비차단 전송 & Outbox**: 훅은 `curl -m 3`으로 전송하고 항상 종료 코드 `0`을 반환해 에이전트 작업을 막지 않습니다. 서버 미응답·네트워크 오류·5xx 시 이벤트를 `.teamai/outbox.jsonl`에 저장하고, 다음 훅이 실행될 때 `POST /v1/events/batch`로 밀린 이벤트를 먼저 재전송합니다.
+
+---
+
+## 4. 보안 모델 (1단계)
+
+1단계는 별도 회원가입·로그인 없이 **Bearer 키 기반 접근 제어**를 사용합니다.
+
+- **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 팀원 개인 키 발급/재발급, 팀 세션 목록·상세 조회(요약만, 원문 없음) 가능.
+- **팀원 개인 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 이전 키 즉시 폐기). 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회 가능.
+- **키 해시 저장**: 서버 DB에는 원문 키를 저장하지 않고 SHA-256 해시와 식별용 접두사(`key_prefix`)만 저장합니다.
+- **프롬프트 원문 격리**: `GET /api/sessions/{id}`에서 서버가 호출자 키와 세션 소유자(`member_id`)를 대조하여, 본인 키(`owner=true`)일 때만 저장된 `prompt`를 반환하고 같은 팀 팀원 키나 팀 키에는 `prompt`를 `null`로 제거합니다.
+
+---
+
+## 5. 알려진 한계 및 다음 단계
+
+- **1단계 대상 에이전트 제한**: 현재 공용 훅은 Claude Code만 지원합니다. Codex(`.codex/hooks.json`)와 Antigravity(`.agents/hooks.json`) 훅은 다음 단계에서 추가합니다.
+- **단순 인증 및 로컬 전제**: 1단계는 키 입력 기반 단순 접근이며 TLS/Reverse Proxy·OAuth 로그인·키 만료 자동화·팀 키 재발급 UI는 포함하지 않습니다. 공용 네트워크에 노출할 경우 HTTPS 리버스 프록시 앞단 배치가 필요합니다.
+- **로컬 `claude` CLI 의존 요약**: 자동 세션 요약은 팀원 PC에 `claude` CLI가 설치·인증되어 있고 `transcript_path` 파일이 존재할 때만 동작합니다. 미설치 시에도 이벤트·파일·테스트 기록 수집에는 영향이 없습니다.
+- **테스트 명령 휴리스틱**: `Bash` 도구의 테스트 여부는 대표적인 테스트 러너 명령 패턴(`gradlew`, `mvn`, `npm/pnpm/yarn test`, `vitest`, `jest`, `pytest`, `go test`, `cargo test` 등)을 기준으로 판별하므로 커스텀 셸 스크립트 테스트는 누락될 수 있습니다.
+- **다음 단계 예정 기능**: 작업 카드(계획판), 파일 겹침 경고, 교차 리뷰, 주간/마일스톤 보고서, 알림 봇, Codex·Antigravity 훅.

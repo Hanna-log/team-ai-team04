@@ -46,6 +46,7 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 
 ### 2.4 Claude Code 훅 및 백그라운드 요약 설계
 - `.claude/settings.json`: 공용 설정 파일(개인 키 없음). `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`에서 `"${CLAUDE_PROJECT_DIR:-.}/.teamai/hooks/send.sh" <event>`를 호출한다.
+- `.teamai/hooks/lib.py`: macOS·Linux 기본 `python3` 표준 라이브러리만 쓰는 공용 헬퍼. 초기 구현에서 `send.sh` 내 heredoc(`python3 - <<'PY'`)이 macOS 기본 Bash 3.2 파서 및 `stdin` 파이프 점유 충돌을 일으키는 문제를 E2E 검증에서 발견하여, `send.sh`와 `summarize.sh`가 공통으로 호출하는 별도 헬퍼 `lib.py`로 분리했다.
 - `.teamai/hooks/send.sh`:
   - `TEAMAI_SUMMARY=1`이면 즉시 `exit 0`으로 종료해 요약용 `claude -p` 세션이 다시 기록되는 무한 루프를 차단한다.
   - 개인 키는 `TEAMAI_KEY` 환경 변수 또는 gitignore된 `.teamai/key`에서 읽는다. 키가 없으면 조용히 종료한다.
@@ -58,7 +59,7 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
   - `TEAMAI_SUMMARY=1`을 설정하고 비밀 마스킹된 대화 기록 요약 프롬프트를 `claude -p`에 전달해 한국어 요약을 만든 뒤 `POST /v1/sessions/{sessionId}/summary`로 보낸다.
 
 ### 2.5 웹 UI 설계 (`web/`)
-- Node 20.12.1 호환을 위해 Vite 6 + React 19 + TypeScript 5.8 + Vitest 3을 사용한다(시스템 전역 설치 없음).
+- Node 20.12.1 호환을 위해 Vite 6.4.6 + React 19.3.1 + TypeScript 5.8.3 + Vitest 3.2.7을 사용한다(시스템 전역 설치 없음).
 - 한국어 UI로 다음 화면을 제공한다:
   1. 접속/시작 화면 (팀 만들기 + 팀 키/팀원 키 입력 + "무엇이 기록되고 무엇이 공유되는지" 안내)
   2. 팀·키 관리 화면 (팀원 추가, 개인 키 발급/재발급, `.teamai/key` 설정 방법 및 프라이버시 안내를 한 화면에 표시)
@@ -69,36 +70,36 @@ Spring Modulith 2.2.0 기반 4개 모듈로 구성한다.
 
 ### 완료 조건 1: 서버 빌드 및 자동 테스트 (`./gradlew build`)
 - [x] 기존 서버 뼈대 `./gradlew build` 통과 확인 및 초기 커밋
-- [ ] `SecretMasker` 수정, `CorsConfig`, `TestcontainersConfiguration`(`postgres:17`), `compose.yaml` 반영
-- [ ] `ArchitectureTest` 작성 (`ApplicationModules.of(...).verify()` + ArchUnit 계층·모듈 경계 규칙)
-- [ ] `SecretMaskerTest` 단위 테스트 작성
-- [ ] `TeamAiIntegrationTest` 작성 (Testcontainers PostgreSQL + 팀/키/이벤트/배치 중복 제거/세션 집계/요약/프롬프트 본인 전용 조회)
-- [ ] `./gradlew build` 전체 통과 확인
+- [x] `SecretMasker` 수정, `CorsConfig`, `TestcontainersConfiguration`(`postgres:17`), `compose.yaml` 반영
+- [x] `ArchitectureTest` 작성 (`ApplicationModules.of(...).verify()` + ArchUnit 계층·모듈 경계 규칙)
+- [x] `SecretMaskerTest` 단위 테스트 작성
+- [x] `TeamAiIntegrationTest` 작성 (Testcontainers PostgreSQL + 팀/키/이벤트/배치 중복 제거/세션 집계/요약/프롬프트 본인 전용 조회)
+- [x] `./gradlew build` 전체 통과 확인 (15/15 통과)
 
 ### 완료 조건 2: 웹 빌드 및 테스트 (`web/`)
-- [ ] Node 20.12 호환 Vite 6 + React + TypeScript 프로젝트 구성
-- [ ] 팀 만들기·팀원 추가·키 발급 및 `.teamai/key` 안내 + 기록·공유 안내 구현
-- [ ] 기록 연결 확인 화면 구현 (`/v1/events/recent`)
-- [ ] 팀 기록 화면(세션 타임라인·필터·세션 상세) 구현
-- [ ] 웹 테스트(Vitest) 작성 및 `npm test`, `npm run build` 통과 확인
+- [x] Node 20.12 호환 Vite 6 + React + TypeScript 프로젝트 구성
+- [x] 팀 만들기·팀원 추가·키 발급 및 `.teamai/key` 안내 + 기록·공유 안내 구현
+- [x] 기록 연결 확인 화면 구현 (`/v1/events/recent`)
+- [x] 팀 기록 화면(세션 타임라인·필터·세션 상세) 구현
+- [x] 웹 테스트(Vitest) 작성 및 `npm test`(4/4 통과), `npm run build` 통과 확인
 
 ### 완료 조건 3: 끝에서 끝까지(E2E) 검증
-- [ ] `.claude/settings.json`, `.teamai/hooks/send.sh`, `.teamai/hooks/summarize.sh` 작성
-- [ ] 로컬 PostgreSQL(`docker compose up -d`) + Spring Boot 서버 + Vite 웹 기동
-- [ ] 팀·팀원 생성 및 개인 키 발급
-- [ ] Claude Code 훅 형식 샘플 JSON을 `send.sh`에 파이프 입력 (`SessionStart` → `UserPromptSubmit` → `PostToolUse` → `Stop`)
-- [ ] API 및 웹 화면에서 세션·이벤트 표시 확인 및 증거 수집
-- [ ] 서버 중단 상태에서 `send.sh` 실행 → `.teamai/outbox.jsonl` 적재 → 서버 재기동 후 다음 훅 실행 시 재전송 확인
+- [x] `.claude/settings.json`, `.teamai/hooks/send.sh`, `.teamai/hooks/summarize.sh`, `.teamai/hooks/lib.py` 작성
+- [x] 로컬 PostgreSQL(`docker compose up -d`) + Spring Boot 서버 + Vite 웹 기동
+- [x] 팀·팀원 생성 및 개인 키 발급
+- [x] Claude Code 훅 형식 샘플 JSON을 `send.sh`에 파이프 입력 (`SessionStart` → `UserPromptSubmit` → `PostToolUse` → `Stop`)
+- [x] API 및 실제 렌더링된 웹 화면(Orca 헤드리스 브라우저, 콘솔 오류 0건)에서 세션·이벤트 표시 확인
+- [x] 서버 중단 상태에서 `send.sh` 실행(차단 없이 exit 0) → `.teamai/outbox.jsonl` 2건 적재 → 서버 재기동 후 `SessionEnd` 훅에서 일괄 재전송 및 outbox 비워짐 확인
 
 ### 완료 조건 4: 기본 설정 프롬프트 원문 비저장 확인
-- [ ] 통합 테스트 및 E2E 실행에서 `sharePrompts` 미설정 시 DB/API에 `prompt`가 `null`임을 검증
-- [ ] `sharePrompts: true`일 때도 본인 키에만 보이고 타 팀원·팀 키에는 `null`임을 검증
+- [x] 통합 테스트 및 E2E PostgreSQL 직접 조회에서 `sharePrompts` 미설정 시 `prompt`가 전부 `NULL`임을 검증
+- [x] `sharePrompts: true` 옵트인 시 마스킹 저장 및 본인 키 전용 조회(타 팀원·팀 키에는 `null`) 검증
 
 ### 완료 조건 5: 문서 및 프로젝트 기준
 - [x] `.teamai/standards.md` 작성 및 `CLAUDE.md` 연결
 - [x] `.gitignore`에 `.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl` 추가
-- [ ] `README.md` 작성 (실행 방법, 팀원 연결 방법, 훅 전송 데이터 목록, 보안 모델, 알려진 한계)
+- [x] `README.md` 작성 (실행 방법, 팀원 연결 방법, 훅 전송 데이터 목록, 보안 모델, 알려진 한계)
 
 ### 완료 조건 6: 최종 보고 및 정리
-- [ ] 모든 테스트·빌드 재확인 및 깨끗한 `git status` 확인
-- [ ] 체크리스트 최종 갱신 및 완료 보고 (`worker_done`)
+- [x] 모든 테스트·빌드 재확인 및 깨끗한 `git status` 확인
+- [x] 체크리스트 최종 갱신 및 완료 보고 (`worker_done`)
