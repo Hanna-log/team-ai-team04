@@ -14,6 +14,13 @@ export function ArchCheckBadge({ check }: { check: ArchCheckResult }) {
   if (check.result === 'timeout') {
     return <SignalNotice kind="blocked" label={`아키텍처 검사 시간 초과 · ${took}`} />;
   }
+  if (check.kind === 'n-plus-one') {
+    return (
+      <SignalNotice kind="n-plus-one" label={`N+1 의심 · 쿼리 수 검사 실패 · ${took}`}>
+        <p className="mt-1 text-xs break-words">{check.summary ?? '쿼리 수가 상한을 넘었어요.'}</p>
+      </SignalNotice>
+    );
+  }
   return (
     <SignalNotice kind="check-failed" label={`아키텍처 검사 실패 · ${took}`}>
       <p className="mt-1 text-xs break-words">{check.summary ?? '어긴 규칙을 읽지 못했어요.'}</p>

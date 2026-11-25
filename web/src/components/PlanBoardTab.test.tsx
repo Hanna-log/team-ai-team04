@@ -466,6 +466,12 @@ describe('계획판', () => {
       },
       { ...base, id: 'c3', title: '시간 초과 카드', archCheck: { result: 'timeout', summary: '검사가 180초 안에 끝나지 않았어요.', durationMs: 180000, checkedAt: '2026-11-25T09:00:00Z' } },
       { ...base, id: 'c4', title: '검사 없는 카드' },
+      {
+        ...base,
+        id: 'c5',
+        title: 'N+1 카드',
+        archCheck: { result: 'failed', kind: 'n-plus-one', summary: 'N+1 의심: 쿼리 21번(상한 3번)', durationMs: 2000, checkedAt: '2026-11-25T09:00:00Z' },
+      },
     ];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -490,6 +496,10 @@ describe('계획판', () => {
     expect(within(timeout).getByText('아키텍처 검사 시간 초과 · 180초')).toBeInTheDocument();
     const none = within(inProgress).getByRole('article', { name: '검사 없는 카드' });
     expect(within(none).queryByText(/아키텍처 검사/)).not.toBeInTheDocument();
+    const nPlusOne = within(inProgress).getByRole('article', { name: 'N+1 카드' });
+    expect(within(nPlusOne).getByRole('alert')).toHaveAttribute('data-signal', 'n-plus-one');
+    expect(within(nPlusOne).getByText('N+1 의심 · 쿼리 수 검사 실패 · 2초')).toBeInTheDocument();
+    expect(within(nPlusOne).getByText(/쿼리 21번\(상한 3번\)/)).toBeInTheDocument();
   });
 
   it('겹침 경고 뒤 계속한 기록이 카드 활동 기록에 보인다', async () => {

@@ -270,6 +270,8 @@ export interface ArchCheckResult {
   summary: string | null;
   durationMs: number;
   checkedAt: string;
+  /** 실패 종류. 'n-plus-one'이면 쿼리 수 상한 초과(N+1 의심). */
+  kind?: 'n-plus-one' | null;
 }
 
 export interface NewWorkCard {
