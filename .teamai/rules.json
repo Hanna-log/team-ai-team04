@@ -1,0 +1,9 @@
+{
+  "files": [
+    ".teamai/standards.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/settings.json",
+    ".teamai/hooks/"
+  ]
+}

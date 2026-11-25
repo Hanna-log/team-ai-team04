@@ -148,6 +148,7 @@ INTERNAL_TEAMAI_FILES = {
     ".teamai/outbox.jsonl",
     ".teamai/summary.log",
     ".teamai/overlap-watch.json",
+    ".teamai/rules-state.json",
 }
 INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
@@ -381,6 +382,83 @@ def human_work_files(project_root):
         if len(cleaned) >= 500:
             break
     return cleaned
+
+
+# ---- 공용 규칙 파일 변경 감지 ----
+# 목록은 .teamai/rules.json의 "files"(팀이 바꿀 수 있음). 없으면 아래 기본값. "/"로 끝나면 그 아래 파일 전부.
+DEFAULT_RULE_FILES = [
+    ".teamai/standards.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/settings.json",
+    ".teamai/hooks/",
+]
+RULES_CONFIG = "rules.json"
+RULES_STATE = "rules-state.json"
+RULE_MAX_BYTES = 64 * 1024
+RULE_MAX_FILES = 50
+
+
+def rule_file_list(project_root):
+    cfg = _read_json(os.path.join(project_root, ".teamai", RULES_CONFIG), {})
+    entries = cfg.get("files") if isinstance(cfg, dict) else None
+    if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
+        entries = DEFAULT_RULE_FILES
+    root = os.path.realpath(project_root)
+    found = []
+    for entry in entries:
+        rel = entry.replace("\\", "/").strip()
+        while rel.startswith("./"):
+            rel = rel[2:]
+        if not rel or rel.startswith("/") or ".." in rel.split("/"):
+            continue
+        full = os.path.join(root, rel)
+        if rel.endswith("/"):
+            if not os.path.isdir(full):
+                continue
+            for dirpath, dirnames, filenames in os.walk(full):
+                dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d != "__pycache__")
+                for name in sorted(filenames):
+                    if name.startswith(".") or name.endswith(".pyc"):
+                        continue
+                    found.append(os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/"))
+        elif os.path.isfile(full):
+            found.append(rel)
+    out = []
+    for rel in found:
+        if rel not in out and not is_internal_path(rel):
+            out.append(rel)
+    return out[:RULE_MAX_FILES]
+
+
+def changed_rule_files(project_root):
+    """해시만 비교해 마지막으로 보낸 것과 달라진 규칙 파일을 돌려준다(가림·64KB 자르기). 상태는 바로 갱신한다(서버가 꺼져 있으면 아웃박스가 보낸다)."""
+    state_path = os.path.join(project_root, ".teamai", RULES_STATE)
+    state = _read_json(state_path, {})
+    if not isinstance(state, dict):
+        state = {}
+    changed = []
+    new_state = dict(state)
+    for rel in rule_file_list(project_root):
+        try:
+            with open(os.path.join(project_root, rel), "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        digest = hashlib.sha256(raw).hexdigest()
+        if state.get(rel) == digest:
+            continue
+        new_state[rel] = digest
+        truncated = len(raw) > RULE_MAX_BYTES
+        text = raw[:RULE_MAX_BYTES].decode("utf-8", errors="ignore")
+        changed.append({"path": rel, "hash": digest, "content": mask(text) or "", "truncated": truncated})
+    if changed:
+        try:
+            os.makedirs(os.path.dirname(state_path), exist_ok=True)
+            _write_json_atomic(state_path, new_state)
+        except Exception:
+            pass
+    return changed
 
 
 # ---- 작업 전 겹침 경고 (서버 dev.teamai.board.PathPatterns와 같은 규칙) ----
@@ -618,6 +696,9 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
             "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "changedFiles": files,
         }
+        rule_files = changed_rule_files(project_root)
+        if rule_files:
+            payload["ruleFiles"] = rule_files
         print(server_url)
         print("0")
         print("git-human-work")
@@ -688,6 +769,11 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
                 if masked_cmd:
                     payload["testCommand"] = masked_cmd
                     payload["testResult"] = detect_test_result(event_name, data.get("tool_response"))
+
+    if event_name in ("SessionStart", "Stop"):
+        rule_files = changed_rule_files(project_root)
+        if rule_files:
+            payload["ruleFiles"] = rule_files
 
     transcript_path = single_line(data.get("transcript_path"))
     stop_hook_active = data.get("stop_hook_active") is True

@@ -13,3 +13,4 @@ web/dist/
 .teamai/summary.log
 .teamai/overlap-watch.json
 .teamai/overlap-asked/
+.teamai/rules-state.json
