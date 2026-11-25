@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
-import type { CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
+import type { CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
+import { SignalNotice } from './SignalNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -245,6 +246,10 @@ const LABEL_BY_API: Record<CardStatusApi, string> = {
   DONE: CARD_STATUS_STYLES.done.label,
 };
 
+function overlapLabel(o: CardOverlap): string {
+  return o.withCardTitle ? `겹침 · ${o.withMemberName}의 ${o.withCardTitle}` : `겹침 · ${o.withMemberName}의 세션`;
+}
+
 interface BoardCardProps {
   card: WorkCard;
   prev?: CardStatusApi;
@@ -260,11 +265,36 @@ function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOp
   const linkedSessions = card.sessions ?? [];
   const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
   const startCommand = `TEAMAI_CARD=${card.id} claude`;
+  const overlaps = card.overlaps ?? [];
 
   return (
     <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
       <h3 className="text-sm font-medium">{card.title}</h3>
       {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
+      {overlaps.length > 0 && (
+        <SignalNotice kind="overlap" label={overlapLabel(overlaps[0])}>
+          <ul aria-label="겹침 기록" className="mt-1 flex flex-col gap-1.5 text-xs">
+            {overlaps.map((o, i) => (
+              <li key={`${o.withMemberId}-${o.withCardId ?? 'none'}-${i}`} className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground">
+                  <time dateTime={o.detectedAt} className="font-mono">
+                    {formatShortTime(o.detectedAt)}
+                  </time>{' '}
+                  · {o.withMemberName}
+                  {o.withCardTitle ? ` · ${o.withCardTitle}` : ' · 카드 없는 세션'}
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  {o.files.map((f) => (
+                    <Mono key={f} className="text-xs">
+                      {f}
+                    </Mono>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </SignalNotice>
+      )}
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <User aria-hidden="true" className="size-3" />

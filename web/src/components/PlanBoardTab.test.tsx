@@ -287,4 +287,88 @@ describe('계획판', () => {
     });
     expect(within(detailRegion).getByText('카드 단건 조회 API와 훅 문맥 주입을 구현함')).toBeInTheDocument();
   });
+
+  it('겹친 두 카드에 겹침 표시와 기록(언제, 누구와, 어떤 파일)이 보인다', async () => {
+    const base = {
+      teamId: 'team-1',
+      description: null,
+      status: 'IN_PROGRESS' as const,
+      dueDate: null,
+      sessions: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+    const cards: WorkCard[] = [
+      {
+        ...base,
+        id: 'card-a',
+        title: 'JWT 로그인 마무리',
+        assignee: { memberId: 'm-1', name: '지민', agent: 'claude-code', session: null },
+        fileScope: ['auth/**'],
+        overlaps: [
+          {
+            detectedAt: '2026-11-25T09:30:00Z',
+            withMemberId: 'm-2',
+            withMemberName: '서준',
+            withCardId: 'card-b',
+            withCardTitle: 'SecurityConfig 정리',
+            files: ['config/SecurityConfig.java'],
+          },
+        ],
+      },
+      {
+        ...base,
+        id: 'card-b',
+        title: 'SecurityConfig 정리',
+        assignee: { memberId: 'm-2', name: '서준', agent: 'codex', session: null },
+        fileScope: ['config/**'],
+        overlaps: [
+          {
+            detectedAt: '2026-11-25T09:30:00Z',
+            withMemberId: 'm-1',
+            withMemberName: '지민',
+            withCardId: 'card-a',
+            withCardTitle: 'JWT 로그인 마무리',
+            files: ['config/SecurityConfig.java'],
+          },
+        ],
+      },
+      {
+        ...base,
+        id: 'card-c',
+        title: '문서 다듬기',
+        assignee: null,
+        status: 'TODO',
+        fileScope: [],
+        overlaps: [],
+      },
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const inProgress = await screen.findByRole('region', { name: '진행 중' });
+    const a = await within(inProgress).findByRole('article', { name: 'JWT 로그인 마무리' });
+    const b = within(inProgress).getByRole('article', { name: 'SecurityConfig 정리' });
+
+    expect(within(a).getByText('겹침 · 서준의 SecurityConfig 정리')).toBeInTheDocument();
+    expect(within(b).getByText('겹침 · 지민의 JWT 로그인 마무리')).toBeInTheDocument();
+
+    const record = within(a).getByRole('list', { name: '겹침 기록' });
+    expect(within(record).getByText('config/SecurityConfig.java')).toBeInTheDocument();
+    expect(within(record).getByText(/서준/)).toBeInTheDocument();
+    expect(record.querySelector('time[datetime="2026-11-25T09:30:00Z"]')).not.toBeNull();
+
+    const todo = screen.getByRole('region', { name: '할 일' });
+    const c = within(todo).getByRole('article', { name: '문서 다듬기' });
+    expect(within(c).queryByText(/겹침/)).not.toBeInTheDocument();
+  });
 });

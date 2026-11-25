@@ -108,6 +108,16 @@ export interface CardAssignee {
   session: CardAgentSession | null;
 }
 
+export interface CardOverlap {
+  detectedAt: string;
+  withMemberId: string;
+  withMemberName: string;
+  /** 상대 세션이 카드와 연결되지 않았으면 null */
+  withCardId: string | null;
+  withCardTitle: string | null;
+  files: string[];
+}
+
 export interface WorkCard {
   id: string;
   teamId: string;
@@ -118,6 +128,8 @@ export interface WorkCard {
   dueDate: string | null;
   fileScope: string[];
   sessions: CardAgentSession[];
+  /** 다른 팀원 작업과의 겹침 기록(최근순). 옛 서버 응답에는 없을 수 있다. */
+  overlaps?: CardOverlap[];
   createdAt: string;
   updatedAt: string;
 }
