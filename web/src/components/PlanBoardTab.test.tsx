@@ -418,4 +418,76 @@ describe('계획판', () => {
     expect(within(log).getByText('auth/Login.java')).toBeInTheDocument();
     expect(log.querySelector('time[datetime="2026-11-25T10:05:00Z"]')).not.toBeNull();
   });
+
+  it('이어받은 카드에서 인수인계를 펼치면 이전 담당자 요약·바뀐 파일·남은 일이 보인다', async () => {
+    const cards: WorkCard[] = [
+      {
+        id: 'card-h',
+        teamId: 'team-1',
+        title: '로그인 API 고치기',
+        description: '만료 토큰 재발급 경로 남음',
+        status: 'IN_PROGRESS',
+        assignee: { memberId: 'm-1', name: '지민', agent: 'claude-code', session: null },
+        dueDate: null,
+        fileScope: [],
+        sessions: [],
+        handoff: {
+          remaining: '만료 토큰 재발급 경로 남음',
+          sessions: [
+            {
+              sessionId: 's-1',
+              memberName: '서준',
+              summary: '401 처리 추가, 재발급은 아직',
+              lastEventAt: '2026-11-24T09:00:00Z',
+              changedFiles: ['auth/Login.java'],
+            },
+          ],
+          changedFiles: ['auth/Login.java'],
+          truncatedFiles: 0,
+          overlaps: [],
+          activities: [],
+        },
+        createdAt: '',
+        updatedAt: '',
+      },
+      {
+        id: 'card-n',
+        teamId: 'team-1',
+        title: '새 카드',
+        description: null,
+        status: 'TODO',
+        assignee: null,
+        dueDate: null,
+        fileScope: [],
+        sessions: [],
+        handoff: null,
+        createdAt: '',
+        updatedAt: '',
+      },
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const card = await screen.findByRole('article', { name: '로그인 API 고치기' });
+    const toggle = within(card).getByRole('button', { name: /인수인계 · 이전 세션 1개/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(card).queryByRole('region', { name: '인수인계' })).toBeNull();
+    fireEvent.click(toggle);
+    const panel = within(card).getByRole('region', { name: '인수인계' });
+    expect(within(panel).getByText('401 처리 추가, 재발급은 아직')).toBeInTheDocument();
+    expect(within(panel).getByText('auth/Login.java')).toBeInTheDocument();
+    expect(within(panel).getByText('만료 토큰 재발급 경로 남음')).toBeInTheDocument();
+
+    const plain = screen.getByRole('article', { name: '새 카드' });
+    expect(within(plain).queryByRole('button', { name: /인수인계/ })).toBeNull();
+  });
 });

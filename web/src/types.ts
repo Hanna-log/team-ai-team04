@@ -118,17 +118,38 @@ export interface CardOverlap {
   files: string[];
 }
 
-/** 카드 활동 기록 하나. 지금은 작업 전 겹침 경고를 보고 계속 고친 기록(OVERLAP_CONTINUED)만 있다. */
+/** 카드 활동 기록 하나: 겹침 경고 뒤 계속 고침(OVERLAP_CONTINUED) 또는 담당자 변경(ASSIGNEE_CHANGED). */
 export interface CardActivity {
   occurredAt: string;
   kind: string;
-  memberId: string;
-  /** 계속하기를 고른 팀원 */
-  memberName: string;
+  memberId: string | null;
+  /** 계속하기를 고르거나 담당자를 바꾼 팀원. 팀 키로 바꿨으면 null */
+  memberName: string | null;
   withCardId: string | null;
   withCardTitle: string | null;
   withMemberName: string | null;
-  filePath: string;
+  filePath: string | null;
+  fromMemberName?: string | null;
+  toMemberName?: string | null;
+}
+
+export interface CardHandoffSession {
+  sessionId: string;
+  memberName: string;
+  summary: string | null;
+  lastEventAt: string;
+  changedFiles: string[];
+}
+
+/** 이전 담당자에게서 이어받을 내용. 서버가 이미 저장된 요약·기록만 모은다. */
+export interface CardHandoff {
+  /** 남은 일(카드 설명) */
+  remaining: string | null;
+  sessions: CardHandoffSession[];
+  changedFiles: string[];
+  truncatedFiles: number;
+  overlaps: CardOverlap[];
+  activities: CardActivity[];
 }
 
 export interface WorkCard {
@@ -145,6 +166,8 @@ export interface WorkCard {
   overlaps?: CardOverlap[];
   /** 카드 활동 기록(최근순). 옛 서버 응답에는 없을 수 있다. */
   activities?: CardActivity[];
+  /** 이전 담당자 세션이 없으면 null. 옛 서버 응답에는 없을 수 있다. */
+  handoff?: CardHandoff | null;
   createdAt: string;
   updatedAt: string;
 }

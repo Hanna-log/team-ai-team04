@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Bot,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   Check,
   CircleCheck,
   CircleDot,
@@ -13,7 +15,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
-import type { CardActivity, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
+import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
@@ -251,10 +253,70 @@ function overlapLabel(o: CardOverlap): string {
 }
 
 function activityText(a: CardActivity): string {
+  if (a.kind === 'ASSIGNEE_CHANGED') {
+    return `${a.memberName ?? '팀 키'} · 담당자 변경 ${a.fromMemberName ?? '(없음)'} → ${a.toMemberName ?? '(없음)'}`;
+  }
   const other = a.withCardTitle
     ? `${a.withMemberName ?? '(알 수 없음)'}의 ${a.withCardTitle}`
     : `${a.withMemberName ?? '(알 수 없음)'}의 작업`;
   return `${a.memberName} · 겹침 경고 뒤 계속 고침 (상대: ${other})`;
+}
+
+function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandoff }) {
+  const [open, setOpen] = useState(false);
+  const panelId = `handoff-${cardId}`;
+  return (
+    <section className="flex flex-col gap-1 border-t pt-1.5 text-xs">
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="self-start"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        인수인계 · 이전 세션 {handoff.sessions.length}개
+      </Button>
+      {open && (
+        <div id={panelId} role="region" aria-label="인수인계" className="flex flex-col gap-2">
+          <div className="flex flex-col gap-0.5">
+            <h4 className="font-medium text-muted-foreground">남은 일(카드 설명)</h4>
+            <p className="whitespace-pre-wrap">{handoff.remaining ?? '(없음)'}</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <h4 className="font-medium text-muted-foreground">이전 담당자 세션</h4>
+            <ul className="flex flex-col gap-1.5">
+              {handoff.sessions.map((s) => (
+                <li key={s.sessionId} className="flex flex-col gap-0.5">
+                  <span className="text-muted-foreground">
+                    <time dateTime={s.lastEventAt} className="font-mono">
+                      {formatShortTime(s.lastEventAt)}
+                    </time>{' '}
+                    · {s.memberName}
+                  </span>
+                  <span>{s.summary ?? '(요약 없음)'}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <h4 className="font-medium text-muted-foreground">바뀐 파일</h4>
+            <span className="flex flex-wrap gap-1">
+              {handoff.changedFiles.length === 0 && <span>(없음)</span>}
+              {handoff.changedFiles.map((f) => (
+                <Mono key={f} className="text-xs">
+                  {f}
+                </Mono>
+              ))}
+              {handoff.truncatedFiles > 0 && <span className="text-muted-foreground">외 {handoff.truncatedFiles}개</span>}
+            </span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 interface BoardCardProps {
@@ -315,12 +377,13 @@ function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOp
                   </time>{' '}
                   · {activityText(a)}
                 </span>
-                <Mono className="text-xs">{a.filePath}</Mono>
+                {a.filePath && <Mono className="text-xs">{a.filePath}</Mono>}
               </li>
             ))}
           </ul>
         </section>
       )}
+      {card.handoff && card.handoff.sessions.length > 0 && <HandoffPanel cardId={card.id} handoff={card.handoff} />}
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <User aria-hidden="true" className="size-3" />
