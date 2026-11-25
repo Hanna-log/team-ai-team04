@@ -67,6 +67,22 @@ export interface SessionItem {
   summary: string | null;
   summaryAt: string | null;
   changedFiles: string[];
+  /** 정해진 칸 요약. 옛 자유 문장 요약만 있으면 null. 옛 서버 응답에는 없다. */
+  structured?: StructuredSummary | null;
+  cardId?: string | null;
+  durationSeconds?: number;
+}
+
+export type SummaryStatus = 'done' | 'in_progress' | 'blocked';
+
+/** AI가 쓰는 정해진 칸. 쓸 내용이 없는 칸은 빈 목록이거나 null이다. */
+export interface StructuredSummary {
+  headline: string | null;
+  status: SummaryStatus | null;
+  done: string[];
+  decisions: string[];
+  headsUp: string[];
+  remaining: string[];
 }
 
 export interface FileChange {
@@ -99,6 +115,11 @@ export interface CardAgentSession {
   active: boolean;
   summary: string | null;
   lastEventAt: string;
+  structured?: StructuredSummary | null;
+  changedFileCount?: number;
+  testsPassed?: number;
+  testsFailed?: number;
+  durationSeconds?: number;
 }
 
 export interface CardAssignee {
@@ -141,6 +162,7 @@ export interface CardHandoffSession {
   summary: string | null;
   lastEventAt: string;
   changedFiles: string[];
+  structured?: StructuredSummary | null;
 }
 
 /** 이전 담당자에게서 이어받을 내용. 서버가 이미 저장된 요약·기록만 모은다. */

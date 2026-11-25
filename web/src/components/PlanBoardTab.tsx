@@ -19,6 +19,7 @@ import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse,
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
+import { SessionSummary } from './SessionSummary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -312,7 +313,13 @@ function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandof
                     </time>{' '}
                     · {s.memberName}
                   </span>
-                  <span>{s.summary ?? '(요약 없음)'}</span>
+                  <SessionSummary
+                    handoff
+                    className="text-xs"
+                    structured={s.structured}
+                    summary={s.summary}
+                    emptyText="(요약 없음)"
+                  />
                 </li>
               ))}
             </ul>
@@ -476,25 +483,34 @@ function BoardCard({ card, prev, next, busy, copied, onMove, members, onAssign, 
           <span className="text-xs font-medium text-muted-foreground">연결된 세션 ({linkedSessions.length})</span>
           <ul aria-label="연결된 세션" className="flex flex-col gap-1">
             {linkedSessions.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className="flex flex-col gap-1 rounded-md border bg-background p-2 text-xs">
                 <button
                   type="button"
                   onClick={() => onOpenSession?.(s.id)}
-                  className="flex w-full flex-col gap-1 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  aria-label={`${s.memberName} 세션 열기`}
+                  className="flex w-full items-center justify-between gap-1.5 rounded-sm text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <Badge variant={s.active ? 'default' : 'secondary'}>
-                      {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-                      {s.active ? '진행 중' : '종료됨'}
-                    </Badge>
-                    <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                      {formatShortTime(s.lastEventAt)}
-                    </span>
-                  </div>
-                  <p className={cn('line-clamp-2 text-xs', s.summary ? 'text-foreground' : 'text-muted-foreground')}>
-                    {s.summary || '세션 요약 대기 중'}
-                  </p>
+                  <Badge variant={s.active ? 'default' : 'secondary'}>
+                    {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                    {s.active ? '진행 중' : '종료됨'}
+                  </Badge>
+                  <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                    {formatShortTime(s.lastEventAt)}
+                  </span>
                 </button>
+                <SessionSummary
+                  className="text-xs"
+                  structured={s.structured}
+                  summary={s.summary}
+                  auto={{
+                    cardTitle: card.title,
+                    fileCount: s.changedFileCount ?? 0,
+                    testsPassed: s.testsPassed ?? 0,
+                    testsFailed: s.testsFailed ?? 0,
+                    durationSeconds: s.durationSeconds,
+                    agent: s.agent,
+                  }}
+                />
               </li>
             ))}
           </ul>

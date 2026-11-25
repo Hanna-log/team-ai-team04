@@ -5,6 +5,7 @@ import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../type
 import { EyeOff } from 'lucide-react';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
+import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -27,6 +28,29 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
   const [loadingList, setLoadingList] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cardTitles, setCardTitles] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listCards(me.team.id, accessKey)
+      .then((cards) => {
+        if (!cancelled && Array.isArray(cards)) setCardTitles(Object.fromEntries(cards.map((c) => [c.id, c.title])));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [me.team.id, accessKey]);
+
+  const autoFields = (s: SessionItem): SummaryAutoFields => ({
+    cardTitle: s.cardId ? (cardTitles[s.cardId] ?? null) : null,
+    fileCount: s.changedFiles.length,
+    testsPassed: s.testsPassed,
+    testsFailed: s.testsFailed,
+    durationSeconds: s.durationSeconds,
+    agent: s.agent,
+  });
 
   useEffect(() => {
     if (initialSessionPk) {
@@ -141,9 +165,13 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                     <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
                   </div>
 
-                  <p className={cn('text-base', !s.summary && 'text-sm text-muted-foreground')}>
-                    {s.summary || '세션 요약 대기 중 (Stop/SessionEnd 시 자동 생성)'}
-                  </p>
+                  <SessionSummary
+                    structured={s.structured}
+                    summary={s.summary}
+                    auto={autoFields(s)}
+                    expandable={false}
+                    emptyText="세션 요약 대기 중 (Stop/SessionEnd 시 자동 생성)"
+                  />
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     <span>프롬프트 {s.promptCount}회</span>
@@ -196,9 +224,13 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
 
                   <div className="rounded-md border bg-muted p-3">
                     <h3 className="text-sm font-semibold text-muted-foreground">세션 요약</h3>
-                    <p className={cn('mt-1', !detail.session.summary && 'text-sm text-muted-foreground')}>
-                      {detail.session.summary || '아직 저장된 요약이 없습니다.'}
-                    </p>
+                    <SessionSummary
+                      className="mt-1"
+                      structured={detail.session.structured}
+                      summary={detail.session.summary}
+                      auto={autoFields(detail.session)}
+                      emptyText="아직 저장된 요약이 없습니다."
+                    />
                   </div>
 
                   {detail.events.some((ev) => ev.event === 'UserPromptSubmit') &&

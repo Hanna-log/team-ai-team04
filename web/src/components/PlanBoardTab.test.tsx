@@ -279,7 +279,8 @@ describe('계획판', () => {
 
     const sessionList = within(card).getByRole('list', { name: '연결된 세션' });
     expect(within(sessionList).getByText('종료됨')).toBeInTheDocument();
-    fireEvent.click(within(sessionList).getByRole('button', { name: /카드 단건 조회 API와 훅 문맥 주입을 구현함/ }));
+    expect(within(sessionList).getByText('카드 단건 조회 API와 훅 문맥 주입을 구현함')).toBeInTheDocument();
+    fireEvent.click(within(sessionList).getAllByRole('button', { name: /세션 열기/ })[0]);
 
     const detailRegion = await screen.findByRole('region', { name: '세션 상세' });
     await waitFor(() => {
