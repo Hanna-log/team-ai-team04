@@ -165,7 +165,7 @@ public class BoardService {
 		if (input.assigneeId() != null && memberMap(teamId).get(input.assigneeId()) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
-		WorkCard card = cards.save(new WorkCard(teamId, title, description, input.assigneeId(), input.dueDate(),
+		WorkCard card = cards.save(new WorkCard(teamId, cards.nextNumber(teamId), title, description, input.assigneeId(), input.dueDate(),
 				String.join("\n", cleanScope(input.fileScope())), clock.instant()));
 		return toViews(caller, teamId, List.of(card)).getFirst();
 	}
@@ -203,6 +203,20 @@ public class BoardService {
 					caller.isMember() ? caller.memberId() : null, previous, assigneeId, clock.instant()));
 		}
 		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
+	}
+
+	/**
+	 * PR 코멘트용 Markdown. 팀 키로만 읽고, 카드 번호는 키의 팀 안에서 찾는다. 이미 저장된 요약·테스트 기록만 쓰고 프롬프트 원문은 넣지 않는다.
+	 */
+	public String prSummary(Caller caller, UUID teamId, int number) {
+		caller.requireTeamKey(teamId);
+		WorkCard card = cards.findByTeamIdAndNumber(teamId, number)
+			.orElseThrow(() -> ApiException.notFound("카드 #" + number + "를 찾을 수 없습니다."));
+		MemberInfo assignee = card.getAssigneeId() == null ? null : memberMap(teamId).get(card.getAssigneeId());
+		List<SessionViews.Item> linked = sessions.listByCards(caller, teamId, List.of(card.getId()))
+			.getOrDefault(card.getId(), List.of());
+		return PrSummaryMarkdown.render(card.getNumber(), card.getTitle(), assignee == null ? null : assignee.name(),
+				linked);
 	}
 
 	static List<String> cleanScope(List<String> raw) {
@@ -267,7 +281,7 @@ public class BoardService {
 			List<CardView.Activity> cardActivities = activitiesByCard.getOrDefault(c.getId(), List.of());
 			CardView.Handoff handoff = handoff(c, byCard.getOrDefault(c.getId(), List.of()), cardOverlaps,
 					cardActivities);
-			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
+			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
 					c.getDueDate(), splitLines(c.getFileScope()), linked, cardOverlaps, cardActivities, handoff,
 					c.getCreatedAt(), c.getUpdatedAt());
 		}).toList();

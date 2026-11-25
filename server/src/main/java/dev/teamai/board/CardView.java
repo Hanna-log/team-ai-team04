@@ -9,6 +9,7 @@ import dev.teamai.session.StructuredSummary;
 
 /**
  * 계획판 카드 응답.
+ * @param number 팀마다 1부터 늘어나는 짧은 카드 번호(브랜치 이름 {@code card-12-login}에 쓴다).
  * @param description 카드 설명. 없으면 {@code null}.
  * @param assignee 담당자. 없으면 {@code null}.
  * @param fileScope 건드릴 파일 범위(경로 패턴 목록).
@@ -17,7 +18,7 @@ import dev.teamai.session.StructuredSummary;
  * @param activities 카드 활동 기록(최근순). 겹침 경고 뒤 계속하기와 담당자 변경이 남는다.
  * @param handoff 이전 담당자에게서 이어받을 내용. 지금 담당자가 아닌 팀원의 연결 세션이 없으면 {@code null}.
  */
-public record CardView(UUID id, UUID teamId, String title, String description, CardStatus status, Assignee assignee,
+public record CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status, Assignee assignee,
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
 		Handoff handoff, Instant createdAt,
 		Instant updatedAt) {

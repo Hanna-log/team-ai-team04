@@ -24,6 +24,9 @@ public class WorkCard {
 	private UUID teamId;
 
 	@Column(nullable = false)
+	private int number;
+
+	@Column(nullable = false)
 	private String title;
 
 	@Column
@@ -51,10 +54,11 @@ public class WorkCard {
 	protected WorkCard() {
 	}
 
-	public WorkCard(UUID teamId, String title, String description, UUID assigneeId, LocalDate dueDate,
+	public WorkCard(UUID teamId, int number, String title, String description, UUID assigneeId, LocalDate dueDate,
 			String fileScope, Instant now) {
 		this.id = UUID.randomUUID();
 		this.teamId = teamId;
+		this.number = number;
 		this.title = title;
 		this.description = description;
 		this.status = CardStatus.TODO;
@@ -81,6 +85,10 @@ public class WorkCard {
 
 	public UUID getTeamId() {
 		return teamId;
+	}
+
+	public int getNumber() {
+		return number;
 	}
 
 	public String getTitle() {

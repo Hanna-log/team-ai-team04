@@ -73,6 +73,22 @@ class BoardController {
 		return board.overlapWatch(teams.resolve(auth));
 	}
 
+	/** PR 코멘트용 Markdown. GitHub Action이 브랜치 이름의 카드 번호로 부른다. 팀 키만 쓸 수 있고 키의 팀 카드만 찾는다. */
+	@GetMapping(value = "/v1/cards/{number}/pr-summary", produces = "text/markdown;charset=UTF-8")
+	String prSummary(@PathVariable int number,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		var caller = teams.resolve(auth);
+		return board.prSummary(caller, caller.teamId(), number);
+	}
+
+	/** 팀을 밝혀 부르는 같은 Markdown. 다른 팀의 키면 403. */
+	@GetMapping(value = "/api/teams/{teamId}/cards/by-number/{number}/pr-summary",
+			produces = "text/markdown;charset=UTF-8")
+	String prSummaryOfTeam(@PathVariable UUID teamId, @PathVariable int number,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.prSummary(teams.resolve(auth), teamId, number);
+	}
+
 	@PostMapping("/api/teams/{teamId}/cards")
 	@ResponseStatus(HttpStatus.CREATED)
 	CardView create(@PathVariable UUID teamId, @Valid @RequestBody CreateCardRequest request,
