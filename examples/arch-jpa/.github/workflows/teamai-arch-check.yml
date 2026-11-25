@@ -1,0 +1,19 @@
+# team-ai가 공용 규칙의 아키텍처 칸으로 만든 워크플로예요. 아키텍처 검사 테스트만 돌려요.
+name: teamai-arch-check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  arch-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 아키텍처 검사
+        run: ./gradlew test --tests 'com.example.jpa.architecture.*'

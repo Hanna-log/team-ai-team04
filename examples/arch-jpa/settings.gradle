@@ -1,0 +1,6 @@
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+// 메인 빌드(team-ai)에 포함하지 않는 따로 선 예제 빌드예요. 실행: ./gradlew -p examples/arch-jpa test
+rootProject.name = 'arch-jpa'

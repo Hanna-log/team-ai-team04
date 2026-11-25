@@ -1,0 +1,35 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+// 기본은 연관을 한 번에 읽는 리포지토리(src/fixed/java), -Pviolation 을 주면 일부러 N+1을 만드는 리포지토리(src/violation/java)를 써요.
+sourceSets.main.java.srcDir(project.hasProperty('violation') ? 'src/violation/java' : 'src/fixed/java')
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	runtimeOnly 'com.h2database:h2'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// arch_check.py가 출력한 조각
+	testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	testLogging {
+		events 'passed', 'failed'
+		exceptionFormat 'short'
+	}
+}
