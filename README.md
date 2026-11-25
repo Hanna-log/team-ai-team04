@@ -127,6 +127,8 @@ bash .teamai/hooks/install-git-hooks.sh   # git config core.hooksPath .teamai/gi
 - **이중 비밀 마스킹**: `password=`/`token=`/`*_API_KEY=` 형태, `Bearer` 토큰, 알려진 API 키 접두사(`sk-`, `ghp_`, `github_pat_`, `AKIA`, `xox*`, `AIza`, `tai_*`), JWT, PEM 개인키, 32자 이상 영문·숫자 혼합 토큰을 훅 전송 전과 서버 저장 시 두 번 `[REDACTED]`로 치환합니다.
 - **비차단 전송 & Outbox**: 훅은 `curl -m 3`으로 전송하고 항상 종료 코드 `0`을 반환해 에이전트 작업을 막지 않습니다. 서버 미응답·네트워크 오류·5xx 시 이벤트를 `.teamai/outbox.jsonl`에 저장하고, 다음 훅이 실행될 때 `POST /v1/events/batch`로 밀린 이벤트를 먼저 재전송합니다.
 - **위험 git 명령 실행 전 차단 (`PreToolUse`)**: `.teamai/hooks/block-dangerous-git.sh`가 `Bash` 도구 실행 전에 `git push`, `git reset --hard`, `git clean -f`/`--force`, `git branch -D`(및 `-d -f`), `git checkout .`, `git restore .`를 종료 코드 `2`로 차단합니다. 스테이징 해제 전용 `git restore --staged .`과 일반 문자열 인자(예: `git status && echo push`)는 허용합니다.
+  - **안전장치 끄기**: `.claude/settings.json`의 `hooks.PreToolUse`에서 `"matcher": "Bash"`(`.teamai/hooks/block-dangerous-git.sh`) 항목을 제거합니다.
+  - **한 번만 허용하기**: Claude Code 바깥의 일반 터미널에서 직접 실행하거나, `.claude/settings.json`에서 해당 훅을 잠시 빼고 실행한 뒤 되돌립니다.
 
 ---
 
