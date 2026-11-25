@@ -854,20 +854,114 @@ def read_transcript(path):
     return mask(joined).strip()
 
 
+SUMMARY_STATUSES = ("done", "in_progress", "blocked")
+SUMMARY_LISTS = (("done", 3), ("decisions", 2), ("headsUp", 2), ("remaining", 3))
+SUMMARY_HEADLINE_MAX = 60
+SUMMARY_ITEM_MAX = 80
+
+SUMMARY_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "headline": {"type": "string", "maxLength": SUMMARY_HEADLINE_MAX},
+        "status": {"type": "string", "enum": list(SUMMARY_STATUSES)},
+        "done": {"type": "array", "items": {"type": "string", "maxLength": SUMMARY_ITEM_MAX}, "maxItems": 3},
+        "decisions": {"type": "array", "items": {"type": "string", "maxLength": SUMMARY_ITEM_MAX}, "maxItems": 2},
+        "headsUp": {"type": "array", "items": {"type": "string", "maxLength": SUMMARY_ITEM_MAX}, "maxItems": 2},
+        "remaining": {"type": "array", "items": {"type": "string", "maxLength": SUMMARY_ITEM_MAX}, "maxItems": 3},
+    },
+}
+
+
+def summary_prompt(excerpt):
+    return (
+        "다음은 팀원과 코딩 에이전트의 작업 기록 발췌입니다. 아래 칸에 맞춘 JSON 객체 하나만 출력하세요(설명·코드블록 없이).\n"
+        "칸:\n"
+        f"- headline: 한 줄 요약. 무엇을 해서 어떻게 됐는지 ({SUMMARY_HEADLINE_MAX}자 이내)\n"
+        "- status: done(완료) / in_progress(진행 중) / blocked(막힘) 중 하나\n"
+        "- done: 한 일 (최대 3개)\n"
+        "- decisions: 결정과 이유, 왜 이렇게 했는지 (최대 2개)\n"
+        "- headsUp: 팀원이 알아야 할 것. 공용 코드·API·설정·DB를 바꿔 다른 사람에게 영향이 가는 것 (최대 2개)\n"
+        "- remaining: 남은 일·막힌 점 (최대 3개)\n"
+        "규칙:\n"
+        f"- 한국어로, 문장 대신 짧은 구절로 쓰세요(예: \"토큰 재발급 API 추가\"). 항목 하나는 {SUMMARY_ITEM_MAX}자 이내.\n"
+        "- 쓸 내용이 없는 칸은 생략하세요. 확실하지 않으면 지어내지 말고 비우세요.\n"
+        "- 파일 경로·테스트 결과·걸린 시간은 따로 기록하므로 적지 마세요.\n"
+        "- 비밀값·토큰·개인정보는 절대 적지 마세요.\n\n"
+        f"--- 작업 기록 ---\n{excerpt}"
+    )
+
+
+def clip_line(value, limit):
+    if not isinstance(value, str):
+        return None
+    line = mask(" ".join(value.split()))
+    if not line:
+        return None
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def validate_structured(data):
+    """정해진 칸 JSON을 검사한다. 모르는 칸은 버리고, 상태 값을 확인하고, 개수·길이를 넘으면 자르고, 칸마다 비밀을 가린다.
+    칸 모양이 아니거나 남는 칸이 없으면 None."""
+    if not isinstance(data, dict):
+        return None
+    out = {}
+    headline = clip_line(data.get("headline"), SUMMARY_HEADLINE_MAX)
+    if headline:
+        out["headline"] = headline
+    status = data.get("status")
+    if isinstance(status, str) and status.strip() in SUMMARY_STATUSES:
+        out["status"] = status.strip()
+    for name, max_items in SUMMARY_LISTS:
+        values = data.get(name)
+        if values is None:
+            continue
+        if isinstance(values, str):
+            values = [values]
+        if not isinstance(values, list):
+            return None
+        items = [c for c in (clip_line(v, SUMMARY_ITEM_MAX) for v in values) if c][:max_items]
+        if items:
+            out[name] = items
+    if "headline" not in out and not any(n in out for n, _ in SUMMARY_LISTS):
+        return None
+    return out
+
+
+def parse_summary_output(stdout):
+    """claude 출력에서 (정해진 칸, 자유 문장)을 꺼낸다. --output-format json 봉투와 맨 글 모두 받는다."""
+    text = (stdout or "").strip()
+    if not text:
+        return None, ""
+    candidate = None
+    try:
+        envelope = json.loads(text)
+    except ValueError:
+        envelope = None
+    if isinstance(envelope, dict) and ("structured_output" in envelope or "result" in envelope or "type" in envelope):
+        candidate = envelope.get("structured_output")
+        text = envelope.get("result") if isinstance(envelope.get("result"), str) else ""
+        text = text.strip()
+    elif envelope is not None:
+        candidate = envelope
+    if candidate is None and text:
+        body = text
+        if body.startswith("```"):
+            body = body.strip("`").strip()
+            if body.lower().startswith("json"):
+                body = body[4:]
+        try:
+            candidate = json.loads(body)
+        except ValueError:
+            candidate = None
+    return validate_structured(candidate), text
+
+
 def cmd_summarize(claude_bin, transcript_path, project_root):
     excerpt = read_transcript(transcript_path)
     if not excerpt:
         return 0
-
-    prompt = (
-        "다음은 팀원과 코딩 에이전트의 작업 기록 발췌입니다. "
-        "팀원이 한눈에 파악할 수 있도록 한국어로 3~5줄 이내의 짧은 요약을 작성하세요.\n"
-        "포함할 내용:\n"
-        "1) 무엇을 요청했는지\n"
-        "2) 무엇을 왜 바꿨는지 (주요 파일·기능·테스트 결과 중심)\n"
-        "규칙: 비밀값·토큰·개인정보는 절대 적지 말고, 마크다운 제목 없이 요약 문장만 출력하세요.\n\n"
-        f"--- 작업 기록 ---\n{excerpt}"
-    )
 
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
@@ -883,28 +977,53 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
                 "--no-session-persistence",
                 "--tools",
                 "",
+                "--output-format",
+                "json",
+                "--json-schema",
+                json.dumps(SUMMARY_SCHEMA, ensure_ascii=False, separators=(",", ":")),
                 "--",
-                prompt,
+                summary_prompt(excerpt),
             ],
             cwd=project_root if os.path.isdir(project_root) else None,
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=90,
         )
     except Exception:
         return 0
-
-    summary = mask((proc.stdout or "").strip())
-    if proc.returncode != 0 or not summary:
+    if proc.returncode != 0:
         return 0
 
+    structured, text = parse_summary_output(proc.stdout)
+    if structured:
+        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
+        return 0
+
+    summary = mask(text)
+    if not summary:
+        return 0
     if len(summary) > 4000:
         summary = summary[:3999] + "…"
-
     print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
     return 0
+
+
+def handoff_summary(s):
+    """인수인계 한 줄: 정해진 칸이 있으면 남은 일과 결정과 이유를 먼저, 없으면 자유 문장 요약."""
+    st = s.get("structured") if isinstance(s.get("structured"), dict) else None
+    if st:
+        parts = []
+        for name, title in (("remaining", "남은 일"), ("decisions", "결정과 이유"), ("headsUp", "팀원이 알아야 할 것")):
+            items = [single_line(v) for v in (st.get(name) or []) if isinstance(v, str) and single_line(v)]
+            if items:
+                parts.append(f"{title}: " + " / ".join(items))
+        if isinstance(st.get("headline"), str) and single_line(st.get("headline")):
+            parts.append("한 줄 요약: " + single_line(st.get("headline")))
+        if parts:
+            return " · ".join(parts)
+    return s.get("summary")
 
 
 def escape_card_tag(value):
@@ -931,7 +1050,7 @@ def handoff_section(handoff):
     lines.append(f"남은 일(카드 설명): {left if left else '(없음)'}")
     lines.append("이전 담당자 세션(최근 순):")
     for s in sessions:
-        summary = clean(s.get("summary"), 1000) or "(요약 없음)"
+        summary = clean(handoff_summary(s), 1000) or "(요약 없음)"
         lines.append(f"- {clean(s.get('memberName'), 50) or '(알 수 없음)'} · {clean(s.get('lastEventAt'), 40)}: {summary}")
     files = [clean(f) for f in (handoff.get("changedFiles") or []) if isinstance(f, str) and single_line(f)][:30]
     more = handoff.get("truncatedFiles") if isinstance(handoff.get("truncatedFiles"), int) else 0
