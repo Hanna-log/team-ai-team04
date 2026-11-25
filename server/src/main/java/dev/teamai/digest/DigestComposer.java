@@ -8,6 +8,7 @@ import java.util.Map;
 
 import dev.teamai.board.BoardDigest;
 import dev.teamai.board.CardStatus;
+import dev.teamai.rules.RuleViews;
 import dev.teamai.session.SessionViews;
 import dev.teamai.session.StructuredSummary;
 
@@ -25,7 +26,14 @@ public final class DigestComposer {
 	/** 기록이 하나도 없으면 빈 목록(보내지 않음). 있으면 2000자 이하 조각들. */
 	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
 			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps) {
-		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty()) {
+		return compose(teamName, date, sessions, moves, overlaps, List.of());
+	}
+
+	/** {@code ruleChanges}는 승인 대기 중인 공용 규칙 변경이다. 있으면 '주의' 칸 맨 위에 들어간다. */
+	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
+			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps,
+			List<RuleViews.PendingChange> ruleChanges) {
+		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty() && ruleChanges.isEmpty()) {
 			return List.of();
 		}
 		List<String> lines = new ArrayList<>();
@@ -60,9 +68,11 @@ public final class DigestComposer {
 			moves.forEach(m -> lines
 				.add("- #" + m.number() + " " + m.title() + ": " + cardLabel(m.from()) + " → " + cardLabel(m.to())));
 		}
-		if (!overlaps.isEmpty() || !headsUp.isEmpty()) {
+		if (!overlaps.isEmpty() || !headsUp.isEmpty() || !ruleChanges.isEmpty()) {
 			lines.add("");
 			lines.add("**주의**");
+			ruleChanges.forEach(r -> lines.add("- 🛡️ 규칙 변경 승인 대기: " + r.path() + " v" + r.versionNo() + " ("
+					+ (r.memberName() != null ? r.memberName() : "알 수 없음") + ")"));
 			overlaps.forEach(o -> lines.add("- ⚠️ 겹침: " + o.sourceMember() + " ↔ " + o.targetMember()
 					+ (o.humanWork() ? "(직접 작업)" : "") + " #" + o.cardNumber() + " " + o.cardTitle() + files(o.files())));
 			headsUp.forEach(h -> lines.add("- 📢 " + h));

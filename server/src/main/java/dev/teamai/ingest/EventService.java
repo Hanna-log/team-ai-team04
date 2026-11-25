@@ -29,6 +29,8 @@ public class EventService {
 
 	static final int MAX_TEXT = 1_000;
 
+	static final int MAX_RULE_CONTENT = 64 * 1024;
+
 	private static final List<String> KNOWN_AGENTS = List.of("claude-code", "codex", "antigravity");
 
 	private final AgentEventRepository events;
@@ -78,6 +80,11 @@ public class EventService {
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
 					changedFiles(e), cardId(e), overlapContinuedCards(e)));
+			List<RuleFilesReported.File> rules = ruleFiles(e);
+			if (!rules.isEmpty()) {
+				publisher.publishEvent(new RuleFilesReported(saved.getTeamId(), saved.getMemberId(),
+						member.memberName(), saved.getOccurredAt(), rules));
+			}
 			accepted++;
 		}
 		return new Result(accepted, duplicates, rejected);
@@ -167,6 +174,24 @@ public class EventService {
 			.filter(path -> path != null && !path.isBlank())
 			.distinct()
 			.toList();
+	}
+
+	/** 저장소 안 경로만 남기고, 내용은 서버에서 한 번 더 가리고 64KB로 자른다. */
+	private static List<RuleFilesReported.File> ruleFiles(IncomingEvent e) {
+		if (e.ruleFiles() == null) {
+			return List.of();
+		}
+		return e.ruleFiles().stream().map(f -> {
+			String path = repoRelativePath(f.path(), MAX_TEXT);
+			if (path == null) {
+				return null;
+			}
+			String raw = f.content() == null ? "" : f.content();
+			boolean cut = Boolean.TRUE.equals(f.truncated()) || raw.length() > MAX_RULE_CONTENT;
+			String content = SecretMasker
+				.mask(raw.length() > MAX_RULE_CONTENT ? raw.substring(0, MAX_RULE_CONTENT) : raw);
+			return new RuleFilesReported.File(path, content == null ? "" : content, cut);
+		}).filter(f -> f != null).toList();
 	}
 
 	private static List<UUID> overlapContinuedCards(IncomingEvent e) {

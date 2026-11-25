@@ -22,6 +22,7 @@ import dev.teamai.board.BoardService;
 import dev.teamai.common.ApiException;
 import dev.teamai.digest.internal.DigestSetting;
 import dev.teamai.digest.internal.DigestSettingRepository;
+import dev.teamai.rules.RulesService;
 import dev.teamai.session.SessionService;
 import dev.teamai.team.Caller;
 import dev.teamai.team.TeamService;
@@ -44,6 +45,8 @@ public class DigestService {
 
 	private final BoardService board;
 
+	private final RulesService rules;
+
 	private final DiscordWebhook webhook;
 
 	private final TransactionTemplate tx;
@@ -53,12 +56,13 @@ public class DigestService {
 	private final List<String> allowedPrefixes;
 
 	DigestService(DigestSettingRepository settings, TeamService teams, SessionService sessions, BoardService board,
-			DiscordWebhook webhook, TransactionTemplate tx, Optional<Clock> clock,
+			RulesService rules, DiscordWebhook webhook, TransactionTemplate tx, Optional<Clock> clock,
 			@Value("${teamai.digest.webhook-prefixes:https://discord.com/api/webhooks/,https://discordapp.com/api/webhooks/}") String prefixes) {
 		this.settings = settings;
 		this.teams = teams;
 		this.sessions = sessions;
 		this.board = board;
+		this.rules = rules;
 		this.webhook = webhook;
 		this.tx = tx;
 		this.clock = clock.orElse(Clock.systemUTC());
@@ -149,7 +153,7 @@ public class DigestService {
 	List<String> compose(UUID teamId, Instant now) {
 		Instant since = now.minus(WINDOW);
 		return DigestComposer.compose(teams.team(teamId).name(), today(now), sessions.activeSince(teamId, since),
-				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since));
+				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since), rules.pending(teamId));
 	}
 
 	private static LocalDate today(Instant now) {
