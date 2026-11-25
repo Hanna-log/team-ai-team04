@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# team-ai git 훅 묶음. core.hooksPath를 .teamai/githooks로 돌려도 팀원이 원래 쓰던 훅이 함께 돌도록,
+# 원래 훅(teamai.previousHooksPath 또는 .git/hooks)의 같은 이름 훅을 먼저 실행하고 그 종료 코드를 그대로 돌려준다.
+# 그 뒤 post-commit·post-checkout·post-merge에서만 사람 작업을 보낸다(실패해도 git은 막지 않는다).
+HOOK_NAME="$1"; shift
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+RC=0
+PREV_DIR="$(git config --get teamai.previousHooksPath 2>/dev/null || true)"
+if [ -z "$PREV_DIR" ]; then
+  COMMON="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  [ -n "$COMMON" ] && PREV_DIR="$COMMON/hooks"
+fi
+case "$PREV_DIR" in
+  /*|"") ;;
+  *) PREV_DIR="$(git rev-parse --show-toplevel 2>/dev/null)/$PREV_DIR" ;;
+esac
+PREV="$PREV_DIR/$HOOK_NAME"
+if [ -n "$PREV_DIR" ] && [ -f "$PREV" ] && [ -x "$PREV" ] \
+  && [ "$(CDPATH= cd -- "$PREV_DIR" 2>/dev/null && pwd -P)" != "$(cd "$HERE" && pwd -P)" ]; then
+  "$PREV" "$@"
+  RC=$?
+fi
+case "$HOOK_NAME" in
+  post-commit|post-checkout|post-merge)
+    bash "$HERE/../hooks/git-hook.sh" "$HOOK_NAME" "$@" </dev/null >/dev/null 2>&1 || true
+    ;;
+esac
+exit "$RC"

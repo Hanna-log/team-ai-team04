@@ -356,6 +356,33 @@ def compute_git_changed_files(project_root, session_id, cleanup=False):
     return cleaned
 
 
+def human_work_files(project_root):
+    """사람 작업 스냅숏: 지금 작업 트리에서 바뀐 파일과 마지막 커밋이 바꾼 파일. git이 실패하면 None."""
+    toplevel = git_toplevel(project_root)
+    if not toplevel:
+        return None
+    dirty = git_dirty_map(toplevel)
+    if dirty is None:
+        return None
+    files = set(dirty)
+    if git_head(toplevel):
+        rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "-m", "--first-parent",
+                                     "--name-only", "-z", "HEAD"])
+        if rc == 0:
+            for raw in out.split(b"\x00"):
+                rel = raw.decode("utf-8", errors="replace").replace("\\", "/").strip()
+                if rel:
+                    files.add(rel)
+    cleaned = []
+    for rel in sorted(files):
+        if is_internal_path(rel) or rel.startswith("/") or rel == ".." or rel.startswith("../") or "/../" in rel:
+            continue
+        cleaned.append(rel if len(rel) <= 1000 else rel[:999] + "…")
+        if len(cleaned) >= 500:
+            break
+    return cleaned
+
+
 # ---- 작업 전 겹침 경고 (서버 dev.teamai.board.PathPatterns와 같은 규칙) ----
 
 WATCH_FILE = "overlap-watch.json"
@@ -444,9 +471,11 @@ def cmd_save_watch(project_root):
         return 0
     cleaned = []
     for item in items[:200]:
-        if not isinstance(item, dict) or not single_line(item.get("cardId")):
+        human = isinstance(item, dict) and item.get("humanWork") is True
+        if not isinstance(item, dict) or (not human and not single_line(item.get("cardId"))):
             continue
         cleaned.append({
+            "humanWork": human,
             "cardId": single_line(item.get("cardId"))[:100],
             "title": single_line(item.get("title"))[:200],
             "memberName": single_line(item.get("memberName"))[:100],
@@ -507,7 +536,10 @@ def cmd_pre_edit(project_root):
     for h in hits[:5]:
         who = single_line(h.get("memberName")) or "(알 수 없음)"
         title = single_line(h.get("title"))
-        lines.append(f"- {who}님의 카드 「{title}」" if title else f"- {who}님의 작업")
+        if h.get("humanWork") is True:
+            lines.append(f"- {who}(직접 작업)")
+        else:
+            lines.append(f"- {who}님의 카드 「{title}」" if title else f"- {who}님의 작업")
     reason = (f"[team-ai 겹침] {rel} 파일이 다른 팀원의 진행 중 작업과 겹쳐요.\n" + "\n".join(lines)
               + "\n계속하면 겹친 두 카드의 활동 기록에 남아요.")
     print(json.dumps({"hookSpecificOutput": {
@@ -574,6 +606,28 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         return 2
 
     event_name = single_line(event_arg or data.get("hook_event_name"))
+    if event_name == "HumanWork":
+        files = human_work_files(project_root)
+        if files is None:
+            return 2
+        payload = {
+            "eventId": str(uuid.uuid4()),
+            "event": "HumanWork",
+            "agent": "git",
+            "sessionId": "git-human-work",
+            "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+            "changedFiles": files,
+        }
+        print(server_url)
+        print("0")
+        print("git-human-work")
+        print("")
+        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+        print("")
+        print("0")
+        print("")
+        print("0")
+        return 0
     if event_name not in ALLOWED_EVENTS:
         return 2
 
@@ -979,7 +1033,10 @@ def cmd_overlap_warning():
         who = single_line(item.get("withMemberName")) or "(알 수 없음)"
         card = single_line(item.get("withCardTitle"))
         shown = ", ".join(files[:5]) + (f" 외 {len(files) - 5}개" if len(files) > 5 else "")
-        target = f"{who}님의 카드 「{card}」" if card else f"{who}님의 작업"
+        if item.get("humanWork") is True:
+            target = f"{who}(직접 작업)"
+        else:
+            target = f"{who}님의 카드 「{card}」" if card else f"{who}님의 작업"
         lines.append(f"- {target}: {shown}")
     if not lines:
         return 0
