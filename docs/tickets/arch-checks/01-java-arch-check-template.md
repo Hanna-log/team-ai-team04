@@ -4,9 +4,9 @@
 
 **막힘 관계:** 없음 — 바로 시작 가능
 
-**상태:** `ready-for-agent`
+**상태:** `done`
 
 ## 완료 기준
-- [ ] 공용 규칙의 아키텍처 유형(계층형, 기능별 모듈)과 기본 패키지를 바탕으로 ArchUnit·Spring Modulith 검사 테스트 템플릿이 생성된다.
-- [ ] 해당 검사를 실행하는 GitHub Actions 워크플로 템플릿이 함께 생성된다.
-- [ ] 저장소 내 별도 예제 Spring 프로젝트에서 아키텍처 검사 통과/실패가 확인된다.
+- [x] 공용 규칙의 아키텍처 유형(계층형, 기능별 모듈)과 기본 패키지를 바탕으로 ArchUnit·Spring Modulith 검사 테스트 템플릿이 생성된다. (`.teamai/hooks/arch_check.py`, 테스트 `.teamai/hooks/tests/test_arch_check.py`)
+- [x] 해당 검사를 실행하는 GitHub Actions 워크플로 템플릿이 함께 생성된다. (`.github/workflows/teamai-arch-check.yml`)
+- [x] 저장소 내 별도 예제 Spring 프로젝트에서 아키텍처 검사 통과/실패가 확인된다. (`examples/arch-layered`, `examples/arch-modules`, `bash examples/check-arch-examples.sh`)

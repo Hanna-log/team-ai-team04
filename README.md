@@ -83,6 +83,17 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
    - `sharePrompts`: 기본값 `false`. `true`(원문 공유)로 켠 경우에만 팀원이 AI에게 보낸 원문(AI의 답 제외)을 전송하며, 저장된 원문은 같은 팀의 팀원과 팀 키로 함께 볼 수 있습니다.
    - `summary`: 기본값 `true`. `false`로 끄면 `Stop`/`SessionEnd` 시 백그라운드 `claude -p` 요약을 실행하지 않습니다.
 5. 평소처럼 Claude Code를 실행하면 커밋된 `.claude/settings.json`이 자동으로 `.teamai/hooks/send.sh`를 호출합니다. 웹의 **기록 연결 확인** 탭에서 내 키로 도착한 최근 이벤트를 확인할 수 있습니다.
+6. (선택, Java·Gradle 저장소) **아키텍처 검사**: 누구의 AI가 코드를 쓰든 팀이 고른 구조를 어기면 빌드에서 잡히게 합니다.
+   - `.teamai/standards.md`에 아키텍처 칸을 적습니다(`type`: `layered` 계층형 또는 `modules` 기능별 모듈, `basePackage`, 선택으로 `javaVersion`·`archunitVersion`·`springModulithVersion`).
+     ````markdown
+     ```teamai-architecture
+     type: layered
+     basePackage: com.example.app
+     ```
+     ````
+   - 저장소 맨 위에서 `python3 .teamai/hooks/arch_check.py`를 한 번 실행하면 `src/test/java/<기본 패키지>/architecture/…Test.java`와 `.github/workflows/teamai-arch-check.yml`(PR·push에서 검사 테스트만 실행)이 생깁니다. 이미 있는 파일은 덮어쓰지 않습니다.
+   - `build.gradle`은 고치지 않으니 화면에 출력된 의존성 조각을 직접 넣습니다(계층형: `com.tngtech.archunit:archunit-junit5`, 기능별 모듈: 여기에 `spring-modulith-starter-test`와 `spring-modulith-bom` 추가).
+   - 동작 예시는 `examples/arch-layered`, `examples/arch-modules`이며 `bash examples/check-arch-examples.sh`로 통과·실패를 확인합니다(메인 빌드에는 포함되지 않음).
 
 ---
 
