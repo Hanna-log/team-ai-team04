@@ -56,6 +56,13 @@ class BoardController {
 		return board.get(teams.resolve(auth), cardId);
 	}
 
+	/** 세션 종료 훅이 경고를 띄우려고 읽는다. 세션 주인의 기록 키만 쓸 수 있다. */
+	@GetMapping("/v1/sessions/{sessionId}/overlaps")
+	List<CardView.Overlap> overlaps(@PathVariable String sessionId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.overlapsForSession(teams.resolve(auth), sessionId);
+	}
+
 	@PostMapping("/api/teams/{teamId}/cards")
 	@ResponseStatus(HttpStatus.CREATED)
 	CardView create(@PathVariable UUID teamId, @Valid @RequestBody CreateCardRequest request,

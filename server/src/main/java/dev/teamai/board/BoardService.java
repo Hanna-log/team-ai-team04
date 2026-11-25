@@ -2,17 +2,23 @@ package dev.teamai.board;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.board.internal.CardOverlap;
+import dev.teamai.board.internal.CardOverlapRepository;
 import dev.teamai.board.internal.WorkCard;
 import dev.teamai.board.internal.WorkCardRepository;
 import dev.teamai.common.ApiException;
@@ -37,14 +43,17 @@ public class BoardService {
 
 	private final WorkCardRepository cards;
 
+	private final CardOverlapRepository overlaps;
+
 	private final TeamService teams;
 
 	private final SessionService sessions;
 
 	private final Clock clock;
 
-	BoardService(WorkCardRepository cards, TeamService teams, SessionService sessions, Optional<Clock> clock) {
+	BoardService(WorkCardRepository cards, CardOverlapRepository overlaps, TeamService teams, SessionService sessions, Optional<Clock> clock) {
 		this.cards = cards;
+		this.overlaps = overlaps;
 		this.teams = teams;
 		this.sessions = sessions;
 		this.clock = clock.orElse(Clock.systemUTC());
@@ -68,6 +77,26 @@ public class BoardService {
 		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
 		caller.requireTeam(card.getTeamId());
 		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
+	}
+
+	/** 내 세션이 다른 팀원의 진행 중 카드와 겹친 기록. 세션 주인의 기록 키로만 읽는다(세션 종료 훅이 경고에 쓴다). */
+	public List<CardView.Overlap> overlapsForSession(Caller caller, String sessionId) {
+		Optional<UUID> sessionPk = sessions.findOwnSession(caller, sessionId);
+		if (sessionPk.isEmpty()) {
+			return List.of();
+		}
+		List<CardOverlap> rows = overlaps.findBySourceSessionPk(sessionPk.get());
+		if (rows.isEmpty()) {
+			return List.of();
+		}
+		UUID teamId = rows.getFirst().getTeamId();
+		Map<UUID, MemberInfo> members = memberMap(teamId);
+		Map<UUID, String> titles = titles(rows.stream().map(CardOverlap::getTargetCardId).toList());
+		return rows.stream()
+			.map(o -> new CardView.Overlap(o.getDetectedAt(), o.getTargetMemberId(),
+					memberName(members, o.getTargetMemberId()), o.getTargetCardId(),
+					titles.get(o.getTargetCardId()), splitLines(o.getFiles())))
+			.toList();
 	}
 
 	@Transactional
@@ -144,6 +173,7 @@ public class BoardService {
 		Map<UUID, MemberInfo> members = memberMap(teamId);
 		List<UUID> cardIds = found.stream().map(WorkCard::getId).toList();
 		Map<UUID, List<SessionViews.Item>> byCard = sessions.listByCards(caller, teamId, cardIds);
+		Map<UUID, List<CardView.Overlap>> overlapsByCard = overlapsByCard(cardIds, members);
 		return found.stream().map(c -> {
 			List<CardView.AgentSession> linked = byCard.getOrDefault(c.getId(), List.of())
 				.stream()
@@ -157,10 +187,51 @@ public class BoardService {
 			MemberInfo m = c.getAssigneeId() == null ? null : members.get(c.getAssigneeId());
 			CardView.Assignee assignee = m == null ? null
 					: new CardView.Assignee(m.id(), m.name(), m.agent(), representative);
-			List<String> scope = c.getFileScope().isEmpty() ? List.of() : List.of(c.getFileScope().split("\n"));
 			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
-					c.getDueDate(), scope, linked, c.getCreatedAt(), c.getUpdatedAt());
+					c.getDueDate(), splitLines(c.getFileScope()), linked,
+					overlapsByCard.getOrDefault(c.getId(), List.of()), c.getCreatedAt(), c.getUpdatedAt());
 		}).toList();
+	}
+
+	/** 카드 X의 겹침: X가 상대 카드였던 기록(상대 = 세션 팀원)과 X에 연결된 세션이 낸 기록(상대 = 상대 카드 담당자). */
+	private Map<UUID, List<CardView.Overlap>> overlapsByCard(List<UUID> cardIds, Map<UUID, MemberInfo> members) {
+		List<CardOverlap> rows = overlaps.findTouchingCards(cardIds);
+		if (rows.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, String> titles = titles(rows.stream()
+			.flatMap(o -> Stream.of(o.getTargetCardId(), o.getSourceCardId()))
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList());
+		Map<UUID, List<CardView.Overlap>> result = new HashMap<>();
+		for (CardOverlap o : rows) {
+			List<String> files = splitLines(o.getFiles());
+			result.computeIfAbsent(o.getTargetCardId(), k -> new ArrayList<>())
+				.add(new CardView.Overlap(o.getDetectedAt(), o.getSourceMemberId(),
+						memberName(members, o.getSourceMemberId()), o.getSourceCardId(),
+						o.getSourceCardId() == null ? null : titles.get(o.getSourceCardId()), files));
+			if (o.getSourceCardId() != null) {
+				result.computeIfAbsent(o.getSourceCardId(), k -> new ArrayList<>())
+					.add(new CardView.Overlap(o.getDetectedAt(), o.getTargetMemberId(),
+							memberName(members, o.getTargetMemberId()), o.getTargetCardId(),
+							titles.get(o.getTargetCardId()), files));
+			}
+		}
+		return result;
+	}
+
+	private Map<UUID, String> titles(List<UUID> cardIds) {
+		return cards.findAllById(cardIds).stream().collect(Collectors.toMap(WorkCard::getId, WorkCard::getTitle));
+	}
+
+	private static String memberName(Map<UUID, MemberInfo> members, UUID memberId) {
+		MemberInfo m = memberId == null ? null : members.get(memberId);
+		return m == null ? "(알 수 없음)" : m.name();
+	}
+
+	private static List<String> splitLines(String joined) {
+		return joined == null || joined.isEmpty() ? List.of() : List.of(joined.split("\n"));
 	}
 
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {

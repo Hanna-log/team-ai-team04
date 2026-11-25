@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -108,6 +110,29 @@ public class SessionService {
 		return toItems(teamId, found).stream()
 			.collect(Collectors.groupingBy(item -> cardBySessionPk.get(item.id()), LinkedHashMap::new,
 					Collectors.toList()));
+	}
+
+	/** 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. */
+	public Optional<UUID> findOwnSession(Caller caller, String sessionId) {
+		caller.requireMemberKey();
+		return sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId).map(AgentSession::getId);
+	}
+
+	/** 겹침 계산용: 지정한 작업 카드들에 연결된 세션의 바뀐 파일을 카드별로 모은다. 호출자 검증은 board가 맡는다. */
+	public Map<UUID, Set<String>> changedFilesByCards(UUID teamId, Collection<UUID> cardIds) {
+		if (cardIds == null || cardIds.isEmpty()) {
+			return Map.of();
+		}
+		List<AgentSession> found = sessions.findByTeamIdAndCardIdInOrderByLastEventAtDesc(teamId, cardIds);
+		if (found.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, UUID> cardBySessionPk = found.stream()
+			.collect(Collectors.toMap(AgentSession::getId, AgentSession::getCardId));
+		return sessions.findFiles(cardBySessionPk.keySet())
+			.stream()
+			.collect(Collectors.groupingBy(f -> cardBySessionPk.get(f.getSessionPk()),
+					Collectors.mapping(SessionFile::getPath, Collectors.toCollection(TreeSet::new))));
 	}
 
 	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. */

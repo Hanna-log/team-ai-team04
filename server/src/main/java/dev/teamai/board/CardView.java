@@ -11,9 +11,11 @@ import java.util.UUID;
  * @param assignee 담당자. 없으면 {@code null}.
  * @param fileScope 건드릴 파일 범위(경로 패턴 목록).
  * @param sessions 이 카드로 시작해 연결된 세션 목록(최근 활동순).
+ * @param overlaps 이 카드와 다른 팀원 작업의 겹침 기록(최근순).
  */
 public record CardView(UUID id, UUID teamId, String title, String description, CardStatus status, Assignee assignee,
-		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, Instant createdAt, Instant updatedAt) {
+		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, Instant createdAt,
+		Instant updatedAt) {
 
 	/**
 	 * @param agent 팀원 기록에 있는 에이전트(예: claude-code).
@@ -25,6 +27,15 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 	/** @param active 아직 끝나지 않은 세션이면 true. */
 	public record AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active,
 			String summary, Instant lastEventAt) {
+	}
+
+	/**
+	 * 겹침 기록 하나.
+	 * @param withCardId 상대 카드. 상대 세션이 카드와 연결되지 않았으면 {@code null}.
+	 * @param files 겹친 파일(저장소 상대 경로).
+	 */
+	public record Overlap(Instant detectedAt, UUID withMemberId, String withMemberName, UUID withCardId,
+			String withCardTitle, List<String> files) {
 	}
 
 }

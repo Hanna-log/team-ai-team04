@@ -35,7 +35,7 @@ public final class PathPatterns {
 		return patterns.stream().anyMatch(p -> matches(p, path));
 	}
 
-	static String normalize(String raw) {
+	public static String normalize(String raw) {
 		if (raw == null) {
 			return "";
 		}
