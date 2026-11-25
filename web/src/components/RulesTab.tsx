@@ -5,6 +5,7 @@ import { formatDateTime } from '@/format';
 import type { MeResponse, RuleVersion, RulesOverview } from '@/types';
 import { EmptyState, ErrorAlert } from './common';
 import { SignalNotice } from './SignalNotice';
+import { RuleFindings, revealInvisible } from './RuleFindings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -128,6 +129,14 @@ export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesT
                     {v.hash.slice(0, 8)}
                   </code>
                 </header>
+                {(v.findings?.length ?? 0) > 0 && (
+                  <SignalNotice kind="unapproved-rule-change" label="숨은 지시 의심">
+                    <p className="mb-1 text-xs">
+                      팀원 AI가 따를 수 있는 숨은 문자나 지시가 있어요. 승인 전에 아래 위치를 확인하세요.
+                    </p>
+                    <RuleFindings findings={v.findings ?? []} />
+                  </SignalNotice>
+                )}
                 {v.approvedAt && (
                   <p className="text-xs text-muted-foreground">
                     승인: {v.approvedByName ?? '알 수 없는 팀원'} · {formatDateTime(v.approvedAt)}
@@ -153,7 +162,7 @@ export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesT
                 {v.truncated && <p className="text-xs text-muted-foreground">64KB까지만 받았어요.</p>}
                 {v.diff.length === 0 ? (
                   <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
-                    {v.content}
+                    {revealInvisible(v.content)}
                   </pre>
                 ) : (
                   <pre
@@ -171,7 +180,7 @@ export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesT
                           d.kind === 'same' && 'text-muted-foreground',
                         )}
                       >
-                        {DIFF_MARK[d.kind]} {d.text}
+                        {DIFF_MARK[d.kind]} {revealInvisible(d.text)}
                       </div>
                     ))}
                   </pre>

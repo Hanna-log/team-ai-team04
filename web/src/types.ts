@@ -7,6 +7,17 @@ export interface PendingRuleChange {
   versionNo: number;
   memberName: string | null;
   occurredAt: string;
+  /** 옛 서버 응답에는 없을 수 있다 */
+  status?: RuleVersion['status'];
+  findings?: RuleFinding[];
+  suspicious?: boolean;
+}
+
+/** 숨은 지시 의심 하나. 보이지 않는 문자는 발췌에 ⟨U+200B⟩처럼 드러나 있다. */
+export interface RuleFinding {
+  line: number;
+  kind: 'invisible' | 'comment' | 'override' | 'exfiltration' | 'concealment' | 'base64';
+  excerpt: string;
 }
 
 export interface RuleFileSummary {
@@ -42,6 +53,7 @@ export interface RuleVersion {
   diff: RuleDiffLine[];
   approvedByName: string | null;
   approvedAt: string | null;
+  findings?: RuleFinding[];
 }
 
 export interface RuleApproval {
