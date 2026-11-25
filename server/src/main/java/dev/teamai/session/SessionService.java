@@ -147,7 +147,7 @@ public class SessionService {
 			return null;
 		}
 		return new ArchCheckResult(s.getArchResult(), s.getArchSummary(),
-				s.getArchDurationMs() == null ? 0 : s.getArchDurationMs(), s.getArchCheckedAt());
+				s.getArchDurationMs() == null ? 0 : s.getArchDurationMs(), s.getArchCheckedAt(), s.getArchKind());
 	}
 
 	/** 지정한 작업 카드들에 연결된 세션을 카드별로 묶어 반환한다(각 카드 안에서 최근 활동순). */

@@ -14,7 +14,11 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds, ArchCheck archCheck) {
 
 	/** 아키텍처 검사 결과({@link #ARCH_CHECK} 이벤트에서만 있음). 요약은 이미 가려져 있다. */
-	public record ArchCheck(String result, String summary, long durationMs) {
+	public record ArchCheck(String result, String summary, long durationMs, String kind) {
+
+		public ArchCheck(String result, String summary, long durationMs) {
+			this(result, summary, durationMs, null);
+		}
 	}
 
 	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,

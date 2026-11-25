@@ -201,7 +201,7 @@ public class EventService {
 		}
 		IncomingEvent.ArchCheck a = e.archCheck();
 		return new AgentEventRecorded.ArchCheck(a.result(), clean(a.summary(), 500),
-				a.durationMs() == null ? 0 : a.durationMs());
+				a.durationMs() == null ? 0 : a.durationMs(), "failed".equals(a.result()) ? a.kind() : null);
 	}
 
 	private static List<UUID> overlapContinuedCards(IncomingEvent e) {

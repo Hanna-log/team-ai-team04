@@ -97,6 +97,33 @@ class ArchCheckIntegrationTest {
 		assertThatThrownBy(() -> event(key, archCheck(session, "maybe", null, 1, Instant.now())))
 			.isInstanceOf(HttpClientErrorException.BadRequest.class);
 		assertThat(list(team.id(), team.teamKey()).getFirst().archCheck().result()).isEqualTo("failed");
+		assertThat(list(team.id(), team.teamKey()).getFirst().archCheck().kind()).isNull();
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void queryCountFailureShowsNPlusOneKindOnCard() {
+		TeamInfo.Created team = createTeam("쿼리팀");
+		MemberInfo seojun = addMember(team, "서준");
+		String key = issueKey(team, seojun);
+		CardView card = createCard(team, "주문 목록", seojun.id());
+		String session = "q-" + UUID.randomUUID();
+		event(key, Map.of("event", "SessionStart", "sessionId", session, "cardId", card.id().toString()));
+
+		Map<String, Object> body = new HashMap<>(archCheck(session, "failed", "N+1 의심: 쿼리 21번(상한 3번)", 800,
+				Instant.now()));
+		Map<String, Object> check = new HashMap<>((Map<String, Object>) body.get("archCheck"));
+		check.put("kind", "n-plus-one");
+		body.put("archCheck", check);
+		event(key, body);
+
+		CardView found = list(team.id(), team.teamKey()).getFirst();
+		assertThat(found.archCheck().kind()).isEqualTo("n-plus-one");
+		assertThat(found.archCheck().summary()).contains("N+1 의심");
+
+		// 모르는 종류는 거절한다.
+		check.put("kind", "slow");
+		assertThatThrownBy(() -> event(key, body)).isInstanceOf(HttpClientErrorException.BadRequest.class);
 	}
 
 	private static Map<String, Object> archCheck(String session, String result, String summary, long ms,

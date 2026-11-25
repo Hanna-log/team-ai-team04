@@ -93,6 +93,9 @@ public class AgentSession {
 	@Column(name = "arch_checked_at")
 	private Instant archCheckedAt;
 
+	@Column(name = "arch_kind")
+	private String archKind;
+
 	protected AgentSession() {
 	}
 
@@ -105,6 +108,11 @@ public class AgentSession {
 		archSummary = check.summary();
 		archDurationMs = check.durationMs();
 		archCheckedAt = at;
+		archKind = check.kind();
+	}
+
+	public String getArchKind() {
+		return archKind;
 	}
 
 	public String getArchResult() {

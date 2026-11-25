@@ -32,9 +32,15 @@ public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 	 * 세션 끝 아키텍처 검사 결과({@code ArchCheck} 이벤트에서만 쓴다, 옛 훅은 보내지 않음).
 	 * @param result {@code passed}(통과), {@code failed}(실패), {@code timeout}(시간 초과).
 	 * @param summary 어긴 규칙과 파일의 짧은 요약. 서버에서 한 번 더 가린다.
+	 * @param kind 실패 종류. {@code n-plus-one}(쿼리 수 상한 초과)만 있고, 없으면 일반 실패.
 	 */
 	public record ArchCheck(@NotBlank @Pattern(regexp = "passed|failed|timeout") String result,
-			@Size(max = 4000) String summary, @PositiveOrZero Long durationMs) {
+			@Size(max = 4000) String summary, @PositiveOrZero Long durationMs,
+			@Pattern(regexp = "n-plus-one") String kind) {
+
+		public ArchCheck(String result, String summary, Long durationMs) {
+			this(result, summary, durationMs, null);
+		}
 	}
 
 	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
