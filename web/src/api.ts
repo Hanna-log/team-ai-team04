@@ -1,4 +1,6 @@
 import type {
+  RulesOverview,
+  RuleVersion,
   DigestSetting,
   DigestSettingInput,
   AgentType,
@@ -134,6 +136,16 @@ export const api = {
   },
   testDigest(teamId: string, teamKey: string): Promise<{ messages: number }> {
     return request<{ messages: number }>(`/api/teams/${teamId}/digest/test`, { method: 'POST' }, teamKey);
+  },
+  getRules(teamId: string, key: string): Promise<RulesOverview> {
+    return request<RulesOverview>(`/api/teams/${teamId}/rules`, { method: 'GET' }, key);
+  },
+  getRuleHistory(teamId: string, path: string, key: string): Promise<RuleVersion[]> {
+    return request<RuleVersion[]>(
+      `/api/teams/${teamId}/rules/history?path=${encodeURIComponent(path)}`,
+      { method: 'GET' },
+      key,
+    );
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);

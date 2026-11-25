@@ -1,5 +1,45 @@
 export type AgentType = 'claude-code' | 'codex' | 'antigravity';
 
+/** 승인 대기 중인 공용 규칙 변경 하나 */
+export interface PendingRuleChange {
+  versionId: string;
+  path: string;
+  versionNo: number;
+  memberName: string | null;
+  occurredAt: string;
+}
+
+export interface RuleFileSummary {
+  path: string;
+  latestVersion: number;
+  pendingCount: number;
+  lastChangedAt: string;
+  lastChangedBy: string | null;
+}
+
+export interface RulesOverview {
+  pending: PendingRuleChange[];
+  files: RuleFileSummary[];
+}
+
+export interface RuleDiffLine {
+  kind: 'same' | 'add' | 'del';
+  text: string;
+}
+
+export interface RuleVersion {
+  id: string;
+  path: string;
+  versionNo: number;
+  status: 'BASELINE' | 'PENDING';
+  hash: string;
+  memberName: string | null;
+  occurredAt: string;
+  truncated: boolean;
+  content: string;
+  diff: RuleDiffLine[];
+}
+
 export interface TeamInfo {
   id: string;
   name: string;

@@ -5,8 +5,10 @@ import { ConnectionCheckTab } from './components/ConnectionCheckTab';
 import { TeamManagementTab } from './components/TeamManagementTab';
 import { TeamTimelineTab } from './components/TeamTimelineTab';
 import { PlanBoardTab } from './components/PlanBoardTab';
-import type { MeResponse, MemberInfo } from './types';
-import { Activity, History, KanbanSquare, KeyRound, LogOut } from 'lucide-react';
+import { RuleChangeBanner } from './components/RuleChangeBanner';
+import { RulesTab } from './components/RulesTab';
+import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
+import { Activity, History, KanbanSquare, KeyRound, LogOut, ScrollText } from 'lucide-react';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState } from './components/common';
 import { Badge } from '@/components/ui/badge';
@@ -14,12 +16,13 @@ import { Button } from '@/components/ui/button';
 
 const STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'timeline' | 'board' | 'check' | 'team';
+type Tab = 'timeline' | 'board' | 'rules' | 'check' | 'team';
 
 /** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
 const NAV_ITEMS: readonly NavItem<Tab>[] = [
   { id: 'timeline', label: '팀 기록', icon: History },
   { id: 'board', label: '계획판', icon: KanbanSquare },
+  { id: 'rules', label: '공용 규칙', icon: ScrollText },
   { id: 'check', label: '기록 연결 확인', icon: Activity },
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
 ];
@@ -30,6 +33,8 @@ export function App() {
   const [members, setMembers] = useState<MemberInfo[]>([]);
   const [tab, setTab] = useState<Tab>('timeline');
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
+  const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
+  const [rulePath, setRulePath] = useState<string | null>(null);
   const [booting, setBooting] = useState<boolean>(() => Boolean(localStorage.getItem(STORAGE_KEY)));
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -68,6 +73,23 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 승인 대기 규칙 변경: 화면을 옮길 때마다 다시 읽는다(실패하면 띠를 숨긴다).
+  useEffect(() => {
+    if (!me || !accessKey) return;
+    let cancelled = false;
+    api
+      .getRules(me.team.id, accessKey)
+      .then((o) => {
+        if (!cancelled) setPendingRules(Array.isArray(o?.pending) ? o.pending : []);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingRules([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [me, accessKey, tab]);
+
   const refreshMembers = useCallback(async () => {
     if (!me || !accessKey) return;
     const list = await api.listMembers(me.team.id, accessKey);
@@ -86,7 +108,15 @@ export function App() {
     if (nextTab !== 'timeline') {
       setFocusSessionPk(null);
     }
+    if (nextTab === 'rules') {
+      setRulePath(null);
+    }
     setTab(nextTab);
+  }
+
+  function openRule(path: string) {
+    setRulePath(path);
+    setTab('rules');
   }
 
   function openSessionFromBoard(sessionPk: string) {
@@ -127,6 +157,10 @@ export function App() {
         </Button>
       }
     >
+      {(tab === 'timeline' || tab === 'board') && (
+        <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
+      )}
+      {tab === 'rules' && <RulesTab key={rulePath ?? ''} me={me} accessKey={accessKey} initialPath={rulePath} />}
       {tab === 'timeline' && (
         <TeamTimelineTab me={me} accessKey={accessKey} members={members} initialSessionPk={focusSessionPk} />
       )}
