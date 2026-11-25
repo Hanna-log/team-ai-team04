@@ -40,6 +40,8 @@ SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '3p')"
 TRANSCRIPT_PATH="$(printf '%s\n' "$PARSED" | sed -n '4p')"
 PAYLOAD_JSON="$(printf '%s\n' "$PARSED" | sed -n '5p')"
 ENCODED_CARD_ID="$(printf '%s\n' "$PARSED" | sed -n '6p')"
+CHECK_OVERLAP="$(printf '%s\n' "$PARSED" | sed -n '7p')"
+ENCODED_SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '8p')"
 
 if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
@@ -126,7 +128,16 @@ case "$HTTP_CODE" in
         printf '%s' "$CARD_JSON" | python3 "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
       fi
     fi
-    # 4) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
+    # 4) Stop 또는 SessionEnd에서 바뀐 파일을 보냈으면 겹침을 짧은 제한 시간으로 읽어 화면 알림만 띄운다(막지 않음).
+    if [ "$CHECK_OVERLAP" = "1" ] && [ -n "$ENCODED_SESSION_ID" ]; then
+      OVERLAP_JSON="$(curl -sS -f --connect-timeout 1 -m 2 \
+        -H "Authorization: Bearer $KEY" \
+        "$SERVER_URL/v1/sessions/$ENCODED_SESSION_ID/overlaps" 2>/dev/null || true)"
+      if [ -n "$OVERLAP_JSON" ]; then
+        printf '%s' "$OVERLAP_JSON" | python3 "$LIB_PY" overlap-warning 2>/dev/null || true
+      fi
+    fi
+    # 5) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "$SCRIPT_DIR/summarize.sh" \
         "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" \

@@ -457,6 +457,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print(transcript_path)
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(card_id_encoded)
+    print("1" if event_name in ("Stop", "SessionEnd") and "changedFiles" in payload else "0")
+    print(urllib.parse.quote(session_id[:100], safe=""))
     return 0
 
 
@@ -714,12 +716,44 @@ def cmd_card_context(project_root):
     return 0
 
 
+def cmd_overlap_warning():
+    """서버의 겹침 기록을 Claude Code 화면 알림(systemMessage)으로 바꾼다. 막거나 계속시키는 결정은 넣지 않는다."""
+    raw = sys.stdin.read()
+    if not raw.strip():
+        return 0
+    try:
+        items = json.loads(raw)
+    except Exception:
+        return 0
+    if not isinstance(items, list):
+        return 0
+    lines = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        files = [single_line(f) for f in (item.get("files") or []) if isinstance(f, str) and single_line(f)]
+        if not files:
+            continue
+        who = single_line(item.get("withMemberName")) or "(알 수 없음)"
+        card = single_line(item.get("withCardTitle"))
+        shown = ", ".join(files[:5]) + (f" 외 {len(files) - 5}개" if len(files) > 5 else "")
+        target = f"{who}님의 카드 「{card}」" if card else f"{who}님의 작업"
+        lines.append(f"- {target}: {shown}")
+    if not lines:
+        return 0
+    message = "[team-ai 겹침] 다른 팀원의 진행 중 작업과 바뀐 파일이 겹쳐요.\n" + "\n".join(lines)
+    print(json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
         return 2
     sub = sys.argv[1]
     if sub == "parse" and len(sys.argv) >= 5:
         return cmd_parse(sys.argv[2], sys.argv[3], sys.argv[4])
+    if sub == "overlap-warning":
+        return cmd_overlap_warning()
     if sub == "card-context" and len(sys.argv) >= 3:
         return cmd_card_context(sys.argv[2])
     if sub == "read-outbox" and len(sys.argv) >= 3:
