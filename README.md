@@ -94,7 +94,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 | 필드 | 설명 | 비고 |
 |---|---|---|
 | `eventId` | 이벤트 고유 UUID | outbox 재전송 시 중복 제거용 |
-| `event` | 훅 이벤트 종류 | `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd` |
+| `event` | 훅 이벤트 종류 | `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`, `HumanWork`(로컬 git 훅, 아래 참고) |
 | `agent` | 에이전트 식별자 | 기본 `claude-code` |
 | `sessionId` | Claude Code `session_id` | 세션 묶기 기준 |
 | `occurredAt` | 이벤트 발생 UTC 시각 | ISO-8601 |
@@ -104,6 +104,20 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 | `testResult` | 테스트 결과 | `passed` 또는 `failed` |
 | `source` / `reason` | 세션 시작 원인·종료 사유 | `SessionStart`(`source`), `SessionEnd`(`reason`) |
 | `prompt` | 팀원이 AI에게 보낸 원문 (AI의 답 제외) | **기본 미전송.** `.teamai/local.json`에서 `"sharePrompts": true`(원문 공유)를 켠 경우에만 `UserPromptSubmit`에 포함되며, 저장된 원문은 같은 팀에 공유 |
+
+### 사람 작업 git 훅 (AI 없이 직접 고친 파일)
+팀원이 AI 없이 직접 고치는 파일도 겹침 계산과 작업 전 경고에 넣으려면 **팀원별로 한 번** 다음을 실행합니다.
+
+```bash
+bash .teamai/hooks/install-git-hooks.sh   # git config core.hooksPath .teamai/githooks
+```
+
+- 커밋(`post-commit`), 브랜치 이동(`post-checkout`, 파일 하나 checkout은 제외), pull·merge(`post-merge`) 때만 그 시점의 바뀐 파일(작업 트리 + 마지막 커밋)을 `event: "HumanWork"`로 보냅니다. 파일 경로만 보내고 내용은 보내지 않습니다. 저장만 하고 git 명령을 쓰지 않은 수정은 잡지 못하며, 그 사이는 진행 중 카드의 파일 범위로 보완합니다.
+- 전송은 뒤에서 하고 훅은 바로 끝나 git을 막거나 느리게 하지 않습니다. 서버가 꺼져 있으면 `.teamai/outbox.jsonl`에 쌓았다가 다음 훅에서 재전송하고, 기록 키가 없으면 조용히 끝납니다.
+- AI 세션 안(`CLAUDECODE` 환경 변수)의 git 명령은 AI 훅이 이미 바뀐 파일을 보내므로 보내지 않습니다. 서버도 같은 팀원의 카드 연결 세션이 이미 보낸 파일은 사람 작업에서 뺍니다.
+- 이미 쓰던 git 훅은 덮어쓰지 않습니다. 기존 `core.hooksPath`가 있으면 `teamai.previousHooksPath`에 적어 두고, 없으면 `.git/hooks`의 같은 이름 훅을 먼저 실행하며 그 종료 코드(예: `pre-commit` 실패)를 그대로 따릅니다.
+- 서버는 팀원별 최신 스냅숏 하나만 두고 24시간이 지나면 겹침 대상에서 뺍니다. 작업 전 경고와 계획판에는 `서준(직접 작업)`처럼 보입니다.
+- 되돌리기: `git config --unset core.hooksPath` (이전 값이 있었다면 `git config core.hooksPath "$(git config teamai.previousHooksPath)"`).
 
 ### 세션 요약 (`POST /v1/sessions/{sessionId}/summary`)
 - `Stop` 또는 `SessionEnd` 시 `transcript_path` 파일이 있고 `"summary": false`가 아니면 `.teamai/hooks/summarize.sh`가 백그라운드로 팀원 본인의 `claude -p`를 호출해 3~5줄의 짧은 한국어 요약(무엇을 요청했고, 무엇을 왜 바꿨는지)을 생성·전송합니다.
