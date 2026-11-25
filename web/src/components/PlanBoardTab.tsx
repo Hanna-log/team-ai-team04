@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
-import type { CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
+import type { CardActivity, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
@@ -250,6 +250,13 @@ function overlapLabel(o: CardOverlap): string {
   return o.withCardTitle ? `겹침 · ${o.withMemberName}의 ${o.withCardTitle}` : `겹침 · ${o.withMemberName}의 세션`;
 }
 
+function activityText(a: CardActivity): string {
+  const other = a.withCardTitle
+    ? `${a.withMemberName ?? '(알 수 없음)'}의 ${a.withCardTitle}`
+    : `${a.withMemberName ?? '(알 수 없음)'}의 작업`;
+  return `${a.memberName} · 겹침 경고 뒤 계속 고침 (상대: ${other})`;
+}
+
 interface BoardCardProps {
   card: WorkCard;
   prev?: CardStatusApi;
@@ -266,6 +273,7 @@ function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOp
   const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
   const startCommand = `TEAMAI_CARD=${card.id} claude`;
   const overlaps = card.overlaps ?? [];
+  const activities = card.activities ?? [];
 
   return (
     <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
@@ -294,6 +302,24 @@ function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOp
             ))}
           </ul>
         </SignalNotice>
+      )}
+      {activities.length > 0 && (
+        <section aria-label="활동 기록" className="flex flex-col gap-1 border-t pt-1.5 text-xs">
+          <h4 className="font-medium text-muted-foreground">활동 기록</h4>
+          <ul className="flex flex-col gap-1.5">
+            {activities.map((a, i) => (
+              <li key={`${a.occurredAt}-${a.filePath}-${i}`} className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground">
+                  <time dateTime={a.occurredAt} className="font-mono">
+                    {formatShortTime(a.occurredAt)}
+                  </time>{' '}
+                  · {activityText(a)}
+                </span>
+                <Mono className="text-xs">{a.filePath}</Mono>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">

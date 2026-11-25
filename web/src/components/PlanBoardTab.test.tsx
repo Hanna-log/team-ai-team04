@@ -371,4 +371,51 @@ describe('계획판', () => {
     const c = within(todo).getByRole('article', { name: '문서 다듬기' });
     expect(within(c).queryByText(/겹침/)).not.toBeInTheDocument();
   });
+
+  it('겹침 경고 뒤 계속한 기록이 카드 활동 기록에 보인다', async () => {
+    const cards: WorkCard[] = [
+      {
+        id: 'card-a',
+        teamId: 'team-1',
+        title: 'JWT 로그인 마무리',
+        description: null,
+        status: 'IN_PROGRESS',
+        assignee: { memberId: 'm-2', name: '서준', agent: 'claude-code', session: null },
+        dueDate: null,
+        fileScope: ['auth/**'],
+        sessions: [],
+        activities: [
+          {
+            occurredAt: '2026-11-25T10:05:00Z',
+            kind: 'OVERLAP_CONTINUED',
+            memberId: 'm-1',
+            memberName: '지민',
+            withCardId: 'card-b',
+            withCardTitle: '계획판 화면',
+            withMemberName: '지민',
+            filePath: 'auth/Login.java',
+          },
+        ],
+        createdAt: '',
+        updatedAt: '',
+      },
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const card = await screen.findByRole('article', { name: 'JWT 로그인 마무리' });
+    const log = within(card).getByRole('region', { name: '활동 기록' });
+    expect(within(log).getByText(/지민 · 겹침 경고 뒤 계속 고침 \(상대: 지민의 계획판 화면\)/)).toBeInTheDocument();
+    expect(within(log).getByText('auth/Login.java')).toBeInTheDocument();
+    expect(log.querySelector('time[datetime="2026-11-25T10:05:00Z"]')).not.toBeNull();
+  });
 });

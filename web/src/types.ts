@@ -118,6 +118,19 @@ export interface CardOverlap {
   files: string[];
 }
 
+/** 카드 활동 기록 하나. 지금은 작업 전 겹침 경고를 보고 계속 고친 기록(OVERLAP_CONTINUED)만 있다. */
+export interface CardActivity {
+  occurredAt: string;
+  kind: string;
+  memberId: string;
+  /** 계속하기를 고른 팀원 */
+  memberName: string;
+  withCardId: string | null;
+  withCardTitle: string | null;
+  withMemberName: string | null;
+  filePath: string;
+}
+
 export interface WorkCard {
   id: string;
   teamId: string;
@@ -130,6 +143,8 @@ export interface WorkCard {
   sessions: CardAgentSession[];
   /** 다른 팀원 작업과의 겹침 기록(최근순). 옛 서버 응답에는 없을 수 있다. */
   overlaps?: CardOverlap[];
+  /** 카드 활동 기록(최근순). 옛 서버 응답에는 없을 수 있다. */
+  activities?: CardActivity[];
   createdAt: string;
   updatedAt: string;
 }
