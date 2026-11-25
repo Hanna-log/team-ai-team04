@@ -14,18 +14,18 @@ public interface RuleVersionInserter extends JpaRepository<RuleVersion, UUID> {
 	@Modifying
 	@Query(value = """
 			insert into rule_version (id, team_id, path, version_no, content_hash, content, truncated, status,
-			                          member_id, member_name, occurred_at, received_at)
+			                          member_id, member_name, occurred_at, received_at, findings)
 			values (:id, :teamId, :path,
 			        (select coalesce(max(version_no), 0) + 1 from rule_version where team_id = :teamId and path = :path),
 			        :hash, :content, :truncated,
 			        case when exists (select 1 from rule_version where team_id = :teamId and path = :path)
 			             then 'PENDING' else 'BASELINE' end,
-			        :memberId, :memberName, :occurredAt, :receivedAt)
+			        :memberId, :memberName, :occurredAt, :receivedAt, :findings)
 			on conflict do nothing
 			""", nativeQuery = true)
 	int insertIfNew(@Param("id") UUID id, @Param("teamId") UUID teamId, @Param("path") String path,
 			@Param("hash") String hash, @Param("content") String content, @Param("truncated") boolean truncated,
 			@Param("memberId") UUID memberId, @Param("memberName") String memberName,
-			@Param("occurredAt") Instant occurredAt, @Param("receivedAt") Instant receivedAt);
+			@Param("occurredAt") Instant occurredAt, @Param("receivedAt") Instant receivedAt, @Param("findings") String findings);
 
 }

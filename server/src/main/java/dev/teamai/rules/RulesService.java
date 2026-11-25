@@ -51,7 +51,8 @@ public class RulesService {
 				continue;
 			}
 			inserter.insertIfNew(UUID.randomUUID(), event.teamId(), f.path(), hash, f.content(), f.truncated(),
-					event.memberId(), event.memberName(), event.occurredAt(), clock.instant());
+					event.memberId(), event.memberName(), event.occurredAt(), clock.instant(),
+					HiddenInstructionScanner.encode(HiddenInstructionScanner.scan(f.content())));
 		}
 	}
 
@@ -79,7 +80,7 @@ public class RulesService {
 			List<RuleViews.DiffLine> diff = prev == null ? List.of() : LineDiff.diff(prev, v.getContent());
 			out.add(new RuleViews.Version(v.getId(), v.getPath(), v.getVersionNo(), v.getStatus(), v.getContentHash(),
 					v.getMemberId(), v.getMemberName(), v.getOccurredAt(), v.isTruncated(), v.getContent(), diff,
-					v.getApprovedByName(), v.getApprovedAt()));
+					v.getApprovedByName(), v.getApprovedAt(), HiddenInstructionScanner.decode(v.getFindings())));
 			prev = v.getContent();
 		}
 		return out.reversed();
@@ -115,12 +116,23 @@ public class RulesService {
 		return new RuleViews.Approval(v.getId(), v.getStatus(), v.getApprovedByName(), v.getApprovedAt(), superseded);
 	}
 
-	/** 승인 대기 변경(최근 먼저). 매일 요약의 '주의' 칸에도 쓴다. */
+	/**
+	 * 주의할 변경(최근 먼저): 승인 대기 버전과, 숨은 지시 의심이 있는 파일의 최신 버전. 매일 요약의 '주의' 칸과 훅의 "승인 안 된
+	 * 변경" 한 줄에도 쓴다.
+	 */
 	public List<RuleViews.PendingChange> pending(UUID teamId) {
-		return versions.findByTeamIdAndStatusOrderByOccurredAtDesc(teamId, RuleVersion.PENDING)
+		Map<String, RuleVersion> latest = new LinkedHashMap<>();
+		versions.findByTeamIdOrderByPathAscVersionNoAsc(teamId).forEach(v -> latest.put(v.getPath(), v));
+		List<RuleVersion> out = new ArrayList<>(
+				versions.findByTeamIdAndStatusOrderByOccurredAtDesc(teamId, RuleVersion.PENDING));
+		latest.values()
 			.stream()
-			.map(v -> new RuleViews.PendingChange(v.getId(), v.getPath(), v.getVersionNo(), v.getMemberName(),
-					v.getOccurredAt()))
+			.filter(v -> v.getFindings() != null && !RuleVersion.PENDING.equals(v.getStatus()))
+			.forEach(out::add);
+		out.sort((a, b) -> b.getOccurredAt().compareTo(a.getOccurredAt()));
+		return out.stream()
+			.map(v -> new RuleViews.PendingChange(v.getId(), v.getPath(), v.getVersionNo(), v.getStatus(),
+					v.getMemberName(), v.getOccurredAt(), HiddenInstructionScanner.decode(v.getFindings())))
 			.toList();
 	}
 

@@ -71,8 +71,10 @@ public final class DigestComposer {
 		if (!overlaps.isEmpty() || !headsUp.isEmpty() || !ruleChanges.isEmpty()) {
 			lines.add("");
 			lines.add("**주의**");
-			ruleChanges.forEach(r -> lines.add("- 🛡️ 규칙 변경 승인 대기: " + r.path() + " v" + r.versionNo() + " ("
-					+ (r.memberName() != null ? r.memberName() : "알 수 없음") + ")"));
+			ruleChanges.forEach(r -> lines.add("- 🛡️ "
+					+ (r.suspicious() ? "숨은 지시 의심: " : "규칙 변경 승인 대기: ") + r.path() + " v" + r.versionNo() + " ("
+					+ (r.memberName() != null ? r.memberName() : "알 수 없음") + ")"
+					+ (r.suspicious() ? " — " + r.findings().size() + "곳, 첫 줄 " + r.findings().getFirst().line() : "")));
 			overlaps.forEach(o -> lines.add("- ⚠️ 겹침: " + o.sourceMember() + " ↔ " + o.targetMember()
 					+ (o.humanWork() ? "(직접 작업)" : "") + " #" + o.cardNumber() + " " + o.cardTitle() + files(o.files())));
 			headsUp.forEach(h -> lines.add("- 📢 " + h));

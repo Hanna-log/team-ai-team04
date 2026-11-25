@@ -10,8 +10,16 @@ public final class RuleViews {
 	private RuleViews() {
 	}
 
-	/** 승인 대기 변경 하나(경고 띠·매일 요약). */
-	public record PendingChange(UUID versionId, String path, int versionNo, String memberName, Instant occurredAt) {
+	/**
+	 * 주의할 변경 하나(경고 띠·매일 요약). 승인 대기 버전과, 상태와 상관없이 숨은 지시 의심이 있는 파일의 최신 버전이다.
+	 */
+	public record PendingChange(UUID versionId, String path, int versionNo, String status, String memberName,
+			Instant occurredAt, List<HiddenInstructionScanner.Finding> findings, boolean suspicious) {
+
+		public PendingChange(UUID versionId, String path, int versionNo, String status, String memberName,
+				Instant occurredAt, List<HiddenInstructionScanner.Finding> findings) {
+			this(versionId, path, versionNo, status, memberName, occurredAt, findings, !findings.isEmpty());
+		}
 	}
 
 	/** 승인 결과. */
@@ -27,7 +35,7 @@ public final class RuleViews {
 	/** 버전 하나와 바로 앞 버전과의 줄 단위 차이. 기준 버전은 차이가 비어 있다. */
 	public record Version(UUID id, String path, int versionNo, String status, String hash, UUID memberId,
 			String memberName, Instant occurredAt, boolean truncated, String content, List<DiffLine> diff,
-			String approvedByName, Instant approvedAt) {
+			String approvedByName, Instant approvedAt, List<HiddenInstructionScanner.Finding> findings) {
 	}
 
 	/** {@code kind}: same | add | del. */

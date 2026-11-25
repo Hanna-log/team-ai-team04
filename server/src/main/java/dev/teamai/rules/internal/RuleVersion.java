@@ -68,7 +68,15 @@ public class RuleVersion {
 	@Column(name = "received_at", nullable = false)
 	private Instant receivedAt;
 
+	@Column
+	private String findings;
+
 	protected RuleVersion() {
+	}
+
+	/** 저장 때 찾은 숨은 지시 의심(없으면 null). */
+	public String getFindings() {
+		return findings;
 	}
 
 	public RuleVersion(UUID teamId, String path, int versionNo, String contentHash, String content, boolean truncated,
