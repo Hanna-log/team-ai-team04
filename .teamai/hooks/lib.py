@@ -147,10 +147,12 @@ INTERNAL_TEAMAI_FILES = {
     ".teamai/local.json",
     ".teamai/outbox.jsonl",
     ".teamai/summary.log",
+    ".teamai/overlap-watch.json",
 }
 INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
     ".teamai/.outbox.lock/",
+    ".teamai/overlap-asked/",
     ".git/",
 )
 
@@ -426,7 +428,7 @@ def _read_json(path, default):
 
 def _write_json_atomic(path, value):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.{os.getpid()}.tmp"
+    tmp = f"{path}.{os.getpid()}.tmp"  # 같은 폴더에 쓴 뒤 바꿔 끼워 읽는 쪽이 반쯤 쓴 파일을 보지 않게 한다
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(value, f, ensure_ascii=False)
     os.replace(tmp, path)

@@ -140,12 +140,13 @@ case "$HTTP_CODE" in
     fi
     # 5) SessionStart·UserPromptSubmit이면 작업 전 겹침 검사 목록을 받아 둔다(실패하면 이전 목록을 그대로 쓴다).
     if [ "$REFRESH_WATCH" = "1" ]; then
-      WATCH_JSON="$(curl -sS -f --connect-timeout 1 -m 2 \
-        -H "Authorization: Bearer $KEY" \
-        "$SERVER_URL/v1/overlap-watch" 2>/dev/null || true)"
-      if [ -n "$WATCH_JSON" ]; then
-        printf '%s' "$WATCH_JSON" | python3 "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
-      fi
+      # 백그라운드로 받아 훅 응답 시간을 늘리지 않는다. 저장은 바꿔 끼우기라 반쯤 쓴 목록을 읽지 않는다.
+      ( WATCH_JSON="$(curl -sS -f --connect-timeout 1 -m 3 \
+          -H "Authorization: Bearer $KEY" \
+          "$SERVER_URL/v1/overlap-watch" 2>/dev/null || true)"
+        if [ -n "$WATCH_JSON" ]; then
+          printf '%s' "$WATCH_JSON" | python3 "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
+        fi ) </dev/null >/dev/null 2>&1 &
     fi
     # 6) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
