@@ -1,6 +1,7 @@
 package dev.teamai.session;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,6 +25,7 @@ import dev.teamai.ingest.EventService;
 import dev.teamai.ingest.EventView;
 import dev.teamai.session.internal.AgentSession;
 import dev.teamai.session.internal.AgentSessionRepository;
+import dev.teamai.session.internal.HumanWorkRepository;
 import dev.teamai.session.internal.SessionFile;
 import dev.teamai.session.internal.SessionTestRun;
 import dev.teamai.team.Caller;
@@ -43,9 +45,16 @@ public class SessionService {
 
 	private final EventService events;
 
+	/** 사람 작업 스냅숏은 이 시간이 지나면 겹침 대상에서 뺀다. */
+	public static final Duration HUMAN_WORK_TTL = Duration.ofHours(24);
+
 	private final Clock clock;
 
-	SessionService(AgentSessionRepository sessions, TeamService teams, EventService events, Optional<Clock> clock) {
+	private final HumanWorkRepository humanWork;
+
+	SessionService(AgentSessionRepository sessions, TeamService teams, EventService events, Optional<Clock> clock,
+			HumanWorkRepository humanWork) {
+		this.humanWork = humanWork;
 		this.sessions = sessions;
 		this.teams = teams;
 		this.events = events;
@@ -133,6 +142,22 @@ public class SessionService {
 			.stream()
 			.collect(Collectors.groupingBy(f -> cardBySessionPk.get(f.getSessionPk()),
 					Collectors.mapping(SessionFile::getPath, Collectors.toCollection(TreeSet::new))));
+	}
+
+	/**
+	 * 겹침 계산용: 같은 팀 팀원들의 최근({@link #HUMAN_WORK_TTL} 안) 사람 작업 파일을 팀원별로 모은다. 파일이 없는 스냅숏은 뺀다.
+	 * 호출자 검증은 board가 맡는다.
+	 */
+	public Map<UUID, Set<String>> recentHumanWork(UUID teamId) {
+		Map<UUID, Set<String>> result = new LinkedHashMap<>();
+		humanWork.findByTeamIdAndRecordedAtAfter(teamId, clock.instant().minus(HUMAN_WORK_TTL)).forEach(h -> {
+			Set<String> files = h.getFiles().isEmpty() ? Set.of()
+					: new TreeSet<>(List.of(h.getFiles().split("\n")));
+			if (!files.isEmpty()) {
+				result.put(h.getMemberId(), files);
+			}
+		});
+		return result;
 	}
 
 	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. */

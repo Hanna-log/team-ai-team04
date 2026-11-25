@@ -46,22 +46,24 @@ class OverlapDetector {
 	@EventListener
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(SessionFilesSettled e) {
-		Map<UUID, CardOverlap> existing = overlaps.findBySourceSessionPk(e.sessionPk())
+		Map<String, CardOverlap> existing = overlaps.findBySourceSessionPk(e.sessionPk())
 			.stream()
-			.collect(Collectors.toMap(CardOverlap::getTargetCardId, Function.identity()));
-		Map<UUID, List<String>> found = detect(e);
-		existing.forEach((cardId, row) -> {
-			if (!found.containsKey(cardId)) {
+			.collect(Collectors.toMap(CardOverlap::targetKey, Function.identity()));
+		Map<String, Hit> found = detect(e);
+		existing.forEach((key, row) -> {
+			if (!found.containsKey(key)) {
 				overlaps.delete(row);
 			}
 		});
-		found.forEach((cardId, files) -> {
-			String joined = String.join("\n", files);
-			CardOverlap row = existing.get(cardId);
+		found.forEach((key, hit) -> {
+			String joined = String.join("\n", hit.files());
+			CardOverlap row = existing.get(key);
 			if (row == null) {
-				WorkCard target = cards.getReferenceById(cardId);
-				overlaps.save(new CardOverlap(e.teamId(), e.sessionPk(), e.memberId(), e.cardId(), cardId,
-						target.getAssigneeId(), joined, clock.instant()));
+				overlaps.save(hit.cardId() == null
+						? CardOverlap.withHumanWork(e.teamId(), e.sessionPk(), e.memberId(), e.cardId(),
+								hit.memberId(), joined, clock.instant())
+						: new CardOverlap(e.teamId(), e.sessionPk(), e.memberId(), e.cardId(), hit.cardId(),
+								hit.memberId(), joined, clock.instant()));
 			}
 			else if (!row.getFiles().equals(joined)) {
 				row.refresh(e.cardId(), joined, clock.instant());
@@ -69,7 +71,11 @@ class OverlapDetector {
 		});
 	}
 
-	private Map<UUID, List<String>> detect(SessionFilesSettled e) {
+	/** 겹친 상대 하나. {@code cardId}가 {@code null}이면 그 팀원의 직접 작업이다. */
+	private record Hit(UUID cardId, UUID memberId, List<String> files) {
+	}
+
+	private Map<String, Hit> detect(SessionFilesSettled e) {
 		List<String> changed = e.changedFiles().stream().map(PathPatterns::normalize).filter(f -> !f.isEmpty())
 			.distinct().sorted().toList();
 		if (changed.isEmpty()) {
@@ -80,12 +86,10 @@ class OverlapDetector {
 			.filter(c -> c.getAssigneeId() != null && !c.getAssigneeId().equals(e.memberId()))
 			.filter(c -> !c.getId().equals(e.cardId()))
 			.toList();
-		if (targets.isEmpty()) {
-			return Map.of();
-		}
+		Map<String, Hit> result = new LinkedHashMap<>();
 		Map<UUID, Set<String>> cardFiles = sessions.changedFilesByCards(e.teamId(),
 				targets.stream().map(WorkCard::getId).toList());
-		Map<UUID, List<String>> result = new LinkedHashMap<>();
+		Map<UUID, Set<String>> cardHitsByMember = new java.util.HashMap<>();
 		for (WorkCard card : targets) {
 			List<String> scope = card.getFileScope().isEmpty() ? List.of() : List.of(card.getFileScope().split("\n"));
 			Set<String> touched = cardFiles.getOrDefault(card.getId(), Set.of());
@@ -93,9 +97,21 @@ class OverlapDetector {
 				.filter(f -> PathPatterns.matchesAny(scope, f) || touched.contains(f))
 				.toList();
 			if (!hit.isEmpty()) {
-				result.put(card.getId(), hit);
+				result.put("card:" + card.getId(), new Hit(card.getId(), card.getAssigneeId(), hit));
+				cardHitsByMember.computeIfAbsent(card.getAssigneeId(), k -> new java.util.HashSet<>()).addAll(hit);
 			}
 		}
+		// 직접 작업: 같은 파일이 그 팀원의 카드 겹침으로 이미 잡혔으면(AI 훅이 보낸 파일 등) 두 번 세지 않는다.
+		sessions.recentHumanWork(e.teamId()).forEach((memberId, files) -> {
+			if (memberId.equals(e.memberId())) {
+				return;
+			}
+			Set<String> already = cardHitsByMember.getOrDefault(memberId, Set.of());
+			List<String> hit = changed.stream().filter(files::contains).filter(f -> !already.contains(f)).toList();
+			if (!hit.isEmpty()) {
+				result.put("human:" + memberId, new Hit(null, memberId, hit));
+			}
+		});
 		return result;
 	}
 

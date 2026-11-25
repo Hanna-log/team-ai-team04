@@ -156,7 +156,8 @@ public class EventService {
 	}
 
 	private static List<String> changedFiles(IncomingEvent e) {
-		if ((!AgentEventRecorded.STOP.equals(e.event()) && !AgentEventRecorded.SESSION_END.equals(e.event()))
+		if ((!AgentEventRecorded.STOP.equals(e.event()) && !AgentEventRecorded.SESSION_END.equals(e.event())
+				&& !AgentEventRecorded.HUMAN_WORK.equals(e.event()))
 				|| e.changedFiles() == null) {
 			return null;
 		}

@@ -32,8 +32,15 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 
 	public static final String SESSION_END = "SessionEnd";
 
+	/** 로컬 git 훅이 보낸 사람 작업(직접 고친 파일) 스냅숏. 세션을 만들지 않는다. */
+	public static final String HUMAN_WORK = "HumanWork";
+
 	public static final Set<String> TYPES = Set.of(SESSION_START, USER_PROMPT_SUBMIT, POST_TOOL_USE,
-			POST_TOOL_USE_FAILURE, STOP, SESSION_END);
+			POST_TOOL_USE_FAILURE, STOP, SESSION_END, HUMAN_WORK);
+
+	public boolean isHumanWork() {
+		return HUMAN_WORK.equals(eventType);
+	}
 
 	/** 파일을 바꾸는 도구. 이 도구의 file_path만 "바뀐 파일"로 센다(Read 등은 제외). */
 	public static final Set<String> FILE_CHANGING_TOOLS = Set.of("Write", "Edit", "MultiEdit", "NotebookEdit");

@@ -103,11 +103,13 @@ public class BoardService {
 		}
 		UUID teamId = rows.getFirst().getTeamId();
 		Map<UUID, MemberInfo> members = memberMap(teamId);
-		Map<UUID, String> titles = titles(rows.stream().map(CardOverlap::getTargetCardId).toList());
+		Map<UUID, String> titles = titles(
+				rows.stream().map(CardOverlap::getTargetCardId).filter(Objects::nonNull).toList());
 		return rows.stream()
 			.map(o -> new CardView.Overlap(o.getDetectedAt(), o.getTargetMemberId(),
 					memberName(members, o.getTargetMemberId()), o.getTargetCardId(),
-					titles.get(o.getTargetCardId()), splitLines(o.getFiles())))
+					o.getTargetCardId() == null ? null : titles.get(o.getTargetCardId()), splitLines(o.getFiles()),
+					o.isTargetHumanWork()))
 			.toList();
 	}
 
@@ -121,17 +123,35 @@ public class BoardService {
 			.stream()
 			.filter(c -> c.getAssigneeId() != null && !c.getAssigneeId().equals(caller.memberId()))
 			.toList();
-		if (targets.isEmpty()) {
+		Map<UUID, java.util.Set<String>> human = new java.util.LinkedHashMap<>(sessions.recentHumanWork(teamId));
+		human.remove(caller.memberId());
+		if (targets.isEmpty() && human.isEmpty()) {
 			return List.of();
 		}
 		Map<UUID, MemberInfo> members = memberMap(teamId);
 		Map<UUID, java.util.Set<String>> touched = sessions.changedFilesByCards(teamId,
 				targets.stream().map(WorkCard::getId).toList());
-		return targets.stream()
-			.map(c -> new CardView.WatchCard(c.getId(), c.getTitle(), c.getAssigneeId(),
-					memberName(members, c.getAssigneeId()), splitLines(c.getFileScope()),
-					List.copyOf(touched.getOrDefault(c.getId(), java.util.Set.of()))))
-			.toList();
+		List<CardView.WatchCard> result = new ArrayList<>();
+		Map<UUID, java.util.Set<String>> aiFilesByMember = new HashMap<>();
+		for (WorkCard c : targets) {
+			java.util.Set<String> files = touched.getOrDefault(c.getId(), java.util.Set.of());
+			aiFilesByMember.computeIfAbsent(c.getAssigneeId(), k -> new java.util.HashSet<>()).addAll(files);
+			result.add(new CardView.WatchCard(c.getId(), c.getTitle(), c.getAssigneeId(),
+					memberName(members, c.getAssigneeId()), splitLines(c.getFileScope()), List.copyOf(files)));
+		}
+		// 직접 작업: 같은 팀원의 카드 연결 세션이 이미 보낸 파일은 빼서 같은 파일이 두 번 잡히지 않게 한다.
+		human.forEach((memberId, files) -> {
+			if (!members.containsKey(memberId)) {
+				return;
+			}
+			java.util.Set<String> ai = aiFilesByMember.getOrDefault(memberId, java.util.Set.of());
+			List<String> only = files.stream().filter(f -> !ai.contains(f)).toList();
+			if (!only.isEmpty()) {
+				result.add(new CardView.WatchCard(null, null, memberId, memberName(members, memberId), List.of(),
+						only, true));
+			}
+		});
+		return result;
 	}
 
 	@Transactional
@@ -289,6 +309,15 @@ public class BoardService {
 		Map<UUID, List<CardView.Overlap>> result = new HashMap<>();
 		for (CardOverlap o : rows) {
 			List<String> files = splitLines(o.getFiles());
+			if (o.isTargetHumanWork()) {
+				// 상대가 직접 작업이면 겹침은 세션 쪽 카드에만 보인다.
+				if (o.getSourceCardId() != null) {
+					result.computeIfAbsent(o.getSourceCardId(), k -> new ArrayList<>())
+						.add(new CardView.Overlap(o.getDetectedAt(), o.getTargetMemberId(),
+								memberName(members, o.getTargetMemberId()), null, null, files, true));
+				}
+				continue;
+			}
 			result.computeIfAbsent(o.getTargetCardId(), k -> new ArrayList<>())
 				.add(new CardView.Overlap(o.getDetectedAt(), o.getSourceMemberId(),
 						memberName(members, o.getSourceMemberId()), o.getSourceCardId(),

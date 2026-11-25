@@ -36,9 +36,16 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 	 * 겹침 기록 하나.
 	 * @param withCardId 상대 카드. 상대 세션이 카드와 연결되지 않았으면 {@code null}.
 	 * @param files 겹친 파일(저장소 상대 경로).
+	 * @param humanWork 상대가 AI 세션이 아니라 직접 작업(로컬 git 훅 기록)이면 true. 이때 상대 카드는 {@code null}.
 	 */
 	public record Overlap(Instant detectedAt, UUID withMemberId, String withMemberName, UUID withCardId,
-			String withCardTitle, List<String> files) {
+			String withCardTitle, List<String> files, boolean humanWork) {
+
+		public Overlap(Instant detectedAt, UUID withMemberId, String withMemberName, UUID withCardId,
+				String withCardTitle, List<String> files) {
+			this(detectedAt, withMemberId, withMemberName, withCardId, withCardTitle, files, false);
+		}
+
 	}
 
 	/**
@@ -73,9 +80,16 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 
 	/**
 	 * 작업 전 겹침 검사용 목록 한 줄: 다른 팀원의 진행 중 카드 범위와 그 카드에 연결된 세션의 바뀐 파일.
+	 * {@code humanWork}가 true인 줄은 카드가 아니라 그 팀원이 직접 고친 파일(최근 로컬 git 훅 기록)이며 {@code cardId}·{@code title}이 없다.
 	 */
 	public record WatchCard(UUID cardId, String title, UUID memberId, String memberName, List<String> fileScope,
-			List<String> changedFiles) {
+			List<String> changedFiles, boolean humanWork) {
+
+		public WatchCard(UUID cardId, String title, UUID memberId, String memberName, List<String> fileScope,
+				List<String> changedFiles) {
+			this(cardId, title, memberId, memberName, fileScope, changedFiles, false);
+		}
+
 	}
 
 }

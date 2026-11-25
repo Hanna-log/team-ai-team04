@@ -27,8 +27,11 @@ class SessionProjector {
 
 	private final ApplicationEventPublisher publisher;
 
+	private final HumanWorkRepository humanWork;
+
 	SessionProjector(AgentSessionRepository sessions, SessionTestRunRepository testRuns,
-			ApplicationEventPublisher publisher) {
+			ApplicationEventPublisher publisher, HumanWorkRepository humanWork) {
+		this.humanWork = humanWork;
 		this.sessions = sessions;
 		this.testRuns = testRuns;
 		this.publisher = publisher;
@@ -37,6 +40,12 @@ class SessionProjector {
 	@EventListener
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(AgentEventRecorded e) {
+		if (e.isHumanWork()) {
+			List<String> files = e.changedFiles() == null ? List.of() : e.changedFiles();
+			humanWork.upsert(e.memberId(), e.teamId(), String.join("\n", files.stream().distinct().sorted().toList()),
+					e.occurredAt());
+			return;
+		}
 		sessions.insertIfAbsent(UUID.randomUUID(), e.teamId(), e.memberId(), e.sessionId(), e.agent(),
 				e.occurredAt());
 		AgentSession session = sessions.lockByMemberAndSessionId(e.memberId(), e.sessionId())
