@@ -46,6 +46,17 @@
 - `@Entity`와 `JpaRepository`는 반드시 각 모듈의 `..internal..` 패키지에 둔다.
 - 다른 모듈의 `..internal..`이나 `..web..` 패키지를 참조하지 않는다.
 
+### 아키텍처 칸 (검사 생성기 입력)
+팀이 고른 구조를 아래 칸에 적으면 `python3 .teamai/hooks/arch_check.py`가 검사 테스트(`src/test/java/<basePackage>/architecture/…Test.java`)와 `.github/workflows/teamai-arch-check.yml`을 만든다. 칸을 읽는 코드는 `arch_check.read_config` 한 곳이다.
+- `type`: `layered`(계층형: controller → service → repository 방향만, 순환 금지) 또는 `modules`(기능별 모듈: Spring Modulith `verify()`와 모듈 간 순환 금지)
+- `basePackage`: 기본 패키지(예: `com.example.app`)
+- 선택: `javaVersion`(기본 25), `archunitVersion`(기본 1.5.1), `springModulithVersion`(기본 2.2.0) — 위 1절 버전이 기본값이며 팀이 바꿀 수 있다.
+
+```teamai-architecture
+type: modules
+basePackage: dev.teamai
+```
+
 ## 3. 보안·프라이버시 규칙
 
 - **원문 기본 비전송**: `.teamai/local.json`에 `"sharePrompts": true`(원문 공유)가 명시된 경우에만 `UserPromptSubmit`의 `prompt`(팀원이 AI에게 보낸 프롬프트만, AI의 답 제외)를 전송한다.
