@@ -11,7 +11,7 @@ import java.util.UUID;
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
-		List<String> changedFiles) {
+		List<String> changedFiles, UUID cardId) {
 
 	public static final String SESSION_START = "SessionStart";
 

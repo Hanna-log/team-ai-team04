@@ -38,6 +38,8 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 
 	List<AgentSession> findByTeamIdAndMemberIdOrderByLastEventAtDesc(UUID teamId, UUID memberId, Limit limit);
 
+	List<AgentSession> findByTeamIdAndCardIdInOrderByLastEventAtDesc(UUID teamId, Collection<UUID> cardIds);
+
 	@Modifying
 	@Query(value = """
 			insert into session_file (id, session_pk, path, change_count, last_changed_at)

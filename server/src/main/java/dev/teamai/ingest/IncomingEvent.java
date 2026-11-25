@@ -18,5 +18,13 @@ public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 		@Size(max = 100) String toolName, @Size(max = 4000) String filePath, @Size(max = 4000) String testCommand,
 		@Pattern(regexp = "passed|failed") String testResult, @Size(max = 100) String source,
 		@Size(max = 100) String reason, @Size(max = 200_000) String prompt,
-		@Size(max = 500) List<@Size(max = 4000) String> changedFiles) {
+		@Size(max = 500) List<@Size(max = 4000) String> changedFiles, @Size(max = 100) String cardId) {
+
+	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
+			String toolName, String filePath, String testCommand, String testResult, String source, String reason,
+			String prompt, List<String> changedFiles) {
+		this(eventId, event, agent, sessionId, occurredAt, toolName, filePath, testCommand, testResult, source, reason,
+				prompt, changedFiles, null);
+	}
+
 }

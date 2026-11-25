@@ -77,7 +77,7 @@ public class EventService {
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
-					changedFiles(e)));
+					changedFiles(e), cardId(e)));
 			accepted++;
 		}
 		return new Result(accepted, duplicates, rejected);
@@ -166,6 +166,18 @@ public class EventService {
 			.filter(path -> path != null && !path.isBlank())
 			.distinct()
 			.toList();
+	}
+
+	private static UUID cardId(IncomingEvent e) {
+		if (!AgentEventRecorded.SESSION_START.equals(e.event()) || e.cardId() == null || e.cardId().isBlank()) {
+			return null;
+		}
+		try {
+			return UUID.fromString(e.cardId().strip());
+		}
+		catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 
 }

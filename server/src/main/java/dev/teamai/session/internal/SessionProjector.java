@@ -2,12 +2,14 @@ package dev.teamai.session.internal;
 
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import dev.teamai.ingest.AgentEventRecorded;
+import dev.teamai.session.SessionCardLinkRequested;
 
 /**
  * ingest 모듈이 발행한 이벤트를 받아 세션으로 묶는다. 이벤트 저장과 같은 트랜잭션에서 동기로 처리해서, 응답이 나간 시점에는
@@ -20,9 +22,13 @@ class SessionProjector {
 
 	private final SessionTestRunRepository testRuns;
 
-	SessionProjector(AgentSessionRepository sessions, SessionTestRunRepository testRuns) {
+	private final ApplicationEventPublisher publisher;
+
+	SessionProjector(AgentSessionRepository sessions, SessionTestRunRepository testRuns,
+			ApplicationEventPublisher publisher) {
 		this.sessions = sessions;
 		this.testRuns = testRuns;
+		this.publisher = publisher;
 	}
 
 	@EventListener
@@ -33,6 +39,9 @@ class SessionProjector {
 		AgentSession session = sessions.lockByMemberAndSessionId(e.memberId(), e.sessionId())
 			.orElseThrow(() -> new IllegalStateException("세션을 만들지 못했습니다: " + e.sessionId()));
 		session.apply(e);
+		if (e.cardId() != null) {
+			publisher.publishEvent(new SessionCardLinkRequested(session.getId(), e.teamId(), e.cardId()));
+		}
 		if (e.changesFile()) {
 			sessions.upsertFile(UUID.randomUUID(), session.getId(), e.filePath(), e.occurredAt());
 		}

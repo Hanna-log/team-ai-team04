@@ -26,6 +26,9 @@ public class WorkCard {
 	@Column(nullable = false)
 	private String title;
 
+	@Column
+	private String description;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private CardStatus status;
@@ -48,10 +51,12 @@ public class WorkCard {
 	protected WorkCard() {
 	}
 
-	public WorkCard(UUID teamId, String title, UUID assigneeId, LocalDate dueDate, String fileScope, Instant now) {
+	public WorkCard(UUID teamId, String title, String description, UUID assigneeId, LocalDate dueDate,
+			String fileScope, Instant now) {
 		this.id = UUID.randomUUID();
 		this.teamId = teamId;
 		this.title = title;
+		this.description = description;
 		this.status = CardStatus.TODO;
 		this.assigneeId = assigneeId;
 		this.dueDate = dueDate;
@@ -75,6 +80,10 @@ public class WorkCard {
 
 	public String getTitle() {
 		return title;
+	}
+
+	public String getDescription() {
+		return description;
 	}
 
 	public CardStatus getStatus() {

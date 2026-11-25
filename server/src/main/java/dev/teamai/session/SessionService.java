@@ -1,7 +1,9 @@
 package dev.teamai.session;
 
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import dev.teamai.common.ApiException;
@@ -88,6 +91,31 @@ public class SessionService {
 		}
 		session.updateSummary(SecretMasker.maskAndTruncate(cleaned, MAX_SUMMARY), clock.instant());
 		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
+	/** 지정한 작업 카드들에 연결된 세션을 카드별로 묶어 반환한다(각 카드 안에서 최근 활동순). */
+	public Map<UUID, List<SessionViews.Item>> listByCards(Caller caller, UUID teamId, Collection<UUID> cardIds) {
+		caller.requireTeam(teamId);
+		if (cardIds == null || cardIds.isEmpty()) {
+			return Map.of();
+		}
+		List<AgentSession> found = sessions.findByTeamIdAndCardIdInOrderByLastEventAtDesc(teamId, cardIds);
+		if (found.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, UUID> cardBySessionPk = found.stream()
+			.collect(Collectors.toMap(AgentSession::getId, AgentSession::getCardId));
+		return toItems(teamId, found).stream()
+			.collect(Collectors.groupingBy(item -> cardBySessionPk.get(item.id()), LinkedHashMap::new,
+					Collectors.toList()));
+	}
+
+	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void linkCard(UUID teamId, UUID sessionPk, UUID cardId) {
+		sessions.findById(sessionPk)
+			.filter(session -> session.getTeamId().equals(teamId))
+			.ifPresent(session -> session.linkCard(cardId));
 	}
 
 	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found) {

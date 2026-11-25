@@ -37,8 +37,8 @@ class BoardController {
 		this.teams = teams;
 	}
 
-	record CreateCardRequest(@NotBlank @Size(max = 200) String title, UUID assigneeId, LocalDate dueDate,
-			List<String> fileScope) {
+	record CreateCardRequest(@NotBlank @Size(max = 200) String title, @Size(max = 4000) String description,
+			UUID assigneeId, LocalDate dueDate, List<String> fileScope) {
 	}
 
 	record MoveCardRequest(@NotNull CardStatus status) {
@@ -50,12 +50,18 @@ class BoardController {
 		return board.list(teams.resolve(auth), teamId);
 	}
 
+	@GetMapping("/api/cards/{cardId}")
+	CardView get(@PathVariable UUID cardId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.get(teams.resolve(auth), cardId);
+	}
+
 	@PostMapping("/api/teams/{teamId}/cards")
 	@ResponseStatus(HttpStatus.CREATED)
 	CardView create(@PathVariable UUID teamId, @Valid @RequestBody CreateCardRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return board.create(teams.resolve(auth), teamId, new BoardService.NewCard(request.title(),
-				request.assigneeId(), request.dueDate(), request.fileScope()));
+				request.description(), request.assigneeId(), request.dueDate(), request.fileScope()));
 	}
 
 	@PatchMapping("/api/cards/{cardId}/status")

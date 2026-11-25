@@ -60,6 +60,9 @@ public class AgentSession {
 	@Column(name = "summary_at")
 	private Instant summaryAt;
 
+	@Column(name = "card_id")
+	private UUID cardId;
+
 	protected AgentSession() {
 	}
 
@@ -94,6 +97,10 @@ public class AgentSession {
 	public void updateSummary(String summary, Instant at) {
 		this.summary = summary;
 		this.summaryAt = at;
+	}
+
+	public void linkCard(UUID cardId) {
+		this.cardId = cardId;
 	}
 
 	private static Instant later(Instant a, Instant b) {
@@ -158,6 +165,10 @@ public class AgentSession {
 
 	public Instant getSummaryAt() {
 		return summaryAt;
+	}
+
+	public UUID getCardId() {
+		return cardId;
 	}
 
 }

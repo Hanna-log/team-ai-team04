@@ -33,6 +33,8 @@ public class BoardService {
 
 	static final int MAX_PATTERN_LENGTH = 300;
 
+	static final int MAX_DESCRIPTION_LENGTH = 4_000;
+
 	private final WorkCardRepository cards;
 
 	private final TeamService teams;
@@ -48,12 +50,24 @@ public class BoardService {
 		this.clock = clock.orElse(Clock.systemUTC());
 	}
 
-	public record NewCard(String title, UUID assigneeId, LocalDate dueDate, List<String> fileScope) {
+	public record NewCard(String title, String description, UUID assigneeId, LocalDate dueDate,
+			List<String> fileScope) {
+
+		public NewCard(String title, UUID assigneeId, LocalDate dueDate, List<String> fileScope) {
+			this(title, null, assigneeId, dueDate, fileScope);
+		}
+
 	}
 
 	public List<CardView> list(Caller caller, UUID teamId) {
 		caller.requireTeam(teamId);
 		return toViews(caller, teamId, cards.findByTeamIdOrderByCreatedAtAsc(teamId));
+	}
+
+	public CardView get(Caller caller, UUID cardId) {
+		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
+		caller.requireTeam(card.getTeamId());
+		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
 	}
 
 	@Transactional
@@ -63,10 +77,11 @@ public class BoardService {
 		if (title.isEmpty()) {
 			throw ApiException.badRequest("카드 제목을 입력해 주세요.");
 		}
+		String description = cleanDescription(input.description());
 		if (input.assigneeId() != null && memberMap(teamId).get(input.assigneeId()) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
-		WorkCard card = cards.save(new WorkCard(teamId, title, input.assigneeId(), input.dueDate(),
+		WorkCard card = cards.save(new WorkCard(teamId, title, description, input.assigneeId(), input.dueDate(),
 				String.join("\n", cleanScope(input.fileScope())), clock.instant()));
 		return toViews(caller, teamId, List.of(card)).getFirst();
 	}
@@ -104,6 +119,20 @@ public class BoardService {
 		return cleaned;
 	}
 
+	static String cleanDescription(String raw) {
+		if (raw == null) {
+			return null;
+		}
+		String stripped = raw.strip();
+		if (stripped.isEmpty()) {
+			return null;
+		}
+		if (stripped.length() > MAX_DESCRIPTION_LENGTH) {
+			throw ApiException.badRequest("카드 설명은 " + MAX_DESCRIPTION_LENGTH + "자까지 쓸 수 있습니다.");
+		}
+		return stripped;
+	}
+
 	private Map<UUID, MemberInfo> memberMap(UUID teamId) {
 		return teams.members(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
@@ -113,34 +142,30 @@ public class BoardService {
 			return List.of();
 		}
 		Map<UUID, MemberInfo> members = memberMap(teamId);
-		Map<UUID, CardView.AgentSession> latest = found.stream()
-			.map(WorkCard::getAssigneeId)
-			.filter(id -> id != null)
-			.distinct()
-			.collect(Collectors.toMap(Function.identity(), id -> latestSession(caller, teamId, id)))
-			.entrySet()
-			.stream()
-			.filter(e -> e.getValue().isPresent())
-			.collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().get()));
+		List<UUID> cardIds = found.stream().map(WorkCard::getId).toList();
+		Map<UUID, List<SessionViews.Item>> byCard = sessions.listByCards(caller, teamId, cardIds);
 		return found.stream().map(c -> {
+			List<CardView.AgentSession> linked = byCard.getOrDefault(c.getId(), List.of())
+				.stream()
+				.map(BoardService::toAgentSession)
+				.toList();
+			CardView.AgentSession representative = linked.stream()
+				.filter(CardView.AgentSession::active)
+				.findFirst()
+				.or(() -> linked.stream().findFirst())
+				.orElse(null);
 			MemberInfo m = c.getAssigneeId() == null ? null : members.get(c.getAssigneeId());
 			CardView.Assignee assignee = m == null ? null
-					: new CardView.Assignee(m.id(), m.name(), m.agent(), latest.get(m.id()));
+					: new CardView.Assignee(m.id(), m.name(), m.agent(), representative);
 			List<String> scope = c.getFileScope().isEmpty() ? List.of() : List.of(c.getFileScope().split("\n"));
-			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getStatus(), assignee, c.getDueDate(), scope,
-					c.getCreatedAt(), c.getUpdatedAt());
+			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
+					c.getDueDate(), scope, linked, c.getCreatedAt(), c.getUpdatedAt());
 		}).toList();
 	}
 
-	private Optional<CardView.AgentSession> latestSession(Caller caller, UUID teamId, UUID memberId) {
-		return sessions.list(caller, teamId, memberId, 1)
-			.stream()
-			.findFirst()
-			.map(BoardService::toAgentSession);
-	}
-
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {
-		return new CardView.AgentSession(s.id(), s.sessionId(), s.endedAt() == null && !s.closed(), s.lastEventAt());
+		return new CardView.AgentSession(s.id(), s.sessionId(), s.memberName(), s.agent(), !s.closed(), s.summary(),
+				s.lastEventAt());
 	}
 
 }
