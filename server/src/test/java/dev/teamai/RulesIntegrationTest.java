@@ -146,6 +146,8 @@ class RulesIntegrationTest {
 		});
 		assertThat(findings).anySatisfy(f -> assertThat(((Map<?, ?>) f).get("line")).isEqualTo(3));
 
+		assertThat(get("/v1/rules/attention", jimin, Map.class)).containsEntry("pending", 1).containsEntry("suspicious", 1);
+		assertThat(get("/v1/rules/attention", otherKey, Map.class)).containsEntry("pending", 0);
 		assertThat((List<?>) get("/api/teams/" + other.id() + "/rules", otherKey, Map.class).get("pending")).isEmpty();
 		assertThatThrownBy(() -> get(base + "/history?path=AGENTS.md", otherKey, List.class))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);

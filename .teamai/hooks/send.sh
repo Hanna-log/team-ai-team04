@@ -122,11 +122,26 @@ case "$HTTP_CODE" in
   2*)
     # 3) TEAMAI_CARD로 시작한 SessionStart이면 짧은 제한 시간 안에 카드와 공용 규칙 문맥을 내보낸다.
     if [ -n "$ENCODED_CARD_ID" ]; then
+      # 공용 규칙 주의(승인 대기·숨은 지시 의심) 건수를 카드와 동시에 읽는다. 늦거나 실패하면 비워 두고 그냥 시작한다.
+      ATTENTION_FILE="$(mktemp 2>/dev/null || true)"
+      if [ -n "$ATTENTION_FILE" ]; then
+        curl -sS -f --connect-timeout 1 -m 2 -o "$ATTENTION_FILE" \
+          -H "Authorization: Bearer $KEY" \
+          "$SERVER_URL/v1/rules/attention" >/dev/null 2>&1 &
+        ATTENTION_PID=$!
+      fi
       CARD_JSON="$(curl -sS -f --connect-timeout 1 -m 2 \
         -H "Authorization: Bearer $KEY" \
         "$SERVER_URL/api/cards/$ENCODED_CARD_ID" 2>/dev/null || true)"
+      TEAMAI_RULES_ATTENTION=""
+      if [ -n "$ATTENTION_FILE" ]; then
+        wait "$ATTENTION_PID" 2>/dev/null || true
+        TEAMAI_RULES_ATTENTION="$(cat "$ATTENTION_FILE" 2>/dev/null || true)"
+        rm -f "$ATTENTION_FILE"
+      fi
       if [ -n "$CARD_JSON" ]; then
-        printf '%s' "$CARD_JSON" | python3 "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
+        printf '%s' "$CARD_JSON" | TEAMAI_RULES_ATTENTION="$TEAMAI_RULES_ATTENTION" \
+          python3 "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
       fi
     fi
     # 4) Stop 또는 SessionEnd에서 바뀐 파일을 보냈으면 겹침을 짧은 제한 시간으로 읽어 화면 알림만 띄운다(막지 않음).

@@ -39,6 +39,16 @@ class RulesController {
 		return rules.history(teams.resolve(auth), teamId, path);
 	}
 
+	/** 훅용: 키의 팀에 승인 대기나 숨은 지시 의심 변경이 몇 건인지. */
+	@GetMapping("/v1/rules/attention")
+	java.util.Map<String, Integer> attention(
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		java.util.UUID teamId = teams.resolve(auth).teamId();
+		List<RuleViews.PendingChange> p = rules.pending(teamId);
+		return java.util.Map.of("pending", p.size(), "suspicious",
+				(int) p.stream().filter(RuleViews.PendingChange::suspicious).count());
+	}
+
 	@PostMapping("/api/teams/{teamId}/rules/versions/{versionId}/approve")
 	RuleViews.Approval approve(@PathVariable UUID teamId, @PathVariable UUID versionId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
