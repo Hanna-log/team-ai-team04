@@ -81,7 +81,46 @@ public class AgentSession {
 	@Column(name = "card_id")
 	private UUID cardId;
 
+	@Column(name = "arch_result")
+	private String archResult;
+
+	@Column(name = "arch_summary")
+	private String archSummary;
+
+	@Column(name = "arch_duration_ms")
+	private Long archDurationMs;
+
+	@Column(name = "arch_checked_at")
+	private Instant archCheckedAt;
+
 	protected AgentSession() {
+	}
+
+	/** 더 나중에 돌린 검사 결과만 남긴다(아웃박스로 늦게 온 옛 결과가 덮어쓰지 않게). */
+	private void applyArchCheck(AgentEventRecorded.ArchCheck check, Instant at) {
+		if (check == null || (archCheckedAt != null && at.isBefore(archCheckedAt))) {
+			return;
+		}
+		archResult = check.result();
+		archSummary = check.summary();
+		archDurationMs = check.durationMs();
+		archCheckedAt = at;
+	}
+
+	public String getArchResult() {
+		return archResult;
+	}
+
+	public String getArchSummary() {
+		return archSummary;
+	}
+
+	public Long getArchDurationMs() {
+		return archDurationMs;
+	}
+
+	public Instant getArchCheckedAt() {
+		return archCheckedAt;
 	}
 
 	public void apply(AgentEventRecorded e) {
@@ -97,6 +136,7 @@ public class AgentSession {
 			case AgentEventRecorded.USER_PROMPT_SUBMIT -> promptCount++;
 			case AgentEventRecorded.POST_TOOL_USE, AgentEventRecorded.POST_TOOL_USE_FAILURE -> toolCount++;
 			case AgentEventRecorded.STOP -> endedAt = later(endedAt, at);
+			case AgentEventRecorded.ARCH_CHECK -> applyArchCheck(e.archCheck(), at);
 			case AgentEventRecorded.SESSION_END -> {
 				endedAt = later(endedAt, at);
 				closed = true;

@@ -79,7 +79,7 @@ public class EventService {
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
-					changedFiles(e), cardId(e), overlapContinuedCards(e)));
+					changedFiles(e), cardId(e), overlapContinuedCards(e), archCheck(e)));
 			List<RuleFilesReported.File> rules = ruleFiles(e);
 			if (!rules.isEmpty()) {
 				publisher.publishEvent(new RuleFilesReported(saved.getTeamId(), saved.getMemberId(),
@@ -192,6 +192,16 @@ public class EventService {
 				.mask(raw.length() > MAX_RULE_CONTENT ? raw.substring(0, MAX_RULE_CONTENT) : raw);
 			return new RuleFilesReported.File(path, content == null ? "" : content, cut);
 		}).filter(f -> f != null).toList();
+	}
+
+	/** 검사 결과는 ArchCheck 이벤트에서만 받는다. 요약은 서버에서 한 번 더 가리고 500자로 자른다. */
+	private static AgentEventRecorded.ArchCheck archCheck(IncomingEvent e) {
+		if (!AgentEventRecorded.ARCH_CHECK.equals(e.event()) || e.archCheck() == null) {
+			return null;
+		}
+		IncomingEvent.ArchCheck a = e.archCheck();
+		return new AgentEventRecorded.ArchCheck(a.result(), clean(a.summary(), 500),
+				a.durationMs() == null ? 0 : a.durationMs());
 	}
 
 	private static List<UUID> overlapContinuedCards(IncomingEvent e) {

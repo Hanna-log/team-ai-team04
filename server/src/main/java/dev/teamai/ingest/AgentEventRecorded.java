@@ -11,7 +11,18 @@ import java.util.UUID;
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
-		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds) {
+		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds, ArchCheck archCheck) {
+
+	/** 아키텍처 검사 결과({@link #ARCH_CHECK} 이벤트에서만 있음). 요약은 이미 가려져 있다. */
+	public record ArchCheck(String result, String summary, long durationMs) {
+	}
+
+	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
+			String agent, Instant occurredAt, String toolName, String filePath, String testCommand,
+			String testResult, List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds) {
+		this(eventPk, teamId, memberId, sessionId, eventType, agent, occurredAt, toolName, filePath, testCommand,
+				testResult, changedFiles, cardId, overlapContinuedCardIds, null);
+	}
 
 	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 			String agent, Instant occurredAt, String toolName, String filePath, String testCommand,
@@ -35,8 +46,11 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 	/** 로컬 git 훅이 보낸 사람 작업(직접 고친 파일) 스냅숏. 세션을 만들지 않는다. */
 	public static final String HUMAN_WORK = "HumanWork";
 
+	/** Stop 훅이 돌린 아키텍처 검사 결과. */
+	public static final String ARCH_CHECK = "ArchCheck";
+
 	public static final Set<String> TYPES = Set.of(SESSION_START, USER_PROMPT_SUBMIT, POST_TOOL_USE,
-			POST_TOOL_USE_FAILURE, STOP, SESSION_END, HUMAN_WORK);
+			POST_TOOL_USE_FAILURE, STOP, SESSION_END, HUMAN_WORK, ARCH_CHECK);
 
 	public boolean isHumanWork() {
 		return HUMAN_WORK.equals(eventType);

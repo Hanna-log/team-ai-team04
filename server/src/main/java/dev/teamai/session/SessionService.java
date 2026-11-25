@@ -142,6 +142,14 @@ public class SessionService {
 				split(s.getSummaryDecisions()), split(s.getSummaryHeadsUp()), split(s.getSummaryRemaining()));
 	}
 
+	private static ArchCheckResult archCheck(AgentSession s) {
+		if (s.getArchResult() == null) {
+			return null;
+		}
+		return new ArchCheckResult(s.getArchResult(), s.getArchSummary(),
+				s.getArchDurationMs() == null ? 0 : s.getArchDurationMs(), s.getArchCheckedAt());
+	}
+
 	/** 지정한 작업 카드들에 연결된 세션을 카드별로 묶어 반환한다(각 카드 안에서 최근 활동순). */
 	public Map<UUID, List<SessionViews.Item>> listByCards(Caller caller, UUID teamId, Collection<UUID> cardIds) {
 		caller.requireTeam(teamId);
@@ -241,7 +249,8 @@ public class SessionService {
 					s.getTestsPassed(), s.getTestsFailed(),
 					Optional.ofNullable(lastTest.get(s.getId())).map(SessionTestRun::getResult).orElse(null),
 					s.getSummary(), s.getSummaryAt(), files.getOrDefault(s.getId(), List.of()), structured(s),
-					s.getCardId(), Math.max(0, Duration.between(s.getStartedAt(), s.getLastEventAt()).toSeconds())))
+					s.getCardId(), Math.max(0, Duration.between(s.getStartedAt(), s.getLastEventAt()).toSeconds()),
+					archCheck(s)))
 			.toList();
 	}
 

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import dev.teamai.session.ArchCheckResult;
 import dev.teamai.session.StructuredSummary;
 
 /**
@@ -17,11 +18,19 @@ import dev.teamai.session.StructuredSummary;
  * @param overlaps 이 카드와 다른 팀원 작업의 겹침 기록(최근순).
  * @param activities 카드 활동 기록(최근순). 겹침 경고 뒤 계속하기와 담당자 변경이 남는다.
  * @param handoff 이전 담당자에게서 이어받을 내용. 지금 담당자가 아닌 팀원의 연결 세션이 없으면 {@code null}.
+ * @param archCheck 연결된 세션들 중 가장 나중에 돌린 아키텍처 검사 결과(카드 배지). 검사한 적 없으면 {@code null}.
  */
 public record CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status, Assignee assignee,
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
 		Handoff handoff, Instant createdAt,
-		Instant updatedAt) {
+		Instant updatedAt, ArchCheckResult archCheck) {
+
+	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,
+			Assignee assignee, LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions,
+			List<Overlap> overlaps, List<Activity> activities, Handoff handoff, Instant createdAt, Instant updatedAt) {
+		this(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions, overlaps,
+				activities, handoff, createdAt, updatedAt, null);
+	}
 
 	/**
 	 * @param agent 팀원 기록에 있는 에이전트(예: claude-code).
@@ -33,7 +42,15 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	/** @param active 아직 끝나지 않은 세션이면 true. */
 	public record AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active,
 			String summary, Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
-			int testsFailed, long durationSeconds) {
+			int testsFailed, long durationSeconds, ArchCheckResult archCheck) {
+
+		public AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active, String summary,
+				Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
+				int testsFailed, long durationSeconds) {
+			this(id, sessionId, memberName, agent, active, summary, lastEventAt, structured, changedFileCount,
+					testsPassed, testsFailed, durationSeconds, null);
+		}
+
 	}
 
 	/**

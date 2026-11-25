@@ -25,6 +25,7 @@ import dev.teamai.board.internal.CardOverlapRepository;
 import dev.teamai.board.internal.WorkCard;
 import dev.teamai.board.internal.WorkCardRepository;
 import dev.teamai.common.ApiException;
+import dev.teamai.session.ArchCheckResult;
 import dev.teamai.session.SessionService;
 import dev.teamai.session.SessionViews;
 import dev.teamai.team.Caller;
@@ -330,8 +331,16 @@ public class BoardService {
 					cardActivities);
 			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
 					c.getDueDate(), splitLines(c.getFileScope()), linked, cardOverlaps, cardActivities, handoff,
-					c.getCreatedAt(), c.getUpdatedAt());
+					c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked));
 		}).toList();
+	}
+
+	private static ArchCheckResult latestArchCheck(List<CardView.AgentSession> linked) {
+		return linked.stream()
+			.map(CardView.AgentSession::archCheck)
+			.filter(Objects::nonNull)
+			.max(java.util.Comparator.comparing(ArchCheckResult::checkedAt))
+			.orElse(null);
 	}
 
 	/** 지금 담당자가 아닌 팀원의 연결 세션이 있으면 그 요약·바뀐 파일과 카드 기록을 길이 제한 안에서 모은다. */
@@ -432,7 +441,7 @@ public class BoardService {
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {
 		return new CardView.AgentSession(s.id(), s.sessionId(), s.memberName(), s.agent(), !s.closed(), s.summary(),
 				s.lastEventAt(), s.structured(), s.changedFiles().size(), s.testsPassed(), s.testsFailed(),
-				s.durationSeconds());
+				s.durationSeconds(), s.archCheck());
 	}
 
 }
