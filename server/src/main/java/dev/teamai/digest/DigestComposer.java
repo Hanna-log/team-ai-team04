@@ -1,0 +1,136 @@
+package dev.teamai.digest;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import dev.teamai.board.BoardDigest;
+import dev.teamai.board.CardStatus;
+import dev.teamai.session.SessionViews;
+import dev.teamai.session.StructuredSummary;
+
+/** 이미 저장된 요약·카드·겹침 기록만으로 디스코드 메시지를 만든다. 프롬프트 원문은 입력에 없다. */
+public final class DigestComposer {
+
+	/** 디스코드 메시지 글자 제한. */
+	public static final int DISCORD_LIMIT = 2000;
+
+	static final int MAX_FILES = 3;
+
+	private DigestComposer() {
+	}
+
+	/** 기록이 하나도 없으면 빈 목록(보내지 않음). 있으면 2000자 이하 조각들. */
+	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
+			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps) {
+		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty()) {
+			return List.of();
+		}
+		List<String> lines = new ArrayList<>();
+		lines.add("**📋 " + teamName + " 매일 진행 요약 · " + date + "** (지난 24시간)");
+		List<String> headsUp = new ArrayList<>();
+		if (!sessions.isEmpty()) {
+			lines.add("");
+			lines.add("**팀원별**");
+			Map<String, List<SessionViews.Item>> byMember = new LinkedHashMap<>();
+			sessions.forEach(s -> byMember.computeIfAbsent(s.memberName(), k -> new ArrayList<>()).add(s));
+			byMember.forEach((member, list) -> {
+				lines.add("__" + member + "__");
+				for (SessionViews.Item s : list) {
+					StructuredSummary st = s.structured();
+					if (st != null) {
+						String head = st.headline() != null ? st.headline() : "(한 줄 요약 없음)";
+						lines.add("- " + head + (st.status() != null ? " · " + statusLabel(st.status()) : ""));
+						if (!st.remaining().isEmpty()) {
+							lines.add("  남은 일: " + String.join(" / ", st.remaining()));
+						}
+						st.headsUp().forEach(h -> headsUp.add(member + ": " + h));
+					}
+					else {
+						lines.add("- " + firstLine(s.summary()));
+					}
+				}
+			});
+		}
+		if (!moves.isEmpty()) {
+			lines.add("");
+			lines.add("**카드 이동**");
+			moves.forEach(m -> lines
+				.add("- #" + m.number() + " " + m.title() + ": " + cardLabel(m.from()) + " → " + cardLabel(m.to())));
+		}
+		if (!overlaps.isEmpty() || !headsUp.isEmpty()) {
+			lines.add("");
+			lines.add("**주의**");
+			overlaps.forEach(o -> lines.add("- ⚠️ 겹침: " + o.sourceMember() + " ↔ " + o.targetMember()
+					+ (o.humanWork() ? "(직접 작업)" : "") + " #" + o.cardNumber() + " " + o.cardTitle() + files(o.files())));
+			headsUp.forEach(h -> lines.add("- 📢 " + h));
+		}
+		return split(lines, DISCORD_LIMIT);
+	}
+
+	/** 줄 단위로 {@code limit}자 이하 조각으로 나눈다. 한 줄이 너무 길면 그 줄도 자른다. */
+	public static List<String> split(List<String> lines, int limit) {
+		List<String> parts = new ArrayList<>();
+		StringBuilder cur = new StringBuilder();
+		for (String raw : lines) {
+			String line = raw;
+			while (line.length() > limit) {
+				flush(parts, cur);
+				parts.add(line.substring(0, limit));
+				line = line.substring(limit);
+			}
+			if (cur.length() > 0 && cur.length() + 1 + line.length() > limit) {
+				flush(parts, cur);
+			}
+			if (cur.length() > 0) {
+				cur.append('\n');
+			}
+			cur.append(line);
+		}
+		flush(parts, cur);
+		return parts;
+	}
+
+	private static void flush(List<String> parts, StringBuilder cur) {
+		if (!cur.toString().isBlank()) {
+			parts.add(cur.toString().strip());
+		}
+		cur.setLength(0);
+	}
+
+	private static String firstLine(String summary) {
+		if (summary == null || summary.isBlank()) {
+			return "(요약 없음)";
+		}
+		return summary.strip().lines().findFirst().orElse("").strip();
+	}
+
+	private static String files(List<String> files) {
+		if (files.isEmpty()) {
+			return "";
+		}
+		String shown = String.join(", ", files.subList(0, Math.min(MAX_FILES, files.size())));
+		return " (" + shown + (files.size() > MAX_FILES ? " 외 " + (files.size() - MAX_FILES) + "개" : "") + ")";
+	}
+
+	static String statusLabel(String status) {
+		return switch (status) {
+			case "done" -> "완료";
+			case "in_progress" -> "진행 중";
+			case "blocked" -> "막힘";
+			default -> status;
+		};
+	}
+
+	static String cardLabel(CardStatus status) {
+		return switch (status) {
+			case TODO -> "할 일";
+			case IN_PROGRESS -> "진행 중";
+			case IN_REVIEW -> "리뷰 중";
+			case DONE -> "완료";
+		};
+	}
+
+}
