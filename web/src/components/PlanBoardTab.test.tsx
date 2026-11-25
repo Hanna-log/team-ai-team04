@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { branchName } from './PlanBoardTab';
 import type { WorkCard } from '../types';
 
 function json(body: unknown, status = 200): Response {
@@ -16,6 +17,13 @@ const member = {
   keyPrefix: 'tai_m_ab',
   keyIssuedAt: '2026-11-24T00:00:00Z',
 };
+
+describe('branchName', () => {
+  it('제목의 영문·숫자로 짧은 설명을 만들고 없으면 work를 쓴다', () => {
+    expect(branchName(12, 'Login API 고치기')).toBe('card-12-login-api');
+    expect(branchName(7, '로그인 고치기')).toBe('card-7-work');
+  });
+});
 
 describe('계획판', () => {
   afterEach(() => {
@@ -125,6 +133,7 @@ describe('계획판', () => {
     const cardWithSessions: WorkCard = {
       id: 'card-uuid-42',
       teamId: 'team-1',
+      number: 12,
       title: '카드로 세션 시작',
       description: '훅이 카드 문맥을 읽고 세션을 연결한다.',
       status: 'IN_PROGRESS',
@@ -276,6 +285,14 @@ describe('계획판', () => {
       expect(writeText).toHaveBeenCalledWith('TEAMAI_CARD=card-uuid-42 claude');
     });
     expect(await within(card).findByRole('button', { name: '복사됨' })).toBeInTheDocument();
+
+    // 카드 번호와 PR을 잇는 브랜치 이름 복사
+    expect(within(card).getByText('#12')).toBeInTheDocument();
+    expect(within(card).getByText('card-12-work')).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: '브랜치 이름 복사' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('card-12-work');
+    });
 
     const sessionList = within(card).getByRole('list', { name: '연결된 세션' });
     expect(within(sessionList).getByText('종료됨')).toBeInTheDocument();

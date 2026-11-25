@@ -12,6 +12,7 @@ import {
   Copy,
   FolderTree,
   User,
+  GitBranch,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
@@ -240,7 +241,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
                     prev={COLUMNS[index - 1]?.api}
                     next={COLUMNS[index + 1]?.api}
                     busy={busyCardId === card.id}
-                    copied={copiedCardId === card.id}
+                    copiedKey={copiedCardId}
                     onMove={(s) => handleMove(card, s)}
                     members={members}
                     onAssign={(id) => handleAssign(card, id)}
@@ -347,7 +348,7 @@ interface BoardCardProps {
   prev?: CardStatusApi;
   next?: CardStatusApi;
   busy: boolean;
-  copied: boolean;
+  copiedKey: string | null;
   onMove: (status: CardStatusApi) => void;
   members: MemberInfo[];
   onAssign: (assigneeId: string | null) => void;
@@ -355,16 +356,33 @@ interface BoardCardProps {
   onOpenSession?: (sessionPk: string) => void;
 }
 
-function BoardCard({ card, prev, next, busy, copied, onMove, members, onAssign, onCopyCommand, onOpenSession }: BoardCardProps) {
+/** PR과 카드를 잇는 브랜치 이름 예시. 제목의 영문·숫자로 짧은 설명을 만들고, 없으면 work를 쓴다. */
+export function branchName(number: number, title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+    .replace(/-+$/g, '');
+  return `card-${number}-${slug || 'work'}`;
+}
+
+function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssign, onCopyCommand, onOpenSession }: BoardCardProps) {
   const linkedSessions = card.sessions ?? [];
   const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
   const startCommand = `TEAMAI_CARD=${card.id} claude`;
+  const copied = copiedKey === card.id;
+  const branch = card.number ? branchName(card.number, card.title) : null;
+  const branchKey = `${card.id}:branch`;
   const overlaps = card.overlaps ?? [];
   const activities = card.activities ?? [];
 
   return (
     <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
-      <h3 className="text-sm font-medium">{card.title}</h3>
+      <h3 className="text-sm font-medium">
+        {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
+        {card.title}
+      </h3>
       {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
       {overlaps.length > 0 && (
         <SignalNotice kind="overlap" label={overlapLabel(overlaps[0])}>
@@ -476,6 +494,21 @@ function BoardCard({ card, prev, next, busy, copied, onMove, members, onAssign, 
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           {copied ? '복사됨' : '이 카드로 세션 시작'}
         </Button>
+        {branch && (
+          <>
+            <code className="truncate font-mono text-xs text-muted-foreground">{branch}</code>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="w-full"
+              onClick={() => onCopyCommand(branchKey, branch)}
+            >
+              {copiedKey === branchKey ? <Check aria-hidden="true" /> : <GitBranch aria-hidden="true" />}
+              {copiedKey === branchKey ? '복사됨' : '브랜치 이름 복사'}
+            </Button>
+          </>
+        )}
       </div>
 
       {linkedSessions.length > 0 && (

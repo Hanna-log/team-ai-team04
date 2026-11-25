@@ -179,6 +179,8 @@ export interface CardHandoff {
 export interface WorkCard {
   id: string;
   teamId: string;
+  /** 팀마다 1부터 늘어나는 짧은 카드 번호. 브랜치 이름 card-12-login으로 PR과 카드를 잇는다. */
+  number?: number;
   title: string;
   description: string | null;
   status: CardStatusApi;
