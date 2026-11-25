@@ -31,6 +31,30 @@ SKIP_DIRS = {".git", "node_modules", "build", ".gradle", "dist", "out", "target"
 FILE_RE = re.compile(r"\(([A-Za-z0-9_$]+\.java)(?::\d+)?\)|\b([A-Za-z0-9_]+\.java)\b")
 RULE_RE = re.compile(r"Rule '(.+?)' was violated")
 MODULITH_RE = re.compile(r"(Module '[^']+' depends on .+|Cycle detected: .+)")
+NPLUSONE_RE = re.compile(r"N\+1 의심: 쿼리 \d+번\(상한 \d+번\)(?: — [A-Za-z0-9_$.()]+)?")
+NPLUSONE_KIND = "n-plus-one"
+
+
+def query_count_failures(output, project_dir=None):
+    """출력과 JUnit 결과 XML(build/test-results)에서 'N+1 의심: 쿼리 N번(상한 M번)' 메시지를 뽑는다.
+    gradle 기본 출력에는 실패 메시지가 안 나올 수 있어 XML도 본다."""
+    texts = [output]
+    results = os.path.join(project_dir, "build", "test-results") if project_dir else None
+    if results and os.path.isdir(results):
+        for dirpath, _, filenames in os.walk(results):
+            for name in sorted(filenames):
+                if name.startswith("TEST-") and name.endswith(".xml"):
+                    try:
+                        with open(os.path.join(dirpath, name), encoding="utf-8", errors="replace") as f:
+                            texts.append(f.read())
+                    except OSError:
+                        pass
+    found = []
+    for text in texts:
+        for m in NPLUSONE_RE.finditer(text):
+            if m.group(0) not in found:
+                found.append(m.group(0))
+    return found[:5]
 
 
 def state_path(root, session_id):
@@ -128,13 +152,13 @@ def violations(output):
     return rules[:5], files[:10]
 
 
-def summarize(result, output, limit):
+def summarize(result, output, limit, queries=None):
     if result == "passed":
         return None
     if result == "timeout":
         return f"검사가 {limit}초 안에 끝나지 않았어요."
     rules, files = violations(output)
-    parts = []
+    parts = list(queries or [])
     if rules:
         parts.append("어긴 규칙: " + " / ".join(r[:200] for r in rules))
     if files:
@@ -145,12 +169,14 @@ def summarize(result, output, limit):
     return lib.mask("; ".join(parts))[:500]
 
 
-def send_result(root, session_id, result, summary, elapsed):
+def send_result(root, session_id, result, summary, elapsed, kind=None):
     send = os.path.join(HERE, "send.sh")
     if not os.path.isfile(send):
         return
-    body = {"session_id": session_id, "hook_event_name": "ArchCheck",
-            "arch_check": {"result": result, "summary": summary, "durationMs": elapsed}}
+    check = {"result": result, "summary": summary, "durationMs": elapsed}
+    if kind:
+        check["kind"] = kind
+    body = {"session_id": session_id, "hook_event_name": "ArchCheck", "arch_check": check}
     env = dict(os.environ, CLAUDE_PROJECT_DIR=root)
     try:
         subprocess.run(["bash", send, "ArchCheck"], input=json.dumps(body).encode("utf-8"), env=env,
@@ -197,7 +223,9 @@ def handle(data, root):
     command, cwd = check_command(config, root, project_dir)
     limit = timeout_sec(config)
     result, output, elapsed = run_check(command, cwd, limit)
-    summary = summarize(result, output, limit)
+    queries = query_count_failures(output, project_dir) if result == "failed" else []
+    kind = NPLUSONE_KIND if queries else None
+    summary = summarize(result, output, limit, queries)
     blocks = state.get("blocks") if isinstance(state.get("blocks"), int) else 0
     should_block = result == "failed" and blocks < MAX_BLOCKS
     state.update({"hash": current, "result": result, "blocks": blocks + (1 if should_block else 0)})
@@ -205,7 +233,7 @@ def handle(data, root):
         lib._write_json_atomic(spath, state)
     except Exception:
         pass
-    send_result(root, session_id, result, summary, elapsed)
+    send_result(root, session_id, result, summary, elapsed, kind)
     if should_block:
         return {"decision": "block", "reason": block_reason(summary, blocks + 1)}
     if result == "failed":

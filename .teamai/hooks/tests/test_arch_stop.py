@@ -25,6 +25,11 @@ case "$mode" in
     echo "token=abcdefgh12345678"
     echo "BUILD FAILED"
     exit 1 ;;
+  nplusone)
+    echo "OrderQueryCountTest > listOrders() FAILED"
+    echo "    java.lang.AssertionError: N+1 의심: 쿼리 11번(상한 3번)"
+    echo "BUILD FAILED"
+    exit 1 ;;
   slow) sleep 5; exit 0 ;;
   *) echo "BUILD SUCCESSFUL"; exit 0 ;;
 esac
@@ -122,6 +127,22 @@ class ArchStopTest(unittest.TestCase):
         self.assertEqual(sent["result"], "failed")
         self.assertIn("OrderService.java", sent["summary"])
         self.assertNotIn("abcdefgh12345678", json.dumps(self.outbox()))
+
+    def test_query_count_failure_is_marked_n_plus_one(self):
+        self.mode("nplusone")
+        self.edit_java("class OrderService { int a; }\n")
+        out = self.stop()
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("N+1 의심: 쿼리 11번(상한 3번)", out["reason"])
+        sent = self.outbox()[-1]["archCheck"]
+        self.assertEqual(sent["result"], "failed")
+        self.assertEqual(sent["kind"], "n-plus-one")
+
+    def test_plain_failure_has_no_kind(self):
+        self.mode("fail")
+        self.edit_java("class OrderService { int a; }\n")
+        self.stop()
+        self.assertNotIn("kind", self.outbox()[-1]["archCheck"])
 
     def test_same_change_is_not_checked_again(self):
         self.edit_java("class OrderService { int a; }\n")

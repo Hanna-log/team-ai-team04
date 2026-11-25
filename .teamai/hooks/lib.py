@@ -761,6 +761,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         duration = check.get("durationMs")
         if isinstance(duration, int) and duration >= 0:
             arch["durationMs"] = duration
+        if check.get("kind") == "n-plus-one":
+            arch["kind"] = "n-plus-one"
         payload["archCheck"] = arch
     elif event_name == "UserPromptSubmit":
         if share_prompts:
