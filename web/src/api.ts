@@ -1,4 +1,6 @@
 import type {
+  DigestSetting,
+  DigestSettingInput,
   AgentType,
   EventView,
   IssuedKey,
@@ -123,6 +125,15 @@ export const api = {
 
   moveCard(cardId: string, status: CardStatusApi, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, key);
+  },
+  getDigest(teamId: string, teamKey: string): Promise<DigestSetting> {
+    return request<DigestSetting>(`/api/teams/${teamId}/digest`, { method: 'GET' }, teamKey);
+  },
+  saveDigest(teamId: string, input: DigestSettingInput, teamKey: string): Promise<DigestSetting> {
+    return request<DigestSetting>(`/api/teams/${teamId}/digest`, { method: 'PATCH', body: JSON.stringify(input) }, teamKey);
+  },
+  testDigest(teamId: string, teamKey: string): Promise<{ messages: number }> {
+    return request<{ messages: number }>(`/api/teams/${teamId}/digest/test`, { method: 'POST' }, teamKey);
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);

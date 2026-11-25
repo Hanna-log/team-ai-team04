@@ -3,6 +3,7 @@ import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
 import type { AgentType, IssuedKey, MeResponse, MemberInfo } from '../types';
 import { PrivacyNotice } from './PrivacyNotice';
+import { DigestSettingsCard } from './DigestSettingsCard';
 import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -304,6 +305,8 @@ export function TeamManagementTab({
           )}
         </Card>
       </div>
+
+      {isTeamAdmin && <DigestSettingsCard teamId={me.team.id} teamKey={accessKey} />}
 
       {!issued && <PrivacyNotice compact />}
     </div>

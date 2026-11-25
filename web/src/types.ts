@@ -205,3 +205,18 @@ export interface NewWorkCard {
   dueDate: string | null;
   fileScope: string[];
 }
+
+/** 매일 진행 요약(디스코드 웹훅) 설정. 웹훅 주소는 끝 4글자(webhookHint)만 돌아온다. */
+export interface DigestSetting {
+  configured: boolean;
+  webhookHint: string | null;
+  sendHour: number;
+  enabled: boolean;
+  timeZone: string;
+}
+
+export interface DigestSettingInput {
+  webhookUrl?: string;
+  sendHour: number;
+  enabled: boolean;
+}
