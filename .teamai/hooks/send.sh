@@ -42,6 +42,7 @@ PAYLOAD_JSON="$(printf '%s\n' "$PARSED" | sed -n '5p')"
 ENCODED_CARD_ID="$(printf '%s\n' "$PARSED" | sed -n '6p')"
 CHECK_OVERLAP="$(printf '%s\n' "$PARSED" | sed -n '7p')"
 ENCODED_SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '8p')"
+REFRESH_WATCH="$(printf '%s\n' "$PARSED" | sed -n '9p')"
 
 if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
@@ -137,7 +138,16 @@ case "$HTTP_CODE" in
         printf '%s' "$OVERLAP_JSON" | python3 "$LIB_PY" overlap-warning 2>/dev/null || true
       fi
     fi
-    # 5) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
+    # 5) SessionStart·UserPromptSubmit이면 작업 전 겹침 검사 목록을 받아 둔다(실패하면 이전 목록을 그대로 쓴다).
+    if [ "$REFRESH_WATCH" = "1" ]; then
+      WATCH_JSON="$(curl -sS -f --connect-timeout 1 -m 2 \
+        -H "Authorization: Bearer $KEY" \
+        "$SERVER_URL/v1/overlap-watch" 2>/dev/null || true)"
+      if [ -n "$WATCH_JSON" ]; then
+        printf '%s' "$WATCH_JSON" | python3 "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
+      fi
+    fi
+    # 6) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "$SCRIPT_DIR/summarize.sh" \
         "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" \

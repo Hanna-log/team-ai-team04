@@ -11,3 +11,5 @@ web/dist/
 .teamai/.outbox.lock/
 .teamai/git-state/
 .teamai/summary.log
+.teamai/overlap-watch.json
+.teamai/overlap-asked/

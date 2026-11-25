@@ -354,6 +354,195 @@ def compute_git_changed_files(project_root, session_id, cleanup=False):
     return cleaned
 
 
+# ---- 작업 전 겹침 경고 (서버 dev.teamai.board.PathPatterns와 같은 규칙) ----
+
+WATCH_FILE = "overlap-watch.json"
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit"}
+
+
+def pattern_normalize(raw):
+    if not isinstance(raw, str):
+        return ""
+    s = raw.strip().replace("\\", "/")
+    while s.startswith("./"):
+        s = s[2:]
+    while s.startswith("/"):
+        s = s[1:]
+    return s
+
+
+def _glob_regex(glob):
+    out = []
+    i = 0
+    n = len(glob)
+    while i < n:
+        c = glob[i]
+        if c == "*":
+            if i + 1 < n and glob[i + 1] == "*":
+                if i + 2 < n and glob[i + 2] == "/":
+                    out.append("(?:.*/)?")
+                    i += 3
+                else:
+                    out.append(".*")
+                    i += 2
+                continue
+            out.append("[^/]*")
+        elif c == "?":
+            out.append("[^/]")
+        else:
+            out.append(re.escape(c))
+        i += 1
+    return re.compile("".join(out), re.DOTALL)
+
+
+def path_matches(pattern, path):
+    p = pattern_normalize(pattern)
+    f = pattern_normalize(path)
+    if not p or not f:
+        return False
+    if p.endswith("/"):
+        p = p + "**"
+    if "*" not in p and "?" not in p:
+        return f == p or f.startswith(p + "/")
+    return _glob_regex(p).fullmatch(f) is not None
+
+
+def watch_path(project_root):
+    return os.path.join(project_root, ".teamai", WATCH_FILE)
+
+
+def asked_path(project_root, session_id):
+    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
+    return os.path.join(project_root, ".teamai", "overlap-asked", f"{digest}.json")
+
+
+def _read_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _write_json_atomic(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def cmd_save_watch(project_root):
+    """서버에서 받은 겹침 검사 목록을 저장한다. 형식이 맞지 않으면 이전 목록을 그대로 둔다."""
+    try:
+        items = json.loads(sys.stdin.read())
+    except Exception:
+        return 0
+    if not isinstance(items, list):
+        return 0
+    cleaned = []
+    for item in items[:200]:
+        if not isinstance(item, dict) or not single_line(item.get("cardId")):
+            continue
+        cleaned.append({
+            "cardId": single_line(item.get("cardId"))[:100],
+            "title": single_line(item.get("title"))[:200],
+            "memberName": single_line(item.get("memberName"))[:100],
+            "fileScope": [x for x in (item.get("fileScope") or []) if isinstance(x, str)][:50],
+            "changedFiles": [x for x in (item.get("changedFiles") or []) if isinstance(x, str)][:500],
+        })
+    try:
+        _write_json_atomic(watch_path(project_root), cleaned)
+    except Exception:
+        pass
+    return 0
+
+
+def find_overlaps(watch, rel_path):
+    hits = []
+    target = pattern_normalize(rel_path)
+    for card in watch if isinstance(watch, list) else []:
+        if not isinstance(card, dict):
+            continue
+        scope = [x for x in (card.get("fileScope") or []) if isinstance(x, str)]
+        changed = {pattern_normalize(x) for x in (card.get("changedFiles") or []) if isinstance(x, str)}
+        if target in changed or any(path_matches(p, target) for p in scope):
+            hits.append(card)
+    return hits
+
+
+def cmd_pre_edit(project_root):
+    """PreToolUse(Edit·Write·MultiEdit): 받아 둔 목록과만 비교한다(네트워크 없음). 겹치면 사람에게 계속할지 묻는다."""
+    try:
+        data = json.loads(sys.stdin.read())
+    except Exception:
+        return 0
+    if not isinstance(data, dict) or data.get("tool_name") not in EDIT_TOOLS:
+        return 0
+    session_id = single_line(data.get("session_id"))
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    rel = normalize_path(tool_input.get("file_path"), project_root)
+    if not session_id or not rel:
+        return 0
+    watch = _read_json(watch_path(project_root), None)
+    if not isinstance(watch, list):
+        return 0
+    hits = find_overlaps(watch, rel)
+    if not hits:
+        return 0
+    state_file = asked_path(project_root, session_id)
+    state = _read_json(state_file, {})
+    if not isinstance(state, dict):
+        state = {}
+    if rel in state:
+        return 0
+    state[rel] = {"cards": [h["cardId"] for h in hits if h.get("cardId")], "reported": False}
+    try:
+        _write_json_atomic(state_file, state)
+    except Exception:
+        pass
+    lines = []
+    for h in hits[:5]:
+        who = single_line(h.get("memberName")) or "(알 수 없음)"
+        title = single_line(h.get("title"))
+        lines.append(f"- {who}님의 카드 「{title}」" if title else f"- {who}님의 작업")
+    reason = (f"[team-ai 겹침] {rel} 파일이 다른 팀원의 진행 중 작업과 겹쳐요.\n" + "\n".join(lines)
+              + "\n계속하면 겹친 두 카드의 활동 기록에 남아요.")
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason": reason,
+    }}, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+def take_continued_cards(project_root, session_id, rel):
+    """경고 뒤 계속해서 고친 파일이면 상대 카드 ID를 한 번만 돌려준다."""
+    state_file = asked_path(project_root, session_id)
+    if not rel or not os.path.isfile(state_file):
+        return []
+    state = _read_json(state_file, {})
+    entry = state.get(rel) if isinstance(state, dict) else None
+    if not isinstance(entry, dict) or entry.get("reported"):
+        return []
+    entry["reported"] = True
+    try:
+        _write_json_atomic(state_file, state)
+    except Exception:
+        pass
+    return [c for c in entry.get("cards") or [] if isinstance(c, str)][:20]
+
+
+def cmd_path_cases(cases_path):
+    """공통 예시(서버 PathPatternsTest와 같은 파일)로 맞추기 결과를 확인한다. 틀린 줄만 출력하고 종료 코드 1."""
+    with open(cases_path, "r", encoding="utf-8") as f:
+        cases = json.load(f)
+    bad = [c for c in cases if path_matches(c[0], c[1]) != c[2]]
+    for c in bad:
+        print(json.dumps(c, ensure_ascii=False))
+    return 1 if bad else 0
+
+
 def cmd_parse(event_arg, project_root, local_cfg_path):
     cfg = {}
     if os.path.isfile(local_cfg_path):
@@ -432,6 +621,10 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         file_path = normalize_path(tool_input.get("file_path") or tool_input.get("notebook_path"), project_root)
         if file_path:
             payload["filePath"] = file_path
+            if event_name == "PostToolUse" and tool_name in EDIT_TOOLS:
+                continued = take_continued_cards(project_root, session_id, file_path)
+                if continued:
+                    payload["overlapContinuedCards"] = continued
         if tool_name == "Bash":
             cmd = tool_input.get("command")
             if isinstance(cmd, str) and TEST_CMD_RE.search(cmd):
@@ -459,6 +652,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print(card_id_encoded)
     print("1" if event_name in ("Stop", "SessionEnd") and "changedFiles" in payload else "0")
     print(urllib.parse.quote(session_id[:100], safe=""))
+    print("1" if event_name in ("SessionStart", "UserPromptSubmit") else "0")
     return 0
 
 
@@ -752,6 +946,12 @@ def main():
     sub = sys.argv[1]
     if sub == "parse" and len(sys.argv) >= 5:
         return cmd_parse(sys.argv[2], sys.argv[3], sys.argv[4])
+    if sub == "pre-edit" and len(sys.argv) >= 3:
+        return cmd_pre_edit(sys.argv[2])
+    if sub == "save-watch" and len(sys.argv) >= 3:
+        return cmd_save_watch(sys.argv[2])
+    if sub == "path-cases" and len(sys.argv) >= 3:
+        return cmd_path_cases(sys.argv[2])
     if sub == "overlap-warning":
         return cmd_overlap_warning()
     if sub == "card-context" and len(sys.argv) >= 3:

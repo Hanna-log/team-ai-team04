@@ -1,6 +1,11 @@
 package dev.teamai.board;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,6 +49,21 @@ class PathPatternsTest {
 		assertThat(PathPatterns.matches("a+b(c)/*.txt", "a+b(c)/x.txt")).isTrue();
 		assertThat(PathPatterns.matches("", "auth/a.java")).isFalse();
 		assertThat(PathPatterns.matches("auth/**", " ")).isFalse();
+	}
+
+	/** 훅(.teamai/hooks/lib.py)의 작업 전 검사도 같은 예시 파일로 시험한다. 두 결과가 같아야 한다. */
+	@Test
+	void sharedExamplesWithHookGiveSameResults() throws Exception {
+		Path cases = Files.exists(Path.of(".teamai/hooks/tests/path-pattern-cases.json"))
+				? Path.of(".teamai/hooks/tests/path-pattern-cases.json")
+				: Path.of("../.teamai/hooks/tests/path-pattern-cases.json");
+		JsonNode all = JsonMapper.shared().readTree(Files.readString(cases));
+		assertThat(all.size()).isGreaterThan(10);
+		for (JsonNode c : all) {
+			assertThat(PathPatterns.matches(c.get(0).asString(), c.get(1).asString()))
+				.as("%s ~ %s", c.get(0).asString(), c.get(1).asString())
+				.isEqualTo(c.get(2).asBoolean());
+		}
 	}
 
 }
