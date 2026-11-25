@@ -20,7 +20,9 @@ ALLOWED_EVENTS = {
     "PostToolUseFailure",
     "Stop",
     "SessionEnd",
+    "ArchCheck",
 }
+ARCH_RESULTS = ("passed", "failed", "timeout")
 
 MASK_RULES = [
     (
@@ -154,6 +156,7 @@ INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
     ".teamai/.outbox.lock/",
     ".teamai/overlap-asked/",
+    ".teamai/arch-state/",
     ".git/",
 )
 
@@ -745,6 +748,20 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         changed_files = compute_git_changed_files(project_root, session_id, cleanup=True)
         if changed_files is not None:
             payload["changedFiles"] = changed_files
+    elif event_name == "ArchCheck":
+        # arch_stop.py가 보낸 검사 결과(통과/실패/시간 초과, 짧은 요약, 걸린 시간).
+        check = data.get("arch_check") if isinstance(data.get("arch_check"), dict) else {}
+        result = check.get("result")
+        if result not in ARCH_RESULTS:
+            return 2
+        arch = {"result": result}
+        summary = mask_and_truncate(check.get("summary"), 500)
+        if summary:
+            arch["summary"] = summary
+        duration = check.get("durationMs")
+        if isinstance(duration, int) and duration >= 0:
+            arch["durationMs"] = duration
+        payload["archCheck"] = arch
     elif event_name == "UserPromptSubmit":
         if share_prompts:
             prompt = mask_and_truncate(data.get("prompt"), 20000)

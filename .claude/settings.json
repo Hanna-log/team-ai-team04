@@ -73,6 +73,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.teamai/hooks/send.sh Stop",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/.teamai/hooks/arch_stop.py",
+            "timeout": 200
           }
         ]
       }

@@ -14,3 +14,6 @@ web/dist/
 .teamai/overlap-watch.json
 .teamai/overlap-asked/
 .teamai/rules-state.json
+.teamai/arch-state/
+.teamai/hooks/__pycache__/
+.teamai/hooks/tests/__pycache__/

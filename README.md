@@ -94,6 +94,11 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
    - 저장소 맨 위에서 `python3 .teamai/hooks/arch_check.py`를 한 번 실행하면 `src/test/java/<기본 패키지>/architecture/…Test.java`와 `.github/workflows/teamai-arch-check.yml`(PR·push에서 검사 테스트만 실행)이 생깁니다. 이미 있는 파일은 덮어쓰지 않습니다.
    - `build.gradle`은 고치지 않으니 화면에 출력된 의존성 조각을 직접 넣습니다(계층형: `com.tngtech.archunit:archunit-junit5`, 기능별 모듈: 여기에 `spring-modulith-starter-test`와 `spring-modulith-bom` 추가).
    - 동작 예시는 `examples/arch-layered`, `examples/arch-modules`이며 `bash examples/check-arch-examples.sh`로 통과·실패를 확인합니다(메인 빌드에는 포함되지 않음).
+   - **세션 끝 검사**: Claude Code가 멈출 때(Stop 훅 `.teamai/hooks/arch_stop.py`) 이 세션에서 `.java` 파일이 바뀌었고 생성된 검사 테스트가 있으면 검사만 돌립니다. 마지막 검사 뒤 Java 파일이 그대로면 다시 돌리지 않습니다.
+     - 명령은 아키텍처 칸의 `checkCommand`(저장소 맨 위에서 실행), 없으면 `./gradlew test --tests '<기본 패키지>.architecture.*'`입니다. 제한 시간은 `checkTimeout`(초, 기본 180)이며 넘기면 '시간 초과'로 기록하고 막지 않습니다.
+     - 실패하면 멈춤을 막고 어긴 규칙과 파일을 AI에게 돌려줘 그 자리에서 고치고 다시 검사하게 합니다. 한 세션에서 막는 것은 2번까지이고, 그다음은 실패로 기록하고 멈춥니다.
+     - 결과(통과·실패·시간 초과, 짧은 요약, 걸린 시간)는 세션 이벤트로 보내 연결된 계획판 카드에 배지로 보입니다. 서버가 꺼져 있으면 아웃박스에 쌓였다가 다음에 보냅니다.
+     - 끄기: `.teamai/local.json`에 `"archCheck": false`를 넣거나 환경 변수 `TEAMAI_ARCH_CHECK=0`을 씁니다.
 
 ---
 
