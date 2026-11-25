@@ -439,6 +439,59 @@ describe('계획판', () => {
     expect(within(record).getByText('auth/Login.java')).toBeInTheDocument();
   });
 
+  it('카드에 마지막 아키텍처 검사 결과(통과·실패·시간 초과) 배지가 보인다', async () => {
+    const base = {
+      teamId: 'team-1',
+      description: null,
+      status: 'IN_PROGRESS' as const,
+      assignee: null,
+      dueDate: null,
+      fileScope: [],
+      sessions: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+    const cards: WorkCard[] = [
+      { ...base, id: 'c1', title: '통과 카드', archCheck: { result: 'passed', summary: null, durationMs: 4200, checkedAt: '2026-11-25T09:00:00Z' } },
+      {
+        ...base,
+        id: 'c2',
+        title: '실패 카드',
+        archCheck: {
+          result: 'failed',
+          summary: '어긴 규칙: modules should be free of cycles; 파일: OrderService.java',
+          durationMs: 3000,
+          checkedAt: '2026-11-25T09:00:00Z',
+        },
+      },
+      { ...base, id: 'c3', title: '시간 초과 카드', archCheck: { result: 'timeout', summary: '검사가 180초 안에 끝나지 않았어요.', durationMs: 180000, checkedAt: '2026-11-25T09:00:00Z' } },
+      { ...base, id: 'c4', title: '검사 없는 카드' },
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const inProgress = await screen.findByRole('region', { name: '진행 중' });
+    const passed = await within(inProgress).findByRole('article', { name: '통과 카드' });
+    expect(within(passed).getByText('아키텍처 검사 통과 · 4초').closest('[data-signal]')).toHaveAttribute('data-signal', 'check-passed');
+    const failed = within(inProgress).getByRole('article', { name: '실패 카드' });
+    expect(within(failed).getByRole('alert')).toHaveAttribute('data-signal', 'check-failed');
+    expect(within(failed).getByText('아키텍처 검사 실패 · 3초')).toBeInTheDocument();
+    expect(within(failed).getByText(/OrderService\.java/)).toBeInTheDocument();
+    const timeout = within(inProgress).getByRole('article', { name: '시간 초과 카드' });
+    expect(within(timeout).getByText('아키텍처 검사 시간 초과 · 180초')).toBeInTheDocument();
+    const none = within(inProgress).getByRole('article', { name: '검사 없는 카드' });
+    expect(within(none).queryByText(/아키텍처 검사/)).not.toBeInTheDocument();
+  });
+
   it('겹침 경고 뒤 계속한 기록이 카드 활동 기록에 보인다', async () => {
     const cards: WorkCard[] = [
       {

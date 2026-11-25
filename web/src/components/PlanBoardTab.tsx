@@ -20,6 +20,7 @@ import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse,
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
+import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -384,6 +385,7 @@ function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssig
         {card.title}
       </h3>
       {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
+      {card.archCheck && <ArchCheckBadge check={card.archCheck} />}
       {overlaps.length > 0 && (
         <SignalNotice kind="overlap" label={overlapLabel(overlaps[0])}>
           <ul aria-label="겹침 기록" className="mt-1 flex flex-col gap-1.5 text-xs">

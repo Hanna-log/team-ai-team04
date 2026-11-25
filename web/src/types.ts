@@ -258,8 +258,18 @@ export interface WorkCard {
   activities?: CardActivity[];
   /** 이전 담당자 세션이 없으면 null. 옛 서버 응답에는 없을 수 있다. */
   handoff?: CardHandoff | null;
+  /** 연결된 세션의 마지막 아키텍처 검사 결과. 검사한 적 없거나 옛 서버 응답이면 없다. */
+  archCheck?: ArchCheckResult | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ArchCheckResult {
+  result: 'passed' | 'failed' | 'timeout';
+  /** 어긴 규칙과 파일의 짧은 요약(가려져 있음). */
+  summary: string | null;
+  durationMs: number;
+  checkedAt: string;
 }
 
 export interface NewWorkCard {
