@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
  * 훅 스크립트(.teamai/hooks/send.sh)가 보내는 이벤트 형식. Claude Code 훅 입력 전체가 아니라 필요한 필드만 담는다.
  * {@code prompt}는 팀원이 .teamai/local.json에서 sharePrompts를 켰을 때만 오며, {@code changedFiles}는
  * Stop/SessionEnd에서 git 상태 비교가 성공했을 때만 선택적으로 포함된다(구버전 훅·비-git 환경은 생략).
+ * {@code overlapContinuedCards}는 PostToolUse에서 팀원이 작업 전 겹침 경고를 보고 계속하기를 고른 상대 카드 ID다(선택).
  */
 public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 		@NotBlank @Pattern(regexp = "SessionStart|UserPromptSubmit|PostToolUse|PostToolUseFailure|Stop|SessionEnd") String event,
@@ -18,13 +19,21 @@ public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 		@Size(max = 100) String toolName, @Size(max = 4000) String filePath, @Size(max = 4000) String testCommand,
 		@Pattern(regexp = "passed|failed") String testResult, @Size(max = 100) String source,
 		@Size(max = 100) String reason, @Size(max = 200_000) String prompt,
-		@Size(max = 500) List<@Size(max = 4000) String> changedFiles, @Size(max = 100) String cardId) {
+		@Size(max = 500) List<@Size(max = 4000) String> changedFiles, @Size(max = 100) String cardId,
+		@Size(max = 20) List<@Size(max = 100) String> overlapContinuedCards) {
 
 	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
 			String toolName, String filePath, String testCommand, String testResult, String source, String reason,
 			String prompt, List<String> changedFiles) {
 		this(eventId, event, agent, sessionId, occurredAt, toolName, filePath, testCommand, testResult, source, reason,
-				prompt, changedFiles, null);
+				prompt, changedFiles, null, null);
+	}
+
+	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
+			String toolName, String filePath, String testCommand, String testResult, String source, String reason,
+			String prompt, List<String> changedFiles, String cardId) {
+		this(eventId, event, agent, sessionId, occurredAt, toolName, filePath, testCommand, testResult, source, reason,
+				prompt, changedFiles, cardId, null);
 	}
 
 }

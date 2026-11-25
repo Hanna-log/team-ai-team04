@@ -77,7 +77,7 @@ public class EventService {
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
-					changedFiles(e), cardId(e)));
+					changedFiles(e), cardId(e), overlapContinuedCards(e)));
 			accepted++;
 		}
 		return new Result(accepted, duplicates, rejected);
@@ -166,6 +166,26 @@ public class EventService {
 			.filter(path -> path != null && !path.isBlank())
 			.distinct()
 			.toList();
+	}
+
+	private static List<UUID> overlapContinuedCards(IncomingEvent e) {
+		if (!AgentEventRecorded.POST_TOOL_USE.equals(e.event()) || e.overlapContinuedCards() == null) {
+			return List.of();
+		}
+		return e.overlapContinuedCards().stream().map(EventService::uuidOrNull).filter(id -> id != null).distinct()
+			.toList();
+	}
+
+	private static UUID uuidOrNull(String raw) {
+		if (raw == null || raw.isBlank()) {
+			return null;
+		}
+		try {
+			return UUID.fromString(raw.strip());
+		}
+		catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 
 	private static UUID cardId(IncomingEvent e) {

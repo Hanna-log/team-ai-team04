@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import dev.teamai.ingest.AgentEventRecorded;
 import dev.teamai.session.SessionCardLinkRequested;
 import dev.teamai.session.SessionFilesSettled;
+import dev.teamai.session.SessionOverlapContinued;
 
 /**
  * ingest 모듈이 발행한 이벤트를 받아 세션으로 묶는다. 이벤트 저장과 같은 트랜잭션에서 동기로 처리해서, 응답이 나간 시점에는
@@ -61,6 +62,10 @@ class SessionProjector {
 		if (e.changedFiles() != null) {
 			publisher.publishEvent(new SessionFilesSettled(session.getId(), e.teamId(), e.memberId(), e.sessionId(),
 					session.getCardId(), List.copyOf(e.changedFiles())));
+		}
+		if (e.changesFile() && e.overlapContinuedCardIds() != null && !e.overlapContinuedCardIds().isEmpty()) {
+			publisher.publishEvent(new SessionOverlapContinued(session.getId(), e.teamId(), e.memberId(),
+					session.getCardId(), e.filePath(), List.copyOf(e.overlapContinuedCardIds()), e.occurredAt()));
 		}
 		if (e.testResult() != null) {
 			String command = e.testCommand() != null ? e.testCommand() : "(테스트 명령)";

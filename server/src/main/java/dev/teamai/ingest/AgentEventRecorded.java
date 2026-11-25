@@ -7,11 +7,18 @@ import java.util.UUID;
 
 /**
  * 이벤트 하나가 저장된 뒤 발행되는 도메인 이벤트. session 모듈이 이를 받아 세션으로 묶는다.
- * 원문은 담지 않는다.
+ * 원문은 담지 않는다. {@code overlapContinuedCardIds}는 작업 전 겹침 경고 뒤 계속하기를 고른 상대 카드다(없으면 빈 목록).
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
-		List<String> changedFiles, UUID cardId) {
+		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds) {
+
+	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
+			String agent, Instant occurredAt, String toolName, String filePath, String testCommand,
+			String testResult, List<String> changedFiles, UUID cardId) {
+		this(eventPk, teamId, memberId, sessionId, eventType, agent, occurredAt, toolName, filePath, testCommand,
+				testResult, changedFiles, cardId, List.of());
+	}
 
 	public static final String SESSION_START = "SessionStart";
 
