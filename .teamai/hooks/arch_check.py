@@ -15,7 +15,10 @@ DEFAULTS = {
     "javaVersion": "25",
     "archunitVersion": "1.5.1",
     "springModulithVersion": "2.2.0",
+    "jpa": "false",
+    "queryLimit": "3",
 }
+NPLUSONE_PREFIX = "N+1 의심"
 BLOCK_RE = re.compile(r"```teamai-architecture\s*\n(.*?)```", re.S)
 PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
 
@@ -46,7 +49,16 @@ def read_config(text):
         raise ArchConfigError(f"type은 {' 또는 '.join(TYPES)} 중 하나여야 해요: {config.get('type')}")
     if not PACKAGE_RE.match(config.get("basePackage", "")):
         raise ArchConfigError(f"basePackage가 올바른 자바 패키지가 아니에요: {config.get('basePackage')}")
+    if config["jpa"].lower() not in ("true", "false"):
+        raise ArchConfigError(f"jpa는 true 또는 false여야 해요: {config['jpa']}")
+    config["jpa"] = config["jpa"].lower()
+    if not config["queryLimit"].isdigit() or int(config["queryLimit"]) < 1:
+        raise ArchConfigError(f"queryLimit은 1 이상의 정수여야 해요: {config['queryLimit']}")
     return config
+
+
+def uses_jpa(config):
+    return config.get("jpa") == "true"
 
 
 LAYERED_TEST = """package {base}.architecture;
@@ -117,6 +129,108 @@ class ModuleArchitectureTest {{
 }}
 """
 
+QUERY_COUNTER = """package {base}.architecture;
+
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+
+/** team-ai가 만든 쿼리 수 도우미예요. Hibernate Statistics로 실행된 SQL 수를 세요(새 라이브러리 없음). */
+public final class QueryCounter {{
+
+	private final Statistics statistics;
+
+	public QueryCounter(EntityManagerFactory entityManagerFactory) {{
+		this.statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		this.statistics.setStatisticsEnabled(true);
+	}}
+
+	/** action을 돌리는 동안 실행된 SQL 수. */
+	public long count(Runnable action) {{
+		statistics.clear();
+		action.run();
+		return statistics.getPrepareStatementCount();
+	}}
+
+	/** 쿼리 수가 상한을 넘으면 "N+1 의심: 쿼리 21번(상한 3번) — 대상"으로 실패해요. */
+	public void assertAtMost(int limit, String what, Runnable action) {{
+		long queries = count(action);
+		if (queries > limit) {{
+			throw new AssertionError("N+1 의심: 쿼리 " + queries + "번(상한 " + limit + "번) — " + what);
+		}}
+	}}
+
+}}
+"""
+
+QUERY_COUNT_TEST = """package {base}.architecture;
+
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.metamodel.Attribute;
+import java.lang.reflect.Field;
+import java.util.List;
+import org.hibernate.Hibernate;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * team-ai가 공용 규칙(jpa: true)으로 만든 쿼리 수 검사예요.
+ * 리포지토리마다 findAll()로 읽고 읽은 행의 연관(지연 로딩 포함)을 한 단계 열어 볼 때
+ * 실행된 SQL이 상한({queryLimit}번) 이하인지 확인해요. 데이터가 있어야 N+1이 드러나요.
+ * 대표 API 호출을 따로 재고 싶으면 QueryCounter.assertAtMost로 테스트를 더 만드세요.
+ */
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+class QueryCountTest {{
+
+	static final int QUERY_LIMIT = {queryLimit};
+
+	@Autowired
+	EntityManagerFactory entityManagerFactory;
+
+	@Autowired
+	PlatformTransactionManager transactionManager;
+
+	@Autowired(required = false)
+	List<JpaRepository<?, ?>> repositories = List.of();
+
+	@Test
+	void repositoryReadsStayUnderQueryLimit() {{
+		QueryCounter counter = new QueryCounter(entityManagerFactory);
+		TransactionTemplate tx = new TransactionTemplate(transactionManager);
+		for (JpaRepository<?, ?> repository : repositories) {{
+			String what = name(repository) + ".findAll()";
+			tx.executeWithoutResult(status -> counter.assertAtMost(QUERY_LIMIT, what, () -> openAssociations(repository.findAll())));
+		}}
+	}}
+
+	private void openAssociations(List<?> rows) {{
+		for (Object row : rows) {{
+			for (Attribute<?, ?> attribute : entityManagerFactory.getMetamodel().entity(Hibernate.getClass(row)).getAttributes()) {{
+				if (attribute.isAssociation() && attribute.getJavaMember() instanceof Field field) {{
+					try {{
+						field.setAccessible(true);
+						Hibernate.initialize(field.get(row));
+					}}
+					catch (IllegalAccessException e) {{
+						throw new IllegalStateException(e);
+					}}
+				}}
+			}}
+		}}
+	}}
+
+	private static String name(Object repository) {{
+		Class<?>[] interfaces = repository.getClass().getInterfaces();
+		return interfaces.length > 0 ? interfaces[0].getSimpleName() : repository.getClass().getSimpleName();
+	}}
+
+}}
+"""
+
 WORKFLOW = """# team-ai가 공용 규칙의 아키텍처 칸으로 만든 워크플로예요. 아키텍처 검사 테스트만 돌려요.
 name: teamai-arch-check
 
@@ -162,15 +276,25 @@ def plan_files(config):
         name, template = "LayeredArchitectureTest.java", LAYERED_TEST
     else:
         name, template = "ModuleArchitectureTest.java", MODULES_TEST
-    test_path = os.path.join("src", "test", "java", *base.split("."), "architecture", name)
-    return {
-        test_path: template.format(**values),
-        os.path.join(".github", "workflows", "teamai-arch-check.yml"): WORKFLOW.format(**values),
-    }
+    test_dir = os.path.join("src", "test", "java", *base.split("."), "architecture")
+    files = {os.path.join(test_dir, name): template.format(**values)}
+    if uses_jpa(config):
+        files[os.path.join(test_dir, "QueryCounter.java")] = QUERY_COUNTER.format(**values)
+        files[os.path.join(test_dir, "QueryCountTest.java")] = QUERY_COUNT_TEST.format(**values)
+    files[os.path.join(".github", "workflows", "teamai-arch-check.yml")] = WORKFLOW.format(**values)
+    return files
+
+
+JPA_DEPENDENCIES = """
+// 쿼리 수 검사(jpa: true): JPA·테스트 스타터가 없으면 함께 넣어 주세요.
+dependencies {
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}"""
 
 
 def dependency_snippet(config):
-    return DEPENDENCIES[config["type"]].format(**config)
+    snippet = DEPENDENCIES[config["type"]].format(**config)
+    return snippet + JPA_DEPENDENCIES if uses_jpa(config) else snippet
 
 
 def generate(root, standards_path, out=sys.stdout):

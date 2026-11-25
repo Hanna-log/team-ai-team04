@@ -52,6 +52,49 @@ class ArchCheckTest(unittest.TestCase):
         self.assertIn("java-version: '21'", self.read(root, ".github/workflows/teamai-arch-check.yml"))
         self.assertIn("spring-modulith-bom:1.4.0", out)
 
+    def test_jpa_off_by_default_makes_no_query_count_files(self):
+        _, created, _, out = self.run_generate(standards("type: layered\nbasePackage: com.example.app"))
+        self.assertFalse(any("QueryCount" in rel for rel in created))
+        self.assertNotIn("쿼리 수 검사", out)
+
+    def test_jpa_on_generates_query_counter_and_test_with_limit(self):
+        root, created, _, out = self.run_generate(standards(
+            "type: modules\nbasePackage: com.example.app\njpa: true\nqueryLimit: 5"))
+        base = "src/test/java/com/example/app/architecture/"
+        self.assertIn(base + "QueryCounter.java", created)
+        self.assertIn(base + "QueryCountTest.java", created)
+        counter = self.read(root, base + "QueryCounter.java")
+        self.assertIn("getPrepareStatementCount()", counter)
+        self.assertIn('"N+1 의심: 쿼리 " + queries + "번(상한 " + limit + "번) — "', counter)
+        test = self.read(root, base + "QueryCountTest.java")
+        self.assertIn("package com.example.app.architecture;", test)
+        self.assertIn("static final int QUERY_LIMIT = 5;", test)
+        self.assertIn("spring-boot-starter-test", out)
+
+    def test_jpa_default_limit_and_bad_values(self):
+        root, _, _, _ = self.run_generate(standards("type: layered\nbasePackage: com.example.app\njpa: TRUE"))
+        test = self.read(root, "src/test/java/com/example/app/architecture/QueryCountTest.java")
+        self.assertIn("static final int QUERY_LIMIT = 3;", test)
+        with self.assertRaises(arch_check.ArchConfigError):
+            arch_check.read_config(standards("type: layered\nbasePackage: a.b\njpa: maybe"))
+        with self.assertRaises(arch_check.ArchConfigError):
+            arch_check.read_config(standards("type: layered\nbasePackage: a.b\njpa: true\nqueryLimit: 0"))
+
+    def test_existing_query_count_test_is_not_overwritten(self):
+        root = tempfile.mkdtemp()
+        mine = os.path.join(root, "src/test/java/com/example/app/architecture/QueryCountTest.java")
+        os.makedirs(os.path.dirname(mine))
+        with open(mine, "w", encoding="utf-8") as f:
+            f.write("mine")
+        path = os.path.join(root, "standards.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(standards("type: layered\nbasePackage: com.example.app\njpa: true"))
+        created, skipped = arch_check.generate(root, path, io.StringIO())
+        self.assertEqual(skipped, ["src/test/java/com/example/app/architecture/QueryCountTest.java"])
+        self.assertIn("src/test/java/com/example/app/architecture/QueryCounter.java", created)
+        with open(mine, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "mine")
+
     def test_existing_files_are_not_overwritten(self):
         root = tempfile.mkdtemp()
         workflow = os.path.join(root, ".github", "workflows", "teamai-arch-check.yml")
