@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuleChangeBanner } from './RuleChangeBanner';
 import { RulesTab } from './RulesTab';
-import type { MeResponse } from '@/types';
+import type { MeResponse, PendingRuleChange } from '@/types';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -64,5 +65,70 @@ describe('공용 규칙 변경', () => {
     expect(await screen.findByLabelText('v2 차이')).toHaveTextContent('+ push 금지');
     expect(screen.getByText('기준')).toBeInTheDocument();
     expect(screen.getByText('승인 대기 1')).toBeInTheDocument();
+  });
+
+  const jimin = {
+    kind: 'MEMBER',
+    team: { id: 'team-1', name: '팀' },
+    member: { id: 'm-jimin', name: '지민' },
+  } as unknown as MeResponse;
+
+  function pendingVersion(id: string, memberId: string, memberName: string, versionNo: number) {
+    return {
+      id, path: 'AGENTS.md', versionNo, status: 'PENDING', hash: 'abcdef1234', memberId, memberName,
+      occurredAt: '2026-11-25T01:00:00Z', truncated: false, content: 'x', diff: [{ kind: 'add', text: 'x' }],
+      approvedByName: null, approvedAt: null,
+    };
+  }
+
+  it('본인 변경은 승인 버튼이 비활성이고 이유를 보여 준다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/teams/team-1/rules')
+        return json({ pending: [], files: [{ path: 'AGENTS.md', latestVersion: 2, pendingCount: 1, lastChangedAt: '2026-11-25T01:00:00Z', lastChangedBy: '지민' }] });
+      return json([pendingVersion('v2', 'm-jimin', '지민', 2)]);
+    });
+    render(<RulesTab me={jimin} accessKey="tai_m_x" />);
+    const button = await screen.findByRole('button', { name: '승인' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('내가 바꾼 변경은 다른 팀원이 승인해야 해요.');
+  });
+
+  it('다른 팀원 변경을 승인하면 승인한 사람이 이력에 보이고 경고 띠가 사라진다', async () => {
+    let approved = false;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/teams/team-1/rules/versions/v2/approve' && init?.method === 'POST') {
+        approved = true;
+        return json({ versionId: 'v2', status: 'APPROVED', approvedByName: '지민', approvedAt: '2026-11-25T02:00:00Z', supersededCount: 0 });
+      }
+      if (url === '/api/teams/team-1/rules')
+        return json({
+          pending: approved ? [] : [{ versionId: 'v2', path: 'AGENTS.md', versionNo: 2, memberName: '민수', occurredAt: '2026-11-25T01:00:00Z' }],
+          files: [{ path: 'AGENTS.md', latestVersion: 2, pendingCount: approved ? 0 : 1, lastChangedAt: '2026-11-25T01:00:00Z', lastChangedBy: '민수' }],
+        });
+      const v = pendingVersion('v2', 'm-minsu', '민수', 2);
+      return json([approved ? { ...v, status: 'APPROVED', approvedByName: '지민', approvedAt: '2026-11-25T02:00:00Z' } : v]);
+    });
+
+    function Harness() {
+      const [pending, setPending] = useState<PendingRuleChange[]>([]);
+      return (
+        <>
+          <RuleChangeBanner pending={pending} onOpen={() => {}} />
+          <RulesTab me={jimin} accessKey="tai_m_x" onPendingChange={setPending} />
+        </>
+      );
+    }
+    render(<Harness />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('AGENTS.md');
+    const button = await screen.findByRole('button', { name: '승인' });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+
+    expect(await screen.findByText(/승인: 지민/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/teams/team-1/rules/versions/v2/approve', expect.anything());
   });
 });

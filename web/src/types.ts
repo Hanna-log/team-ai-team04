@@ -31,13 +31,25 @@ export interface RuleVersion {
   id: string;
   path: string;
   versionNo: number;
-  status: 'BASELINE' | 'PENDING';
+  /** 기준 · 승인 대기 · 승인됨(새 기준) · 대체됨(더 새 버전이 승인됨) */
+  status: 'BASELINE' | 'PENDING' | 'APPROVED' | 'SUPERSEDED';
   hash: string;
+  memberId: string | null;
   memberName: string | null;
   occurredAt: string;
   truncated: boolean;
   content: string;
   diff: RuleDiffLine[];
+  approvedByName: string | null;
+  approvedAt: string | null;
+}
+
+export interface RuleApproval {
+  versionId: string;
+  status: 'APPROVED';
+  approvedByName: string;
+  approvedAt: string;
+  supersededCount: number;
 }
 
 export interface TeamInfo {

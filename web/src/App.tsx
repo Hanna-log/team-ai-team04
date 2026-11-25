@@ -160,7 +160,13 @@ export function App() {
       {(tab === 'timeline' || tab === 'board') && (
         <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
       )}
-      {tab === 'rules' && <RulesTab key={rulePath ?? ''} me={me} accessKey={accessKey} initialPath={rulePath} />}
+      {tab === 'rules' && <RulesTab
+          key={rulePath ?? ''}
+          me={me}
+          accessKey={accessKey}
+          initialPath={rulePath}
+          onPendingChange={setPendingRules}
+        />}
       {tab === 'timeline' && (
         <TeamTimelineTab me={me} accessKey={accessKey} members={members} initialSessionPk={focusSessionPk} />
       )}

@@ -1,4 +1,5 @@
 import type {
+  RuleApproval,
   RulesOverview,
   RuleVersion,
   DigestSetting,
@@ -139,6 +140,9 @@ export const api = {
   },
   getRules(teamId: string, key: string): Promise<RulesOverview> {
     return request<RulesOverview>(`/api/teams/${teamId}/rules`, { method: 'GET' }, key);
+  },
+  approveRule(teamId: string, versionId: string, key: string): Promise<RuleApproval> {
+    return request<RuleApproval>(`/api/teams/${teamId}/rules/versions/${versionId}/approve`, { method: 'POST' }, key);
   },
   getRuleHistory(teamId: string, path: string, key: string): Promise<RuleVersion[]> {
     return request<RuleVersion[]>(

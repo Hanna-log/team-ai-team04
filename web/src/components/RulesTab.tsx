@@ -6,22 +6,29 @@ import type { MeResponse, RuleVersion, RulesOverview } from '@/types';
 import { EmptyState, ErrorAlert } from './common';
 import { SignalNotice } from './SignalNotice';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 
 interface RulesTabProps {
   me: MeResponse;
   accessKey: string;
   /** 경고 띠의 '변경 보기'로 들어오면 이 파일을 먼저 연다 */
   initialPath?: string | null;
+  /** 승인 대기 목록이 바뀌면 알린다(경고 띠 갱신) */
+  onPendingChange?: (pending: RulesOverview['pending']) => void;
 }
+
+const STATUS_LABEL = { BASELINE: '기준', APPROVED: '승인됨 · 기준', SUPERSEDED: '대체됨' } as const;
 
 const DIFF_MARK = { add: '+', del: '−', same: ' ' } as const;
 
 /** 공용 규칙: 파일별 버전 이력과 앞 버전과의 차이. 팀에서 처음 받은 버전이 기준, 그 뒤 변경은 승인 대기. */
-export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
+export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesTabProps) {
   const [overview, setOverview] = useState<RulesOverview | null>(null);
   const [path, setPath] = useState<string | null>(initialPath ?? null);
   const [history, setHistory] = useState<RuleVersion[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [approving, setApproving] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     api
@@ -29,9 +36,11 @@ export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
       .then((o) => {
         setOverview(o);
         setPath((p) => p ?? o.files[0]?.path ?? null);
+        onPendingChange?.(o.pending);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : '공용 규칙을 불러오지 못했습니다.'));
-  }, [me.team.id, accessKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.team.id, accessKey, reload]);
 
   useEffect(() => {
     if (!path) return;
@@ -39,7 +48,27 @@ export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
       .getRuleHistory(me.team.id, path, accessKey)
       .then(setHistory)
       .catch((err) => setError(err instanceof ApiError ? err.message : '이력을 불러오지 못했습니다.'));
-  }, [me.team.id, path, accessKey]);
+  }, [me.team.id, path, accessKey, reload]);
+
+  async function approve(versionId: string) {
+    setApproving(versionId);
+    setError(null);
+    try {
+      await api.approveRule(me.team.id, versionId, accessKey);
+      setReload((n) => n + 1);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '승인하지 못했습니다.');
+    } finally {
+      setApproving(null);
+    }
+  }
+
+  /** 승인할 수 없는 이유. null이면 승인할 수 있다. */
+  function blockedReason(v: RuleVersion): string | null {
+    if (me.kind !== 'MEMBER' || !me.member) return '승인은 팀원 기록 키로 접속해야 할 수 있어요.';
+    if (v.memberId && v.memberId === me.member.id) return '내가 바꾼 변경은 다른 팀원이 승인해야 해요.';
+    return null;
+  }
 
   return (
     <section aria-labelledby="rules-title" className="flex flex-col gap-4">
@@ -48,8 +77,8 @@ export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
           공용 규칙
         </h1>
         <p className="text-sm text-muted-foreground">
-          팀원 AI가 읽는 규칙 파일의 바뀐 이력이에요. 팀에서 처음 받은 버전이 기준이고, 그 뒤 변경은 승인 대기로
-          보여요.
+          팀원 AI가 읽는 규칙 파일의 바뀐 이력이에요. 팀에서 처음 받은 버전이 기준이고, 그 뒤 변경은 바꾼 사람이
+          아닌 다른 팀원이 승인하면 새 기준이 돼요.
         </p>
       </header>
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -88,7 +117,9 @@ export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
                   {v.status === 'PENDING' ? (
                     <SignalNotice kind="unapproved-rule-change" label="승인 대기" />
                   ) : (
-                    <Badge variant="secondary">기준</Badge>
+                    <Badge variant={v.status === 'SUPERSEDED' ? 'outline' : 'secondary'}>
+                      {STATUS_LABEL[v.status]}
+                    </Badge>
                   )}
                   <span className="text-muted-foreground">
                     {v.memberName ?? '알 수 없는 팀원'} · {formatDateTime(v.occurredAt)}
@@ -97,8 +128,30 @@ export function RulesTab({ me, accessKey, initialPath }: RulesTabProps) {
                     {v.hash.slice(0, 8)}
                   </code>
                 </header>
+                {v.approvedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    승인: {v.approvedByName ?? '알 수 없는 팀원'} · {formatDateTime(v.approvedAt)}
+                  </p>
+                )}
+                {v.status === 'PENDING' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => approve(v.id)}
+                      disabled={blockedReason(v) !== null || approving === v.id}
+                      aria-describedby={blockedReason(v) ? `approve-why-${v.id}` : undefined}
+                    >
+                      승인
+                    </Button>
+                    {blockedReason(v) && (
+                      <span id={`approve-why-${v.id}`} className="text-xs text-muted-foreground">
+                        {blockedReason(v)}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {v.truncated && <p className="text-xs text-muted-foreground">64KB까지만 받았어요.</p>}
-                {v.status === 'BASELINE' ? (
+                {v.diff.length === 0 ? (
                   <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
                     {v.content}
                   </pre>
