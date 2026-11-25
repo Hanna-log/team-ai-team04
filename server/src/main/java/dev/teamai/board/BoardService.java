@@ -288,7 +288,7 @@ public class BoardService {
 		List<String> shown = files.stream().limit(HANDOFF_FILES).toList();
 		List<CardView.HandoffSession> sessions = previous.stream()
 			.map(s -> new CardView.HandoffSession(s.sessionId(), s.memberName(), s.summary(), s.lastEventAt(),
-					s.changedFiles().stream().limit(HANDOFF_FILES).toList()))
+					s.changedFiles().stream().limit(HANDOFF_FILES).toList(), s.structured()))
 			.toList();
 		return new CardView.Handoff(card.getDescription(), sessions, shown, files.size() - shown.size(),
 				overlaps.stream().limit(HANDOFF_RECORDS).toList(),
@@ -367,7 +367,8 @@ public class BoardService {
 
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {
 		return new CardView.AgentSession(s.id(), s.sessionId(), s.memberName(), s.agent(), !s.closed(), s.summary(),
-				s.lastEventAt());
+				s.lastEventAt(), s.structured(), s.changedFiles().size(), s.testsPassed(), s.testsFailed(),
+				s.durationSeconds());
 	}
 
 }

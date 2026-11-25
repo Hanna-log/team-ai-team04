@@ -60,6 +60,24 @@ public class AgentSession {
 	@Column(name = "summary_at")
 	private Instant summaryAt;
 
+	@Column(name = "summary_headline")
+	private String summaryHeadline;
+
+	@Column(name = "summary_status")
+	private String summaryStatus;
+
+	@Column(name = "summary_done")
+	private String summaryDone;
+
+	@Column(name = "summary_decisions")
+	private String summaryDecisions;
+
+	@Column(name = "summary_heads_up")
+	private String summaryHeadsUp;
+
+	@Column(name = "summary_remaining")
+	private String summaryRemaining;
+
 	@Column(name = "card_id")
 	private UUID cardId;
 
@@ -94,9 +112,46 @@ public class AgentSession {
 		}
 	}
 
+	/** 자유 문장 요약만 저장한다. 정해진 칸은 비운다. */
 	public void updateSummary(String summary, Instant at) {
+		updateSummary(summary, null, null, null, null, null, null, at);
+	}
+
+	/** 정해진 칸 요약. 목록 칸은 줄바꿈으로 이은 글이다. */
+	public void updateSummary(String summary, String headline, String status, String done, String decisions,
+			String headsUp, String remaining, Instant at) {
 		this.summary = summary;
+		this.summaryHeadline = headline;
+		this.summaryStatus = status;
+		this.summaryDone = done;
+		this.summaryDecisions = decisions;
+		this.summaryHeadsUp = headsUp;
+		this.summaryRemaining = remaining;
 		this.summaryAt = at;
+	}
+
+	public String getSummaryHeadline() {
+		return summaryHeadline;
+	}
+
+	public String getSummaryStatus() {
+		return summaryStatus;
+	}
+
+	public String getSummaryDone() {
+		return summaryDone;
+	}
+
+	public String getSummaryDecisions() {
+		return summaryDecisions;
+	}
+
+	public String getSummaryHeadsUp() {
+		return summaryHeadsUp;
+	}
+
+	public String getSummaryRemaining() {
+		return summaryRemaining;
 	}
 
 	public void linkCard(UUID cardId) {

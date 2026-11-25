@@ -14,8 +14,13 @@ public final class SessionViews {
 
 	public record Item(UUID id, String sessionId, UUID memberId, String memberName, String agent, Instant startedAt,
 			Instant endedAt, boolean closed, Instant lastEventAt, int promptCount, int toolCount, int testsPassed,
-			int testsFailed, String lastTestResult, String summary, Instant summaryAt, List<String> changedFiles) {
+			int testsFailed, String lastTestResult, String summary, Instant summaryAt, List<String> changedFiles, StructuredSummary structured,
+			UUID cardId, long durationSeconds) {
 	}
+
+	/*
+	 * Item: structured는 정해진 칸 요약(옛 자유 문장 요약만 있으면 null), durationSeconds는 시작부터 마지막 활동까지 걸린 시간.
+	 */
 
 	public record FileChange(String path, int changeCount, Instant lastChangedAt) {
 	}

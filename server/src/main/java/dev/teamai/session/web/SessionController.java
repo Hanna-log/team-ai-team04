@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpHeaders;
@@ -18,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import dev.teamai.session.SessionService;
 import dev.teamai.session.SessionViews;
+import dev.teamai.session.StructuredSummary;
 import dev.teamai.team.TeamService;
 
 @RestController
@@ -32,7 +32,8 @@ class SessionController {
 		this.sessions = sessions;
 	}
 
-	record SummaryRequest(@NotBlank @Size(max = 20_000) String summary) {
+	/** {@code summary}(자유 문장)와 {@code structured}(정해진 칸) 중 하나 이상. 옛 훅은 {@code summary}만 보낸다. */
+	record SummaryRequest(@Size(max = 20_000) String summary, StructuredSummary structured) {
 	}
 
 	@GetMapping("/api/teams/{teamId}/sessions")
@@ -52,7 +53,7 @@ class SessionController {
 	@PostMapping("/v1/sessions/{sessionId}/summary")
 	SessionViews.Item summary(@PathVariable String sessionId, @Valid @RequestBody SummaryRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		return sessions.saveSummary(teams.resolveMember(auth), sessionId, request.summary());
+		return sessions.saveSummary(teams.resolveMember(auth), sessionId, request.summary(), request.structured());
 	}
 
 }

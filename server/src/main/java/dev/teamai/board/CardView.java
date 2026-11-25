@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import dev.teamai.session.StructuredSummary;
+
 /**
  * 계획판 카드 응답.
  * @param description 카드 설명. 없으면 {@code null}.
@@ -29,7 +31,8 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 
 	/** @param active 아직 끝나지 않은 세션이면 true. */
 	public record AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active,
-			String summary, Instant lastEventAt) {
+			String summary, Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
+			int testsFailed, long durationSeconds) {
 	}
 
 	/**
@@ -74,8 +77,9 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 			int truncatedFiles, List<Overlap> overlaps, List<Activity> activities) {
 	}
 
+	/** @param structured 정해진 칸 요약. 옛 자유 문장 요약만 있으면 {@code null}. 인수인계에서는 남은 일·결정과 이유를 먼저 쓴다. */
 	public record HandoffSession(String sessionId, String memberName, String summary, Instant lastEventAt,
-			List<String> changedFiles) {
+			List<String> changedFiles, StructuredSummary structured) {
 	}
 
 	/**

@@ -35,6 +35,7 @@ import dev.teamai.ingest.EventService;
 import dev.teamai.ingest.EventView;
 import dev.teamai.ingest.IncomingEvent;
 import dev.teamai.session.SessionViews;
+import dev.teamai.session.StructuredSummary;
 import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamInfo;
 
@@ -137,6 +138,7 @@ class TeamAiIntegrationTest {
 		SessionViews.Item summarized = saveSummary(aliceKey, sessionId,
 				"비밀 마스킹 버그를 수정하고 테스트를 돌렸습니다. 토큰 sk-ant-secret12345678901234 는 제거했습니다.");
 		assertThat(summarized.summary()).contains("[REDACTED]").doesNotContain("sk-ant-secret12345678901234");
+		assertThat(summarized.structured()).isNull();
 
 		// 팀 세션 목록 조회: 바뀐 파일에 Edit만 포함(Read 제외), 테스트 결과 집계 확인
 		List<SessionViews.Item> sessions = listSessions(bobKey, team.id(), null);
@@ -163,6 +165,54 @@ class TeamAiIntegrationTest {
 		// 최근 이벤트 연결 확인 API
 		List<EventView> recent = recentEvents(aliceKey);
 		assertThat(recent).hasSize(7);
+	}
+
+	@Test
+	void structuredSummaryIsSanitizedStoredAndReturnedWhileFreeTextStillWorks() {
+		TeamInfo.Created team = createTeam("정해진칸팀-" + UUID.randomUUID());
+		MemberInfo alice = addMember(team.id(), team.teamKey(), "지민", "claude-code");
+		String aliceKey = issueKey(team.id(), alice.id(), team.teamKey()).key();
+		String sessionId = "sess-" + UUID.randomUUID();
+		Instant t0 = Instant.now().minusSeconds(120);
+		sendEvent(aliceKey, new IncomingEvent("ev-a-" + sessionId, "SessionStart", "claude-code", sessionId, t0, null,
+				null, null, null, "startup", null, null, null));
+		sendEvent(aliceKey, new IncomingEvent("ev-b-" + sessionId, "PostToolUse", "claude-code", sessionId,
+				t0.plusSeconds(90), "Bash", null, "./gradlew test", "passed", null, null, null, null));
+
+		Map<String, Object> structured = new java.util.HashMap<>();
+		structured.put("headline", "토큰 재발급 API 추가 ".repeat(10));
+		structured.put("status", "done");
+		structured.put("done", List.of("재발급 API 추가", "만료 검사 추가", "테스트 추가", "넷째는 잘림"));
+		structured.put("decisions", List.of("키 해시만 저장: 보안 기준 sk-ant-secret12345678901234"));
+		structured.put("headsUp", List.of());
+		structured.put("remaining", List.of("x".repeat(200)));
+		SessionViews.Item saved = http.post()
+			.uri("/v1/sessions/{sessionId}/summary", sessionId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("structured", structured))
+			.retrieve()
+			.body(SessionViews.Item.class);
+
+		StructuredSummary s = saved.structured();
+		assertThat(s.headline()).hasSize(StructuredSummary.HEADLINE_MAX).endsWith("…");
+		assertThat(s.status()).isEqualTo("done");
+		assertThat(s.done()).containsExactly("재발급 API 추가", "만료 검사 추가", "테스트 추가");
+		assertThat(s.decisions().getFirst()).contains("[REDACTED]").doesNotContain("sk-ant-secret");
+		assertThat(s.headsUp()).isEmpty();
+		assertThat(s.remaining().getFirst()).hasSize(StructuredSummary.ITEM_MAX);
+		assertThat(saved.summary()).startsWith("토큰 재발급").contains("한 일: 재발급 API 추가");
+		assertThat(saved.durationSeconds()).isEqualTo(90);
+
+		SessionViews.Item listed = listSessions(aliceKey, team.id(), null).getFirst();
+		assertThat(listed.structured()).isEqualTo(s);
+		assertThat(listed.testsPassed()).isEqualTo(1);
+
+		// 옛 자유 문장 요약으로 다시 쓰면 정해진 칸은 비워진다.
+		SessionViews.Item free = saveSummary(aliceKey, sessionId, "자유 문장 요약");
+		assertThat(free.summary()).isEqualTo("자유 문장 요약");
+		assertThat(free.structured()).isNull();
+		assertThat(sessionDetail(aliceKey, listed.id()).session().structured()).isNull();
 	}
 
 	@Test

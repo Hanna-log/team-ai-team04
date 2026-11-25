@@ -93,15 +93,52 @@ public class SessionService {
 	/** 세션 요약 저장. 세션 주인의 기록 키로만 쓸 수 있다. */
 	@Transactional
 	public SessionViews.Item saveSummary(Caller caller, String sessionId, String summary) {
+		return saveSummary(caller, sessionId, summary, null);
+	}
+
+	/**
+	 * 세션 요약 저장. 정해진 칸이 있으면 검사·자르기·비밀 가리기 뒤 저장하고, 자유 문장이 없으면 칸에서 글을 만든다.
+	 * 정해진 칸이 없으면 옛 자유 문장 요약으로 저장한다.
+	 */
+	@Transactional
+	public SessionViews.Item saveSummary(Caller caller, String sessionId, String summary, StructuredSummary structured) {
 		caller.requireMemberKey();
 		AgentSession session = sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId)
 			.orElseThrow(() -> ApiException.notFound("내 키로 기록된 세션이 아닙니다."));
+		StructuredSummary fields = StructuredSummary.sanitize(structured);
 		String cleaned = summary == null ? null : summary.strip();
+		if ((cleaned == null || cleaned.isEmpty()) && fields != null) {
+			cleaned = fields.toText();
+		}
 		if (cleaned == null || cleaned.isEmpty()) {
 			throw ApiException.badRequest("요약이 비어 있습니다.");
 		}
-		session.updateSummary(SecretMasker.maskAndTruncate(cleaned, MAX_SUMMARY), clock.instant());
+		String text = SecretMasker.maskAndTruncate(cleaned, MAX_SUMMARY);
+		if (fields == null) {
+			session.updateSummary(text, clock.instant());
+		}
+		else {
+			session.updateSummary(text, fields.headline(), fields.status(), join(fields.done()),
+					join(fields.decisions()), join(fields.headsUp()), join(fields.remaining()), clock.instant());
+		}
 		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
+	private static String join(List<String> items) {
+		return items.isEmpty() ? null : String.join("\n", items);
+	}
+
+	private static List<String> split(String joined) {
+		return joined == null || joined.isEmpty() ? List.of() : List.of(joined.split("\n"));
+	}
+
+	private static StructuredSummary structured(AgentSession s) {
+		if (s.getSummaryHeadline() == null && s.getSummaryStatus() == null && s.getSummaryDone() == null
+				&& s.getSummaryDecisions() == null && s.getSummaryHeadsUp() == null && s.getSummaryRemaining() == null) {
+			return null;
+		}
+		return new StructuredSummary(s.getSummaryHeadline(), s.getSummaryStatus(), split(s.getSummaryDone()),
+				split(s.getSummaryDecisions()), split(s.getSummaryHeadsUp()), split(s.getSummaryRemaining()));
 	}
 
 	/** 지정한 작업 카드들에 연결된 세션을 카드별로 묶어 반환한다(각 카드 안에서 최근 활동순). */
@@ -197,7 +234,8 @@ public class SessionService {
 					s.getEndedAt(), s.isClosed(), s.getLastEventAt(), s.getPromptCount(), s.getToolCount(),
 					s.getTestsPassed(), s.getTestsFailed(),
 					Optional.ofNullable(lastTest.get(s.getId())).map(SessionTestRun::getResult).orElse(null),
-					s.getSummary(), s.getSummaryAt(), files.getOrDefault(s.getId(), List.of())))
+					s.getSummary(), s.getSummaryAt(), files.getOrDefault(s.getId(), List.of()), structured(s),
+					s.getCardId(), Math.max(0, Duration.between(s.getStartedAt(), s.getLastEventAt()).toSeconds())))
 			.toList();
 	}
 
