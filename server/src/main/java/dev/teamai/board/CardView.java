@@ -12,9 +12,11 @@ import java.util.UUID;
  * @param fileScope 건드릴 파일 범위(경로 패턴 목록).
  * @param sessions 이 카드로 시작해 연결된 세션 목록(최근 활동순).
  * @param overlaps 이 카드와 다른 팀원 작업의 겹침 기록(최근순).
+ * @param activities 카드 활동 기록(최근순). 지금은 작업 전 겹침 경고 뒤 계속하기만 남는다.
  */
 public record CardView(UUID id, UUID teamId, String title, String description, CardStatus status, Assignee assignee,
-		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, Instant createdAt,
+		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
+		Instant createdAt,
 		Instant updatedAt) {
 
 	/**
@@ -36,6 +38,25 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 	 */
 	public record Overlap(Instant detectedAt, UUID withMemberId, String withMemberName, UUID withCardId,
 			String withCardTitle, List<String> files) {
+	}
+
+	/**
+	 * 카드 활동 기록 하나.
+	 * @param kind 지금은 {@code OVERLAP_CONTINUED}(겹침 경고를 보고 계속 고침)만 있다.
+	 * @param memberName 계속하기를 고른 팀원.
+	 * @param withCardId 겹친 상대 카드. 상대가 카드 없는 세션이면 {@code null}.
+	 * @param withMemberName 겹친 상대 팀원.
+	 * @param filePath 고친 파일(저장소 상대 경로).
+	 */
+	public record Activity(Instant occurredAt, String kind, UUID memberId, String memberName, UUID withCardId,
+			String withCardTitle, String withMemberName, String filePath) {
+	}
+
+	/**
+	 * 작업 전 겹침 검사용 목록 한 줄: 다른 팀원의 진행 중 카드 범위와 그 카드에 연결된 세션의 바뀐 파일.
+	 */
+	public record WatchCard(UUID cardId, String title, UUID memberId, String memberName, List<String> fileScope,
+			List<String> changedFiles) {
 	}
 
 }

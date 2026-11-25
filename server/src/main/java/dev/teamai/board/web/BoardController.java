@@ -63,6 +63,13 @@ class BoardController {
 		return board.overlapsForSession(teams.resolve(auth), sessionId);
 	}
 
+	/** 작업 전 겹침 경고용 목록. 훅이 세션 시작·프롬프트 때 받아 두고 고치기 전에는 서버에 묻지 않는다. 기록 키만 쓸 수 있다. */
+	@GetMapping("/v1/overlap-watch")
+	List<CardView.WatchCard> overlapWatch(
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.overlapWatch(teams.resolve(auth));
+	}
+
 	@PostMapping("/api/teams/{teamId}/cards")
 	@ResponseStatus(HttpStatus.CREATED)
 	CardView create(@PathVariable UUID teamId, @Valid @RequestBody CreateCardRequest request,

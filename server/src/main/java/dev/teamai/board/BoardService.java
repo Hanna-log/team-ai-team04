@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.board.internal.CardActivity;
+import dev.teamai.board.internal.CardActivityRepository;
 import dev.teamai.board.internal.CardOverlap;
 import dev.teamai.board.internal.CardOverlapRepository;
 import dev.teamai.board.internal.WorkCard;
@@ -45,15 +47,19 @@ public class BoardService {
 
 	private final CardOverlapRepository overlaps;
 
+	private final CardActivityRepository activities;
+
 	private final TeamService teams;
 
 	private final SessionService sessions;
 
 	private final Clock clock;
 
-	BoardService(WorkCardRepository cards, CardOverlapRepository overlaps, TeamService teams, SessionService sessions, Optional<Clock> clock) {
+	BoardService(WorkCardRepository cards, CardOverlapRepository overlaps, CardActivityRepository activities,
+			TeamService teams, SessionService sessions, Optional<Clock> clock) {
 		this.cards = cards;
 		this.overlaps = overlaps;
+		this.activities = activities;
 		this.teams = teams;
 		this.sessions = sessions;
 		this.clock = clock.orElse(Clock.systemUTC());
@@ -96,6 +102,29 @@ public class BoardService {
 			.map(o -> new CardView.Overlap(o.getDetectedAt(), o.getTargetMemberId(),
 					memberName(members, o.getTargetMemberId()), o.getTargetCardId(),
 					titles.get(o.getTargetCardId()), splitLines(o.getFiles())))
+			.toList();
+	}
+
+	/**
+	 * 작업 전 겹침 검사용 목록. 기록 키 주인과 같은 팀에서 다른 팀원이 담당한 진행 중 카드만 담는다(훅이 받아 두고 로컬에서 비교한다).
+	 */
+	public List<CardView.WatchCard> overlapWatch(Caller caller) {
+		caller.requireMemberKey();
+		UUID teamId = caller.teamId();
+		List<WorkCard> targets = cards.findByTeamIdAndStatus(teamId, CardStatus.IN_PROGRESS)
+			.stream()
+			.filter(c -> c.getAssigneeId() != null && !c.getAssigneeId().equals(caller.memberId()))
+			.toList();
+		if (targets.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, MemberInfo> members = memberMap(teamId);
+		Map<UUID, java.util.Set<String>> touched = sessions.changedFilesByCards(teamId,
+				targets.stream().map(WorkCard::getId).toList());
+		return targets.stream()
+			.map(c -> new CardView.WatchCard(c.getId(), c.getTitle(), c.getAssigneeId(),
+					memberName(members, c.getAssigneeId()), splitLines(c.getFileScope()),
+					List.copyOf(touched.getOrDefault(c.getId(), java.util.Set.of()))))
 			.toList();
 	}
 
@@ -174,6 +203,7 @@ public class BoardService {
 		List<UUID> cardIds = found.stream().map(WorkCard::getId).toList();
 		Map<UUID, List<SessionViews.Item>> byCard = sessions.listByCards(caller, teamId, cardIds);
 		Map<UUID, List<CardView.Overlap>> overlapsByCard = overlapsByCard(cardIds, members);
+		Map<UUID, List<CardView.Activity>> activitiesByCard = activitiesByCard(cardIds, members);
 		return found.stream().map(c -> {
 			List<CardView.AgentSession> linked = byCard.getOrDefault(c.getId(), List.of())
 				.stream()
@@ -189,7 +219,8 @@ public class BoardService {
 					: new CardView.Assignee(m.id(), m.name(), m.agent(), representative);
 			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
 					c.getDueDate(), splitLines(c.getFileScope()), linked,
-					overlapsByCard.getOrDefault(c.getId(), List.of()), c.getCreatedAt(), c.getUpdatedAt());
+					overlapsByCard.getOrDefault(c.getId(), List.of()),
+					activitiesByCard.getOrDefault(c.getId(), List.of()), c.getCreatedAt(), c.getUpdatedAt());
 		}).toList();
 	}
 
@@ -217,6 +248,25 @@ public class BoardService {
 							memberName(members, o.getTargetMemberId()), o.getTargetCardId(),
 							titles.get(o.getTargetCardId()), files));
 			}
+		}
+		return result;
+	}
+
+	private Map<UUID, List<CardView.Activity>> activitiesByCard(List<UUID> cardIds, Map<UUID, MemberInfo> members) {
+		List<CardActivity> rows = activities.findByCardIdInOrderByOccurredAtDesc(cardIds);
+		if (rows.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, String> titles = titles(
+				rows.stream().map(CardActivity::getWithCardId).filter(Objects::nonNull).distinct().toList());
+		Map<UUID, List<CardView.Activity>> result = new HashMap<>();
+		for (CardActivity a : rows) {
+			result.computeIfAbsent(a.getCardId(), k -> new ArrayList<>())
+				.add(new CardView.Activity(a.getOccurredAt(), a.getKind(), a.getMemberId(),
+						memberName(members, a.getMemberId()), a.getWithCardId(),
+						a.getWithCardId() == null ? null : titles.get(a.getWithCardId()),
+						a.getWithMemberId() == null ? null : memberName(members, a.getWithMemberId()),
+						a.getFilePath()));
 		}
 		return result;
 	}
