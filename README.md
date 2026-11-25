@@ -98,6 +98,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
      - 명령은 아키텍처 칸의 `checkCommand`(저장소 맨 위에서 실행), 없으면 `./gradlew test --tests '<기본 패키지>.architecture.*'`입니다. 제한 시간은 `checkTimeout`(초, 기본 180)이며 넘기면 '시간 초과'로 기록하고 막지 않습니다.
      - 실패하면 멈춤을 막고 어긴 규칙과 파일을 AI에게 돌려줘 그 자리에서 고치고 다시 검사하게 합니다. 한 세션에서 막는 것은 2번까지이고, 그다음은 실패로 기록하고 멈춥니다.
      - 결과(통과·실패·시간 초과, 짧은 요약, 걸린 시간)는 세션 이벤트로 보내 연결된 계획판 카드에 배지로 보입니다. 서버가 꺼져 있으면 아웃박스에 쌓였다가 다음에 보냅니다.
+     - **쿼리 수 검사(N+1)**: 아키텍처 칸에 `jpa: true`와 `queryLimit: <요청 한 번의 쿼리 상한, 기본 3>`을 적고 `arch_check.py`를 돌리면 쿼리 수 검사 도우미와 예시 테스트가 생깁니다. 상한을 넘으면 카드에 'N+1 의심' 배지가 붙고 AI에게 "N+1 의심: 쿼리 N번(상한 M번)"을 돌려줍니다. 예시는 `examples/arch-jpa`입니다.
      - 끄기: `.teamai/local.json`에 `"archCheck": false`를 넣거나 환경 변수 `TEAMAI_ARCH_CHECK=0`을 씁니다.
 
 ---
@@ -119,6 +120,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 | `testCommand` | 테스트 실행 명령어 | `Bash` 도구에서 테스트 명령(`gradlew test/check/build`, `npm test`, `vitest`, `pytest` 등)이 감지된 경우 |
 | `testResult` | 테스트 결과 | `passed` 또는 `failed` |
 | `source` / `reason` | 세션 시작 원인·종료 사유 | `SessionStart`(`source`), `SessionEnd`(`reason`) |
+| `archCheck` | 세션 끝 아키텍처 검사 결과 (`event`=`ArchCheck`) | `result`(`passed`/`failed`/`timeout`), 마스킹한 `summary`(500자), `durationMs`, 쿼리 수 초과면 `kind`=`n-plus-one` |
 | `prompt` | 팀원이 AI에게 보낸 원문 (AI의 답 제외) | **기본 미전송.** `.teamai/local.json`에서 `"sharePrompts": true`(원문 공유)를 켠 경우에만 `UserPromptSubmit`에 포함되며, 저장된 원문은 같은 팀에 공유 |
 
 ### 사람 작업 git 훅 (AI 없이 직접 고친 파일)
