@@ -264,6 +264,7 @@ const LABEL_BY_API: Record<CardStatusApi, string> = {
 };
 
 function overlapLabel(o: CardOverlap): string {
+  if (o.humanWork) return `겹침 · ${o.withMemberName}(직접 작업)`;
   return o.withCardTitle ? `겹침 · ${o.withMemberName}의 ${o.withCardTitle}` : `겹침 · ${o.withMemberName}의 세션`;
 }
 
@@ -367,8 +368,8 @@ function BoardCard({ card, prev, next, busy, copied, onMove, members, onAssign, 
                   <time dateTime={o.detectedAt} className="font-mono">
                     {formatShortTime(o.detectedAt)}
                   </time>{' '}
-                  · {o.withMemberName}
-                  {o.withCardTitle ? ` · ${o.withCardTitle}` : ' · 카드 없는 세션'}
+                  · {o.humanWork ? `${o.withMemberName}(직접 작업)` : o.withMemberName}
+                  {o.humanWork ? '' : o.withCardTitle ? ` · ${o.withCardTitle}` : ' · 카드 없는 세션'}
                 </span>
                 <span className="flex flex-wrap gap-1">
                   {o.files.map((f) => (

@@ -372,6 +372,55 @@ describe('계획판', () => {
     expect(within(c).queryByText(/겹침/)).not.toBeInTheDocument();
   });
 
+  it('상대가 직접 작업 중이면 겹침 표시에 "팀원(직접 작업)"으로 보인다', async () => {
+    const cards: WorkCard[] = [
+      {
+        id: 'card-a',
+        teamId: 'team-1',
+        title: 'JWT 로그인 마무리',
+        description: null,
+        status: 'IN_PROGRESS',
+        assignee: { memberId: 'm-1', name: '지민', agent: 'claude-code', session: null },
+        dueDate: null,
+        fileScope: ['auth/**'],
+        sessions: [],
+        overlaps: [
+          {
+            detectedAt: '2026-11-25T09:30:00Z',
+            withMemberId: 'm-2',
+            withMemberName: '서준',
+            withCardId: null,
+            withCardTitle: null,
+            files: ['auth/Login.java'],
+            humanWork: true,
+          },
+        ],
+        activities: [],
+        createdAt: '',
+        updatedAt: '',
+      },
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const inProgress = await screen.findByRole('region', { name: '진행 중' });
+    const a = await within(inProgress).findByRole('article', { name: 'JWT 로그인 마무리' });
+    expect(within(a).getByText('겹침 · 서준(직접 작업)')).toBeInTheDocument();
+    const record = within(a).getByRole('list', { name: '겹침 기록' });
+    expect(within(record).getByText(/서준\(직접 작업\)/)).toBeInTheDocument();
+    expect(within(record).queryByText(/카드 없는 세션/)).not.toBeInTheDocument();
+    expect(within(record).getByText('auth/Login.java')).toBeInTheDocument();
+  });
+
   it('겹침 경고 뒤 계속한 기록이 카드 활동 기록에 보인다', async () => {
     const cards: WorkCard[] = [
       {

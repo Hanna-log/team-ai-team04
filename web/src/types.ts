@@ -116,6 +116,8 @@ export interface CardOverlap {
   withCardId: string | null;
   withCardTitle: string | null;
   files: string[];
+  /** 상대가 AI 세션이 아니라 직접 작업(로컬 git 훅 기록)이면 true. 옛 서버 응답에는 없다. */
+  humanWork?: boolean;
 }
 
 /** 카드 활동 기록 하나: 겹침 경고 뒤 계속 고침(OVERLAP_CONTINUED) 또는 담당자 변경(ASSIGNEE_CHANGED). */
