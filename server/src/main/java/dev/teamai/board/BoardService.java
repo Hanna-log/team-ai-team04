@@ -394,7 +394,10 @@ public class BoardService {
 	}
 
 	private Map<UUID, List<CardView.Activity>> activitiesByCard(List<UUID> cardIds, Map<UUID, MemberInfo> members) {
-		List<CardActivity> rows = activities.findByCardIdInOrderByOccurredAtDesc(cardIds);
+		List<CardActivity> rows = activities.findByCardIdInOrderByOccurredAtDesc(cardIds)
+			.stream()
+			.filter(a -> !CardActivity.STATUS_CHANGED.equals(a.getKind()))
+			.toList();
 		if (rows.isEmpty()) {
 			return Map.of();
 		}
