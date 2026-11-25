@@ -38,10 +38,12 @@ describe('계획판', () => {
           id: 'c-1',
           teamId: 'team-1',
           title: body.title,
+          description: body.description ?? null,
           status: 'TODO',
           assignee: body.assigneeId ? { memberId: 'm-1', name: '지민', agent: 'claude-code', session: null } : null,
           dueDate: body.dueDate,
           fileScope: body.fileScope,
+          sessions: [],
           createdAt: '',
           updatedAt: '',
         };
@@ -50,18 +52,29 @@ describe('계획판', () => {
       }
       if (url === '/api/cards/c-1/status') {
         const { status } = JSON.parse(String(init?.body));
+        const linked = {
+          id: 's-1',
+          sessionId: 'sess-1',
+          memberName: '지민',
+          agent: 'claude-code',
+          active: true,
+          summary: null,
+          lastEventAt: '2026-11-25T08:30:00Z',
+        };
         cards = [
           {
             ...cards[0],
             status,
             assignee: {
               ...cards[0].assignee!,
-              session: { id: 's-1', sessionId: 'sess-1', active: true, lastEventAt: '' },
+              session: linked,
             },
+            sessions: [linked],
           },
         ];
         return json(cards[0]);
       }
+      if (url.startsWith('/api/teams/team-1/sessions')) return json([]);
       return json({ error: 'not found' }, 404);
     });
 
@@ -70,6 +83,7 @@ describe('계획판', () => {
     fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
 
     fireEvent.change(await screen.findByLabelText('카드 제목'), { target: { value: '로그인 API 고치기' } });
+    fireEvent.change(screen.getByLabelText('설명'), { target: { value: '만료된 토큰은 401로 응답한다.' } });
     fireEvent.change(screen.getByLabelText('담당자'), { target: { value: 'm-1' } });
     fireEvent.change(screen.getByLabelText('마감일'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('건드릴 파일 범위'), { target: { value: 'auth/**\nweb/src/**' } });
@@ -77,10 +91,13 @@ describe('계획판', () => {
 
     const todo = screen.getByRole('region', { name: '할 일' });
     const card = await within(todo).findByRole('article', { name: '로그인 API 고치기' });
+    expect(within(card).getByText('만료된 토큰은 401로 응답한다.')).toBeInTheDocument();
     expect(within(card).getByText('auth/**')).toBeInTheDocument();
     expect(within(card).getByText('2026-12-01')).toBeInTheDocument();
     const createCall = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/cards') && i?.method === 'POST');
-    expect(JSON.parse(String(createCall?.[1]?.body)).fileScope).toEqual(['auth/**', 'web/src/**']);
+    const createBody = JSON.parse(String(createCall?.[1]?.body));
+    expect(createBody.description).toBe('만료된 토큰은 401로 응답한다.');
+    expect(createBody.fileScope).toEqual(['auth/**', 'web/src/**']);
 
     fireEvent.click(within(card).getByRole('button', { name: /진행 중/ }));
     const inProgress = screen.getByRole('region', { name: '진행 중' });
@@ -96,5 +113,178 @@ describe('계획판', () => {
         name: '로그인 API 고치기',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('세션 시작 명령을 복사하고 연결된 세션을 누르면 팀 기록의 해당 세션 상세로 이동한다', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const cardWithSessions: WorkCard = {
+      id: 'card-uuid-42',
+      teamId: 'team-1',
+      title: '카드로 세션 시작',
+      description: '훅이 카드 문맥을 읽고 세션을 연결한다.',
+      status: 'IN_PROGRESS',
+      assignee: {
+        memberId: 'm-1',
+        name: '지민',
+        agent: 'claude-code',
+        session: {
+          id: 'sess-pk-2',
+          sessionId: 'claude-sess-2',
+          memberName: '지민',
+          agent: 'claude-code',
+          active: false,
+          summary: '카드 단건 조회 API와 훅 문맥 주입을 구현함',
+          lastEventAt: '2026-11-25T09:00:00Z',
+        },
+      },
+      dueDate: '2026-12-05',
+      fileScope: ['.teamai/hooks/**', 'web/src/**'],
+      sessions: [
+        {
+          id: 'sess-pk-2',
+          sessionId: 'claude-sess-2',
+          memberName: '지민',
+          agent: 'claude-code',
+          active: false,
+          summary: '카드 단건 조회 API와 훅 문맥 주입을 구현함',
+          lastEventAt: '2026-11-25T09:00:00Z',
+        },
+      ],
+      createdAt: '',
+      updatedAt: '',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json([cardWithSessions]);
+      if (url.startsWith('/api/teams/team-1/sessions')) {
+        return json([
+          {
+            id: 'sess-pk-other',
+            sessionId: 'claude-sess-other',
+            memberId: 'm-1',
+            memberName: '지민',
+            agent: 'claude-code',
+            startedAt: '2026-11-25T09:10:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-25T09:10:00Z',
+            promptCount: 1,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: '다른 일반 세션',
+            summaryAt: '2026-11-25T09:10:00Z',
+            changedFiles: [],
+          },
+          {
+            id: 'sess-pk-2',
+            sessionId: 'claude-sess-2',
+            memberId: 'm-1',
+            memberName: '지민',
+            agent: 'claude-code',
+            startedAt: '2026-11-25T08:50:00Z',
+            endedAt: '2026-11-25T09:00:00Z',
+            closed: true,
+            lastEventAt: '2026-11-25T09:00:00Z',
+            promptCount: 3,
+            toolCount: 5,
+            testsPassed: 2,
+            testsFailed: 0,
+            lastTestResult: 'passed',
+            summary: '카드 단건 조회 API와 훅 문맥 주입을 구현함',
+            summaryAt: '2026-11-25T09:00:00Z',
+            changedFiles: ['web/src/components/PlanBoardTab.tsx'],
+          },
+        ]);
+      }
+      if (url === '/api/sessions/sess-pk-2') {
+        return json({
+          session: {
+            id: 'sess-pk-2',
+            sessionId: 'claude-sess-2',
+            memberId: 'm-1',
+            memberName: '지민',
+            agent: 'claude-code',
+            startedAt: '2026-11-25T08:50:00Z',
+            endedAt: '2026-11-25T09:00:00Z',
+            closed: true,
+            lastEventAt: '2026-11-25T09:00:00Z',
+            promptCount: 3,
+            toolCount: 5,
+            testsPassed: 2,
+            testsFailed: 0,
+            lastTestResult: 'passed',
+            summary: '카드 단건 조회 API와 훅 문맥 주입을 구현함',
+            summaryAt: '2026-11-25T09:00:00Z',
+            changedFiles: ['web/src/components/PlanBoardTab.tsx'],
+          },
+          owner: true,
+          files: [{ path: 'web/src/components/PlanBoardTab.tsx', changeCount: 1, lastChangedAt: '2026-11-25T09:00:00Z' }],
+          testRuns: [],
+          events: [],
+        });
+      }
+      if (url === '/api/sessions/sess-pk-other') {
+        return json({
+          session: {
+            id: 'sess-pk-other',
+            sessionId: 'claude-sess-other',
+            memberId: 'm-1',
+            memberName: '지민',
+            agent: 'claude-code',
+            startedAt: '2026-11-25T09:10:00Z',
+            endedAt: null,
+            closed: false,
+            lastEventAt: '2026-11-25T09:10:00Z',
+            promptCount: 1,
+            toolCount: 0,
+            testsPassed: 0,
+            testsFailed: 0,
+            lastTestResult: null,
+            summary: '다른 일반 세션',
+            summaryAt: '2026-11-25T09:10:00Z',
+            changedFiles: [],
+          },
+          owner: true,
+          files: [],
+          testRuns: [],
+          events: [],
+        });
+      }
+      return json({ error: 'not found' }, 404);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const card = await screen.findByRole('article', { name: '카드로 세션 시작' });
+    expect(within(card).getByText('TEAMAI_CARD=card-uuid-42 claude')).toBeInTheDocument();
+    expect(within(card).getByText(/AI 세션 끝남/)).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: '이 카드로 세션 시작' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('TEAMAI_CARD=card-uuid-42 claude');
+    });
+    expect(await within(card).findByRole('button', { name: '복사됨' })).toBeInTheDocument();
+
+    const sessionList = within(card).getByRole('list', { name: '연결된 세션' });
+    expect(within(sessionList).getByText('종료됨')).toBeInTheDocument();
+    fireEvent.click(within(sessionList).getByRole('button', { name: /카드 단건 조회 API와 훅 문맥 주입을 구현함/ }));
+
+    const detailRegion = await screen.findByRole('region', { name: '세션 상세' });
+    await waitFor(() => {
+      expect(within(detailRegion).getByText(/세션 ID: claude-sess-2/)).toBeInTheDocument();
+    });
+    expect(within(detailRegion).getByText('카드 단건 조회 API와 훅 문맥 주입을 구현함')).toBeInTheDocument();
   });
 });

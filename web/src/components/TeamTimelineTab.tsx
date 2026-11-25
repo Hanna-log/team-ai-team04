@@ -16,16 +16,24 @@ interface TeamTimelineTabProps {
   me: MeResponse;
   accessKey: string;
   members: MemberInfo[];
+  initialSessionPk?: string | null;
 }
 
-export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps) {
+export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = null }: TeamTimelineTabProps) {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
-  const [selectedSessionPk, setSelectedSessionPk] = useState<string | null>(null);
+  const [selectedSessionPk, setSelectedSessionPk] = useState<string | null>(initialSessionPk);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialSessionPk) {
+      setSelectedMemberId(null);
+      setSelectedSessionPk(initialSessionPk);
+    }
+  }, [initialSessionPk]);
 
   const loadSessions = useCallback(async () => {
     setLoadingList(true);
@@ -34,7 +42,7 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
       const list = await api.listSessions(me.team.id, accessKey, selectedMemberId, 50);
       setSessions(list);
       setSelectedSessionPk((current) => {
-        if (current && list.some((s) => s.id === current)) return current;
+        if (current && (list.some((s) => s.id === current) || current === initialSessionPk)) return current;
         return list.length > 0 ? list[0].id : null;
       });
     } catch (err) {
@@ -42,7 +50,7 @@ export function TeamTimelineTab({ me, accessKey, members }: TeamTimelineTabProps
     } finally {
       setLoadingList(false);
     }
-  }, [me.team.id, accessKey, selectedMemberId]);
+  }, [me.team.id, accessKey, selectedMemberId, initialSessionPk]);
 
   useEffect(() => {
     void loadSessions();

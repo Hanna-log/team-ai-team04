@@ -113,6 +113,10 @@ export const api = {
     return request<WorkCard[]>(`/api/teams/${teamId}/cards`, { method: 'GET' }, key);
   },
 
+  getCard(cardId: string, key: string): Promise<WorkCard> {
+    return request<WorkCard>(`/api/cards/${cardId}`, { method: 'GET' }, key);
+  },
+
   createCard(teamId: string, card: NewWorkCard, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/teams/${teamId}/cards`, { method: 'POST', body: JSON.stringify(card) }, key);
   },

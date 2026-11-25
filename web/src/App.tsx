@@ -29,6 +29,7 @@ export function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
   const [tab, setTab] = useState<Tab>('timeline');
+  const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
   const [booting, setBooting] = useState<boolean>(() => Boolean(localStorage.getItem(STORAGE_KEY)));
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -81,6 +82,18 @@ export function App() {
     setConnectError(null);
   }
 
+  function handleNavigate(nextTab: Tab) {
+    if (nextTab !== 'timeline') {
+      setFocusSessionPk(null);
+    }
+    setTab(nextTab);
+  }
+
+  function openSessionFromBoard(sessionPk: string) {
+    setFocusSessionPk(sessionPk);
+    setTab('timeline');
+  }
+
   if (booting) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-4">
@@ -97,7 +110,7 @@ export function App() {
     <AppShell
       navItems={NAV_ITEMS}
       current={tab}
-      onNavigate={setTab}
+      onNavigate={handleNavigate}
       header={
         <>
           <strong className="font-mono text-lg">team-ai</strong>
@@ -114,8 +127,12 @@ export function App() {
         </Button>
       }
     >
-      {tab === 'timeline' && <TeamTimelineTab me={me} accessKey={accessKey} members={members} />}
-      {tab === 'board' && <PlanBoardTab me={me} accessKey={accessKey} members={members} />}
+      {tab === 'timeline' && (
+        <TeamTimelineTab me={me} accessKey={accessKey} members={members} initialSessionPk={focusSessionPk} />
+      )}
+      {tab === 'board' && (
+        <PlanBoardTab me={me} accessKey={accessKey} members={members} onOpenSession={openSessionFromBoard} />
+      )}
       {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
       {tab === 'team' && (
         <TeamManagementTab

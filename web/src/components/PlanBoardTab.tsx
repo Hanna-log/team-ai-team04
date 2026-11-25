@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Bot, CalendarDays, FolderTree, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  CalendarDays,
+  Check,
+  CircleCheck,
+  CircleDot,
+  Copy,
+  FolderTree,
+  User,
+} from 'lucide-react';
 import { api, ApiError } from '../api';
-import { agentLabel } from '../format';
+import { agentLabel, formatShortTime } from '../format';
 import type { CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, Mono } from './common';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,19 +37,22 @@ interface PlanBoardTabProps {
   me: MeResponse;
   accessKey: string;
   members: MemberInfo[];
+  onOpenSession?: (sessionPk: string) => void;
 }
 
 /** 계획판: 작업 카드를 만들고 할 일 → 진행 중 → 리뷰 중 → 완료로 옮긴다. */
-export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
+export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoardTabProps) {
   const [cards, setCards] = useState<WorkCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [scope, setScope] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
+  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +81,7 @@ export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
         me.team.id,
         {
           title: title.trim(),
+          description: description.trim() || null,
           assigneeId: assigneeId || null,
           dueDate: dueDate || null,
           fileScope: scope.split(/[\n,]/).map((p) => p.trim()).filter(Boolean),
@@ -74,6 +90,7 @@ export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
       );
       setCards((prev) => [...prev, created]);
       setTitle('');
+      setDescription('');
       setAssigneeId('');
       setDueDate('');
       setScope('');
@@ -98,12 +115,22 @@ export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
     }
   }
 
+  async function handleCopyStartCommand(cardId: string, command: string) {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopiedCardId(cardId);
+      setTimeout(() => setCopiedCardId((prev) => (prev === cardId ? null : prev)), 1800);
+    } catch {
+      setCopiedCardId(null);
+    }
+  }
+
   return (
     <>
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold">계획판</h1>
         <p className="text-sm text-muted-foreground">
-          작업 카드를 만들고 상태를 옮깁니다. 진행 중 카드에는 담당자와 그 팀원의 AI 세션이 보입니다.
+          작업 카드를 만들고 상태를 옮깁니다. 카드의 세션 시작 명령을 실행하면 AI가 카드와 공용 규칙을 읽고 세션이 연결됩니다.
         </p>
       </header>
 
@@ -117,6 +144,18 @@ export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
             <div className="flex flex-col gap-1.5 md:col-span-3">
               <Label htmlFor="card-title">카드 제목</Label>
               <Input id="card-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5 md:col-span-3">
+              <Label htmlFor="card-description">설명</Label>
+              <textarea
+                id="card-description"
+                rows={2}
+                maxLength={4000}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="이번 카드에서 달성할 목표와 완료 기준"
+                className={cn(SELECT_CLASS, 'h-auto py-1.5 text-sm')}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="card-scope">건드릴 파일 범위</Label>
@@ -184,7 +223,10 @@ export function PlanBoardTab({ me, accessKey, members }: PlanBoardTabProps) {
                     prev={COLUMNS[index - 1]?.api}
                     next={COLUMNS[index + 1]?.api}
                     busy={busyCardId === card.id}
+                    copied={copiedCardId === card.id}
                     onMove={(s) => handleMove(card, s)}
+                    onCopyCommand={handleCopyStartCommand}
+                    onOpenSession={onOpenSession}
                   />
                 ))}
               </section>
@@ -208,14 +250,21 @@ interface BoardCardProps {
   prev?: CardStatusApi;
   next?: CardStatusApi;
   busy: boolean;
+  copied: boolean;
   onMove: (status: CardStatusApi) => void;
+  onCopyCommand: (cardId: string, command: string) => void;
+  onOpenSession?: (sessionPk: string) => void;
 }
 
-function BoardCard({ card, prev, next, busy, onMove }: BoardCardProps) {
-  const session = card.assignee?.session;
+function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOpenSession }: BoardCardProps) {
+  const linkedSessions = card.sessions ?? [];
+  const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
+  const startCommand = `TEAMAI_CARD=${card.id} claude`;
+
   return (
     <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
       <h3 className="text-sm font-medium">{card.title}</h3>
+      {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <User aria-hidden="true" className="size-3" />
@@ -247,12 +296,57 @@ function BoardCard({ card, prev, next, busy, onMove }: BoardCardProps) {
             <Bot aria-hidden="true" className="size-3" />
             <dt className="sr-only">AI 세션</dt>
             <dd>
-              {agentLabel(card.assignee.agent)} ·{' '}
-              {session ? (session.active ? 'AI 세션 진행 중' : 'AI 세션 끝남') : 'AI 세션 기록 없음'}
+              {agentLabel(session?.agent ?? card.assignee.agent)} ·{' '}
+              {session ? (session.active ? 'AI 세션 진행 중' : 'AI 세션 끝남') : '연결된 AI 세션 없음'}
             </dd>
           </div>
         )}
       </dl>
+
+      <div className="flex flex-col gap-1 rounded-md border bg-muted/60 p-1.5">
+        <code className="truncate font-mono text-xs text-muted-foreground">{startCommand}</code>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="w-full"
+          onClick={() => onCopyCommand(card.id, startCommand)}
+        >
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {copied ? '복사됨' : '이 카드로 세션 시작'}
+        </Button>
+      </div>
+
+      {linkedSessions.length > 0 && (
+        <div className="flex flex-col gap-1 border-t pt-2">
+          <span className="text-xs font-medium text-muted-foreground">연결된 세션 ({linkedSessions.length})</span>
+          <ul aria-label="연결된 세션" className="flex flex-col gap-1">
+            {linkedSessions.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpenSession?.(s.id)}
+                  className="flex w-full flex-col gap-1 rounded-md border bg-background p-2 text-left text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <Badge variant={s.active ? 'default' : 'secondary'}>
+                      {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                      {s.active ? '진행 중' : '종료됨'}
+                    </Badge>
+                    <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                      {formatShortTime(s.lastEventAt)}
+                    </span>
+                  </div>
+                  <p className={cn('line-clamp-2 text-xs', s.summary ? 'text-foreground' : 'text-muted-foreground')}>
+                    {s.summary || '세션 요약 대기 중'}
+                  </p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="flex justify-between gap-1">
         {prev ? (
           <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => onMove(prev)}>

@@ -94,7 +94,10 @@ export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 export interface CardAgentSession {
   id: string;
   sessionId: string;
+  memberName: string;
+  agent: string;
   active: boolean;
+  summary: string | null;
   lastEventAt: string;
 }
 
@@ -109,16 +112,19 @@ export interface WorkCard {
   id: string;
   teamId: string;
   title: string;
+  description: string | null;
   status: CardStatusApi;
   assignee: CardAssignee | null;
   dueDate: string | null;
   fileScope: string[];
+  sessions: CardAgentSession[];
   createdAt: string;
   updatedAt: string;
 }
 
 export interface NewWorkCard {
   title: string;
+  description?: string | null;
   assigneeId: string | null;
   dueDate: string | null;
   fileScope: string[];
