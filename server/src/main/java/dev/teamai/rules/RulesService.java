@@ -13,9 +13,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.common.ApiException;
 import dev.teamai.ingest.RuleFilesReported;
 import dev.teamai.rules.internal.RuleVersion;
 import dev.teamai.rules.internal.RuleVersionInserter;
@@ -76,10 +78,41 @@ public class RulesService {
 		for (RuleVersion v : list) {
 			List<RuleViews.DiffLine> diff = prev == null ? List.of() : LineDiff.diff(prev, v.getContent());
 			out.add(new RuleViews.Version(v.getId(), v.getPath(), v.getVersionNo(), v.getStatus(), v.getContentHash(),
-					v.getMemberName(), v.getOccurredAt(), v.isTruncated(), v.getContent(), diff));
+					v.getMemberId(), v.getMemberName(), v.getOccurredAt(), v.isTruncated(), v.getContent(), diff,
+					v.getApprovedByName(), v.getApprovedAt()));
 			prev = v.getContent();
 		}
 		return out.reversed();
+	}
+
+	/**
+	 * 승인 대기 버전을 같은 팀의 다른 팀원이 승인한다. 승인된 버전은 그 파일의 새 기준이 되고, 그보다 오래된 승인 대기 버전은
+	 * 대체됨으로 정리한다. 팀 키와 변경한 팀원 본인의 승인은 거부한다.
+	 */
+	@Transactional
+	public RuleViews.Approval approve(Caller caller, UUID teamId, UUID versionId) {
+		caller.requireTeam(teamId);
+		if (!caller.isMember()) {
+			throw ApiException.forbidden("승인은 팀원 한 명의 확인이 필요해 기록 키로만 할 수 있습니다.");
+		}
+		RuleVersion v = versions.findById(versionId)
+			.filter(x -> x.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("규칙 버전을 찾을 수 없습니다."));
+		if (!RuleVersion.PENDING.equals(v.getStatus())) {
+			throw new ApiException(HttpStatus.CONFLICT, "승인 대기 버전이 아닙니다.");
+		}
+		if (caller.isMember(v.getMemberId())) {
+			throw ApiException.forbidden("변경한 팀원 본인은 승인할 수 없습니다.");
+		}
+		v.approve(caller.memberId(), caller.memberName(), clock.instant());
+		int superseded = 0;
+		for (RuleVersion older : versions.findByTeamIdAndPathOrderByVersionNoAsc(teamId, v.getPath())) {
+			if (older.getVersionNo() < v.getVersionNo() && RuleVersion.PENDING.equals(older.getStatus())) {
+				older.supersede();
+				superseded++;
+			}
+		}
+		return new RuleViews.Approval(v.getId(), v.getStatus(), v.getApprovedByName(), v.getApprovedAt(), superseded);
 	}
 
 	/** 승인 대기 변경(최근 먼저). 매일 요약의 '주의' 칸에도 쓴다. */

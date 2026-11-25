@@ -116,6 +116,67 @@ class RulesIntegrationTest {
 		assertThat(parts.getFirst()).contains("**주의**", "규칙 변경 승인 대기: AGENTS.md v2 (민수)");
 	}
 
+	@Test
+	void otherMemberApprovesAndOlderPendingAreSuperseded() {
+		TeamInfo.Created team = team("승인팀");
+		String jimin = memberKey(team, "지민");
+		String minsu = memberKey(team, "민수");
+		String base = "/api/teams/" + team.id() + "/rules";
+		send(jimin, "SessionStart", rule("AGENTS.md", "a\n"));
+		send(minsu, "Stop", rule("AGENTS.md", "b\n"));
+		send(minsu, "Stop", rule("AGENTS.md", "c\n"));
+		send(minsu, "Stop", rule("AGENTS.md", "d\n"));
+		List<?> history = get(base + "/history?path=AGENTS.md", jimin, List.class);
+		String v3 = (String) ((Map<?, ?>) history.get(1)).get("id");
+
+		// 변경한 본인, 팀 키는 거부
+		assertThatThrownBy(() -> post(base + "/versions/" + v3 + "/approve", minsu, Map.of()))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+		assertThatThrownBy(() -> post(base + "/versions/" + v3 + "/approve", team.teamKey(), Map.of()))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+
+		Map<?, ?> approval = post(base + "/versions/" + v3 + "/approve", jimin, Map.of());
+		assertThat(approval.get("status")).isEqualTo("APPROVED");
+		assertThat(approval.get("approvedByName")).isEqualTo("지민");
+		assertThat(approval.get("supersededCount")).isEqualTo(1);
+
+		List<?> after = get(base + "/history?path=AGENTS.md", team.teamKey(), List.class);
+		assertThat(after.stream().map(x -> (Object) ((Map<?, ?>) x).get("status")).toList()).containsExactly("PENDING", "APPROVED", "SUPERSEDED", "BASELINE");
+		assertThat(((Map<?, ?>) after.get(1)).get("approvedAt")).isNotNull();
+		// v4는 아직 승인 대기라 경고 띠·매일 요약에 남는다
+		List<?> pending = (List<?>) get(base, jimin, Map.class).get("pending");
+		assertThat(pending.stream().map(x -> (Object) ((Map<?, ?>) x).get("versionNo")).toList()).containsExactly(4);
+
+		String v4 = (String) ((Map<?, ?>) after.getFirst()).get("id");
+		post(base + "/versions/" + v4 + "/approve", jimin, Map.of());
+		assertThat((List<?>) get(base, jimin, Map.class).get("pending")).isEmpty();
+		// 이미 승인된 버전은 다시 승인할 수 없다
+		assertThatThrownBy(() -> post(base + "/versions/" + v4 + "/approve", jimin, Map.of()))
+			.isInstanceOf(HttpClientErrorException.Conflict.class);
+	}
+
+	@Test
+	void otherTeamCannotApprove() {
+		TeamInfo.Created team = team("우리승인팀");
+		TeamInfo.Created other = team("남의승인팀");
+		String jimin = memberKey(team, "지민");
+		String outsider = memberKey(other, "남");
+		send(jimin, "SessionStart", rule("CLAUDE.md", "a\n"));
+		send(jimin, "Stop", rule("CLAUDE.md", "b\n"));
+		List<?> history = get("/api/teams/" + team.id() + "/rules/history?path=CLAUDE.md", jimin, List.class);
+		String v2 = (String) ((Map<?, ?>) history.getFirst()).get("id");
+
+		assertThatThrownBy(
+				() -> post("/api/teams/" + team.id() + "/rules/versions/" + v2 + "/approve", outsider, Map.of()))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+		// 남의 팀 경로로 우리 버전을 승인하려 해도 찾을 수 없다
+		assertThatThrownBy(
+				() -> post("/api/teams/" + other.id() + "/rules/versions/" + v2 + "/approve", outsider, Map.of()))
+			.isInstanceOf(HttpClientErrorException.NotFound.class);
+		List<?> still = get("/api/teams/" + team.id() + "/rules/history?path=CLAUDE.md", jimin, List.class);
+		assertThat(((Map<?, ?>) still.getFirst()).get("status")).isEqualTo("PENDING");
+	}
+
 	private Map<String, Object> rule(String path, String content) {
 		return Map.of("path", path, "hash", "h", "content", content, "truncated", false);
 	}

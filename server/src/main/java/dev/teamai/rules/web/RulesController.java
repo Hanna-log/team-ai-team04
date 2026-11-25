@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,6 +37,12 @@ class RulesController {
 	List<RuleViews.Version> history(@PathVariable UUID teamId, @RequestParam String path,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return rules.history(teams.resolve(auth), teamId, path);
+	}
+
+	@PostMapping("/api/teams/{teamId}/rules/versions/{versionId}/approve")
+	RuleViews.Approval approve(@PathVariable UUID teamId, @PathVariable UUID versionId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return rules.approve(teams.resolve(auth), teamId, versionId);
 	}
 
 }

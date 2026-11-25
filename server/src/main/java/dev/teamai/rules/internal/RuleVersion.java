@@ -17,6 +17,21 @@ public class RuleVersion {
 
 	public static final String PENDING = "PENDING";
 
+	/** 다른 팀원이 승인해 그 파일의 새 기준이 된 버전. */
+	public static final String APPROVED = "APPROVED";
+
+	/** 더 새 버전이 승인되어 정리된 옛 승인 대기 버전. */
+	public static final String SUPERSEDED = "SUPERSEDED";
+
+	@Column(name = "approved_by_member_id")
+	private UUID approvedByMemberId;
+
+	@Column(name = "approved_by_name")
+	private String approvedByName;
+
+	@Column(name = "approved_at")
+	private Instant approvedAt;
+
 	@Id
 	private UUID id;
 
@@ -118,6 +133,29 @@ public class RuleVersion {
 
 	public Instant getReceivedAt() {
 		return receivedAt;
+	}
+
+	public UUID getApprovedByMemberId() {
+		return approvedByMemberId;
+	}
+
+	public String getApprovedByName() {
+		return approvedByName;
+	}
+
+	public Instant getApprovedAt() {
+		return approvedAt;
+	}
+
+	public void approve(UUID memberId, String memberName, Instant at) {
+		this.status = APPROVED;
+		this.approvedByMemberId = memberId;
+		this.approvedByName = memberName;
+		this.approvedAt = at;
+	}
+
+	public void supersede() {
+		this.status = SUPERSEDED;
 	}
 
 }
