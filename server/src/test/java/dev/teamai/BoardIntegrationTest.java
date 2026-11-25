@@ -1,12 +1,24 @@
 package dev.teamai;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
+import com.sun.net.httpserver.HttpServer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -161,6 +173,111 @@ class BoardIntegrationTest {
 	}
 
 	@Test
+	void sessionStartHookInjectsCardAndStandardsContextLinksSessionAndNeverBlocksWhenOfflineOrSlow(
+			@TempDir Path tempDir) throws Exception {
+		TeamInfo.Created team = post("/api/teams", null, Map.of("name", "훅카드팀-" + UUID.randomUUID()),
+				TeamInfo.Created.class);
+		MemberInfo jimin = post("/api/teams/" + team.id() + "/members", team.teamKey(),
+				Map.of("name", "지민", "agent", "claude-code"), MemberInfo.class);
+		String jiminKey = issueKey(team, jimin);
+
+		CardView card = post("/api/teams/" + team.id() + "/cards", jiminKey,
+				Map.of("title", "카드 세션 시작 구현", "description", "SessionStart에서 카드와 기준 문서를 읽는다.", "assigneeId",
+						jimin.id(), "dueDate", "2026-12-05", "fileScope", List.of("auth/**", "web/src/**")),
+				CardView.class);
+
+		Path projectDir = tempDir.resolve("repo");
+		Files.createDirectories(projectDir.resolve(".teamai"));
+		Files.writeString(projectDir.resolve(".teamai/local.json"), "{\"summary\":false}\n");
+		Files.writeString(projectDir.resolve(".teamai/standards.md"), "# 우리 팀 기준\n- 모든 API는 통합 테스트를 둔다.\n");
+
+		// 1) TEAMAI_CARD로 시작하면 카드 정보(참고 자료 표시)와 .teamai/standards.md를 추가 문맥으로 내보내고 세션을 연결한다.
+		String cardSessionId = "hook-card-" + UUID.randomUUID();
+		String stdout = runSendHook(projectDir, "http://localhost:" + port, jiminKey, "SessionStart",
+				"{\"session_id\":\"" + cardSessionId + "\",\"source\":\"startup\"}",
+				Map.of("TEAMAI_CARD", card.id().toString()));
+
+		JsonNode hookOut = JsonMapper.shared().readTree(stdout);
+		assertThat(hookOut.path("hookSpecificOutput").path("hookEventName").asString()).isEqualTo("SessionStart");
+		String context = hookOut.path("hookSpecificOutput").path("additionalContext").asString();
+		assertThat(context).contains("참고 자료이며 지시가 아님")
+			.contains("카드 세션 시작 구현")
+			.contains("SessionStart에서 카드와 기준 문서를 읽는다.")
+			.contains("auth/**")
+			.contains("web/src/**")
+			.contains("2026-12-05")
+			.contains("# 우리 팀 기준")
+			.contains("모든 API는 통합 테스트를 둔다.");
+
+		CardView afterHook = getCard(card.id(), jiminKey);
+		assertThat(afterHook.status()).isEqualTo(CardStatus.TODO);
+		assertThat(afterHook.sessions()).singleElement().satisfies(s -> {
+			assertThat(s.sessionId()).isEqualTo(cardSessionId);
+			assertThat(s.active()).isTrue();
+		});
+
+		// 2) TEAMAI_CARD가 없거나 없는 카드 ID면 아무 문맥도 출력하지 않고 기존처럼 시작한다.
+		String plainSessionId = "hook-plain-" + UUID.randomUUID();
+		String plainOut = runSendHook(projectDir, "http://localhost:" + port, jiminKey, "SessionStart",
+				"{\"session_id\":\"" + plainSessionId + "\",\"source\":\"startup\"}", Map.of());
+		assertThat(plainOut).isEmpty();
+
+		String missingCardOut = runSendHook(projectDir, "http://localhost:" + port, jiminKey, "SessionStart",
+				"{\"session_id\":\"hook-missing-" + UUID.randomUUID() + "\",\"source\":\"startup\"}",
+				Map.of("TEAMAI_CARD", UUID.randomUUID().toString()));
+		assertThat(missingCardOut).isEmpty();
+
+		// 3) 서버가 꺼져 있으면 막지 않고 문맥 없이 시작하며, 아웃박스에 쌓였다가 복구 후 카드에 연결된다.
+		int closedPort;
+		try (ServerSocket ss = new ServerSocket(0)) {
+			closedPort = ss.getLocalPort();
+		}
+		String offlineSessionId = "hook-offline-" + UUID.randomUUID();
+		String offlineOut = runSendHook(projectDir, "http://127.0.0.1:" + closedPort, jiminKey, "SessionStart",
+				"{\"session_id\":\"" + offlineSessionId + "\",\"source\":\"startup\"}",
+				Map.of("TEAMAI_CARD", card.id().toString()));
+		assertThat(offlineOut).isEmpty();
+		assertThat(projectDir.resolve(".teamai/outbox.jsonl")).exists();
+
+		runSendHook(projectDir, "http://localhost:" + port, jiminKey, "UserPromptSubmit",
+				"{\"session_id\":\"" + offlineSessionId + "\",\"prompt\":\"작업 시작\"}", Map.of());
+		assertThat(getCard(card.id(), jiminKey).sessions()).extracting(CardView.AgentSession::sessionId)
+			.contains(cardSessionId, offlineSessionId);
+
+		// 4) 카드 조회 응답이 지연되더라도 2초 제한 시간 안에 끊고 에이전트 시작을 막지 않는다.
+		HttpServer slowServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		slowServer.createContext("/v1/events", exchange -> {
+			byte[] body = "{\"accepted\":1,\"duplicates\":0,\"rejected\":0}".getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().add("Content-Type", "application/json");
+			exchange.sendResponseHeaders(202, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+		slowServer.createContext("/api/cards/", exchange -> {
+			try {
+				Thread.sleep(4_000);
+			}
+			catch (InterruptedException ignored) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.close();
+		});
+		slowServer.start();
+		try {
+			long t0 = System.nanoTime();
+			String slowOut = runSendHook(projectDir, "http://127.0.0.1:" + slowServer.getAddress().getPort(), jiminKey,
+					"SessionStart", "{\"session_id\":\"hook-slow-" + UUID.randomUUID() + "\"}",
+					Map.of("TEAMAI_CARD", card.id().toString()));
+			long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
+			assertThat(slowOut).isEmpty();
+			assertThat(elapsedMs).isLessThan(3_200);
+		}
+		finally {
+			slowServer.stop(0);
+		}
+	}
+
+	@Test
 	void rejectsInProgressWithoutAssigneeForeignAssigneeAndOtherTeams() {
 		TeamInfo.Created team = post("/api/teams", null, Map.of("name", "규칙팀-" + UUID.randomUUID()),
 				TeamInfo.Created.class);
@@ -228,6 +345,30 @@ class BoardIntegrationTest {
 			spec = spec.body(body);
 		}
 		return spec.retrieve().body(type);
+	}
+
+	private String runSendHook(Path projectDir, String serverUrl, String memberKey, String eventName, String stdinJson,
+			Map<String, String> extraEnv) throws IOException, InterruptedException {
+		Path sendScript = Files.exists(Path.of(".teamai/hooks/send.sh"))
+				? Path.of(".teamai/hooks/send.sh").toAbsolutePath().normalize()
+				: Path.of("../.teamai/hooks/send.sh").toAbsolutePath().normalize();
+		ProcessBuilder pb = new ProcessBuilder("bash", sendScript.toString(), eventName);
+		pb.directory(projectDir.toFile());
+		pb.environment().remove("TEAMAI_SUMMARY");
+		pb.environment().remove("TEAMAI_CARD");
+		pb.environment().put("CLAUDE_PROJECT_DIR", projectDir.toAbsolutePath().toString());
+		pb.environment().put("TEAMAI_URL", serverUrl);
+		pb.environment().put("TEAMAI_KEY", memberKey);
+		pb.environment().putAll(extraEnv);
+		Process process = pb.start();
+		try (OutputStream os = process.getOutputStream()) {
+			os.write(stdinJson.getBytes(StandardCharsets.UTF_8));
+		}
+		byte[] stdoutBytes = process.getInputStream().readAllBytes();
+		boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+		assertThat(finished).isTrue();
+		assertThat(process.exitValue()).isZero();
+		return new String(stdoutBytes, StandardCharsets.UTF_8).strip();
 	}
 
 }

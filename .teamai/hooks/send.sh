@@ -39,6 +39,7 @@ SHOULD_SUMMARIZE="$(printf '%s\n' "$PARSED" | sed -n '2p')"
 SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '3p')"
 TRANSCRIPT_PATH="$(printf '%s\n' "$PARSED" | sed -n '4p')"
 PAYLOAD_JSON="$(printf '%s\n' "$PARSED" | sed -n '5p')"
+ENCODED_CARD_ID="$(printf '%s\n' "$PARSED" | sed -n '6p')"
 
 if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
@@ -116,7 +117,16 @@ HTTP_CODE="$(printf '%s' "$PAYLOAD_JSON" | curl -sS -m 3 -o /dev/null -w '%{http
 
 case "$HTTP_CODE" in
   2*)
-    # 3) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
+    # 3) TEAMAI_CARD로 시작한 SessionStart이면 짧은 제한 시간 안에 카드와 공용 규칙 문맥을 내보낸다.
+    if [ -n "$ENCODED_CARD_ID" ]; then
+      CARD_JSON="$(curl -sS -f --connect-timeout 1 -m 2 \
+        -H "Authorization: Bearer $KEY" \
+        "$SERVER_URL/api/cards/$ENCODED_CARD_ID" 2>/dev/null || true)"
+      if [ -n "$CARD_JSON" ]; then
+        printf '%s' "$CARD_JSON" | python3 "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
+      fi
+    fi
+    # 4) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "$SCRIPT_DIR/summarize.sh" \
         "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" \
