@@ -10,6 +10,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface CardOverlapRepository extends JpaRepository<CardOverlap, UUID> {
 
+	List<CardOverlap> findByTeamIdAndDetectedAtGreaterThanEqualOrderByDetectedAtAsc(UUID teamId,
+			java.time.Instant since);
+
 	List<CardOverlap> findBySourceSessionPk(UUID sourceSessionPk);
 
 	@Query("""

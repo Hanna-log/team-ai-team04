@@ -8,6 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CardActivityRepository extends JpaRepository<CardActivity, UUID> {
 
+	List<CardActivity> findByTeamIdAndKindAndOccurredAtGreaterThanEqualOrderByOccurredAtAsc(UUID teamId, String kind,
+			java.time.Instant since);
+
 	List<CardActivity> findByCardIdInOrderByOccurredAtDesc(Collection<UUID> cardIds);
 
 }

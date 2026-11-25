@@ -17,6 +17,14 @@ public class CardActivity {
 
 	public static final String ASSIGNEE_CHANGED = "ASSIGNEE_CHANGED";
 
+	public static final String STATUS_CHANGED = "STATUS_CHANGED";
+
+	@Column(name = "from_status")
+	private String fromStatus;
+
+	@Column(name = "to_status")
+	private String toStatus;
+
 	@Id
 	private UUID id;
 
@@ -73,6 +81,23 @@ public class CardActivity {
 		a.fromMemberId = fromMemberId;
 		a.toMemberId = toMemberId;
 		return a;
+	}
+
+	/** 카드 상태 이동 기록. {@code memberId}는 옮긴 팀원이며 팀 키로 옮겼으면 {@code null}이다. */
+	public static CardActivity statusChanged(UUID teamId, UUID cardId, UUID memberId, String fromStatus,
+			String toStatus, Instant occurredAt) {
+		CardActivity a = new CardActivity(teamId, cardId, STATUS_CHANGED, memberId, null, null, null, occurredAt);
+		a.fromStatus = fromStatus;
+		a.toStatus = toStatus;
+		return a;
+	}
+
+	public String getFromStatus() {
+		return fromStatus;
+	}
+
+	public String getToStatus() {
+		return toStatus;
 	}
 
 	public UUID getFromMemberId() {

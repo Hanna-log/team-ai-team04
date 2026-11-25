@@ -2,6 +2,7 @@ package dev.teamai.session;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -156,6 +157,11 @@ public class SessionService {
 		return toItems(teamId, found).stream()
 			.collect(Collectors.groupingBy(item -> cardBySessionPk.get(item.id()), LinkedHashMap::new,
 					Collectors.toList()));
+	}
+
+	/** 매일 진행 요약용: {@code since} 이후 활동이 있는 팀 세션(오래된 순). 호출자 검증은 digest가 맡는다. */
+	public List<SessionViews.Item> activeSince(UUID teamId, Instant since) {
+		return toItems(teamId, sessions.findByTeamIdAndLastEventAtGreaterThanEqualOrderByLastEventAtAsc(teamId, since));
 	}
 
 	/** 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. */

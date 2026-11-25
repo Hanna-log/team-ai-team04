@@ -1,6 +1,7 @@
 package dev.teamai.board;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -181,7 +182,12 @@ public class BoardService {
 		if (status == CardStatus.IN_PROGRESS && card.getAssigneeId() == null) {
 			throw ApiException.badRequest("진행 중으로 옮기려면 담당자가 필요합니다.");
 		}
+		CardStatus previous = card.getStatus();
 		card.moveTo(status, clock.instant());
+		if (previous != status) {
+			activities.save(CardActivity.statusChanged(card.getTeamId(), cardId,
+					caller.isMember() ? caller.memberId() : null, previous.name(), status.name(), clock.instant()));
+		}
 		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
 	}
 
@@ -217,6 +223,47 @@ public class BoardService {
 			.getOrDefault(card.getId(), List.of());
 		return PrSummaryMarkdown.render(card.getNumber(), card.getTitle(), assignee == null ? null : assignee.name(),
 				linked);
+	}
+
+	/** 매일 진행 요약용: {@code since} 이후 상태가 바뀐 카드(오래된 순). 호출자 검증은 digest가 맡는다. */
+	public List<BoardDigest.CardMove> statusChangesSince(UUID teamId, Instant since) {
+		List<CardActivity> moves = activities
+			.findByTeamIdAndKindAndOccurredAtGreaterThanEqualOrderByOccurredAtAsc(teamId, CardActivity.STATUS_CHANGED,
+					since);
+		Map<UUID, WorkCard> byId = cardMap(moves.stream().map(CardActivity::getCardId).toList());
+		return moves.stream().filter(a -> byId.containsKey(a.getCardId())).map(a -> {
+			WorkCard c = byId.get(a.getCardId());
+			return new BoardDigest.CardMove(c.getNumber(), c.getTitle(), CardStatus.valueOf(a.getFromStatus()),
+					CardStatus.valueOf(a.getToStatus()), a.getOccurredAt());
+		}).toList();
+	}
+
+	/** 매일 진행 요약용: {@code since} 이후 생긴 겹침(오래된 순). */
+	public List<BoardDigest.OverlapNote> overlapsSince(UUID teamId, Instant since) {
+		List<CardOverlap> found = overlaps.findByTeamIdAndDetectedAtGreaterThanEqualOrderByDetectedAtAsc(teamId, since);
+		if (found.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, MemberInfo> members = memberMap(teamId);
+		Map<UUID, WorkCard> byId = cardMap(found.stream().map(CardOverlap::getTargetCardId).toList());
+		return found.stream().filter(o -> byId.containsKey(o.getTargetCardId())).map(o -> {
+			WorkCard c = byId.get(o.getTargetCardId());
+			MemberInfo src = members.get(o.getSourceMemberId());
+			MemberInfo tgt = members.get(o.getTargetMemberId());
+			List<String> files = o.getFiles() == null ? List.of()
+					: Arrays.stream(o.getFiles().split("[\\n,]")).map(String::strip).filter(f -> !f.isEmpty()).toList();
+			return new BoardDigest.OverlapNote(src == null ? "?" : src.name(), tgt == null ? "?" : tgt.name(),
+					c.getNumber(), c.getTitle(), files, o.isTargetHumanWork(), o.getDetectedAt());
+		}).toList();
+	}
+
+	private Map<UUID, WorkCard> cardMap(List<UUID> ids) {
+		if (ids.isEmpty()) {
+			return Map.of();
+		}
+		return cards.findAllById(ids.stream().distinct().toList())
+			.stream()
+			.collect(Collectors.toMap(WorkCard::getId, Function.identity()));
 	}
 
 	static List<String> cleanScope(List<String> raw) {
