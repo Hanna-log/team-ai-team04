@@ -8,12 +8,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** 카드 활동 기록 하나. 지금은 작업 전 겹침 경고 뒤 계속하기({@link #OVERLAP_CONTINUED})만 남긴다. */
+/** 카드 활동 기록 하나: 작업 전 겹침 경고 뒤 계속하기({@link #OVERLAP_CONTINUED})와 담당자 변경({@link #ASSIGNEE_CHANGED}). */
 @Entity
 @Table(name = "card_activity")
 public class CardActivity {
 
 	public static final String OVERLAP_CONTINUED = "OVERLAP_CONTINUED";
+
+	public static final String ASSIGNEE_CHANGED = "ASSIGNEE_CHANGED";
 
 	@Id
 	private UUID id;
@@ -27,7 +29,7 @@ public class CardActivity {
 	@Column(nullable = false)
 	private String kind;
 
-	@Column(name = "member_id", nullable = false)
+	@Column(name = "member_id")
 	private UUID memberId;
 
 	@Column(name = "with_card_id")
@@ -36,8 +38,14 @@ public class CardActivity {
 	@Column(name = "with_member_id")
 	private UUID withMemberId;
 
-	@Column(name = "file_path", nullable = false)
+	@Column(name = "file_path")
 	private String filePath;
+
+	@Column(name = "from_member_id")
+	private UUID fromMemberId;
+
+	@Column(name = "to_member_id")
+	private UUID toMemberId;
 
 	@Column(name = "occurred_at", nullable = false)
 	private Instant occurredAt;
@@ -56,6 +64,23 @@ public class CardActivity {
 		this.withMemberId = withMemberId;
 		this.filePath = filePath;
 		this.occurredAt = occurredAt;
+	}
+
+	/** 담당자 변경 기록. {@code memberId}는 바꾼 팀원이며 팀 키로 바꿨으면 {@code null}이다. */
+	public static CardActivity assigneeChanged(UUID teamId, UUID cardId, UUID memberId, UUID fromMemberId,
+			UUID toMemberId, Instant occurredAt) {
+		CardActivity a = new CardActivity(teamId, cardId, ASSIGNEE_CHANGED, memberId, null, null, null, occurredAt);
+		a.fromMemberId = fromMemberId;
+		a.toMemberId = toMemberId;
+		return a;
+	}
+
+	public UUID getFromMemberId() {
+		return fromMemberId;
+	}
+
+	public UUID getToMemberId() {
+		return toMemberId;
 	}
 
 	public UUID getTeamId() {

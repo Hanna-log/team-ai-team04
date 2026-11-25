@@ -12,11 +12,12 @@ import java.util.UUID;
  * @param fileScope 건드릴 파일 범위(경로 패턴 목록).
  * @param sessions 이 카드로 시작해 연결된 세션 목록(최근 활동순).
  * @param overlaps 이 카드와 다른 팀원 작업의 겹침 기록(최근순).
- * @param activities 카드 활동 기록(최근순). 지금은 작업 전 겹침 경고 뒤 계속하기만 남는다.
+ * @param activities 카드 활동 기록(최근순). 겹침 경고 뒤 계속하기와 담당자 변경이 남는다.
+ * @param handoff 이전 담당자에게서 이어받을 내용. 지금 담당자가 아닌 팀원의 연결 세션이 없으면 {@code null}.
  */
 public record CardView(UUID id, UUID teamId, String title, String description, CardStatus status, Assignee assignee,
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
-		Instant createdAt,
+		Handoff handoff, Instant createdAt,
 		Instant updatedAt) {
 
 	/**
@@ -42,14 +43,32 @@ public record CardView(UUID id, UUID teamId, String title, String description, C
 
 	/**
 	 * 카드 활동 기록 하나.
-	 * @param kind 지금은 {@code OVERLAP_CONTINUED}(겹침 경고를 보고 계속 고침)만 있다.
-	 * @param memberName 계속하기를 고른 팀원.
+	 * @param kind {@code OVERLAP_CONTINUED}(겹침 경고를 보고 계속 고침) 또는 {@code ASSIGNEE_CHANGED}(담당자 변경).
+	 * @param memberName 계속하기를 고르거나 담당자를 바꾼 팀원. 팀 키로 바꿨으면 {@code null}.
+	 * @param fromMemberName 담당자 변경의 이전 담당자(없었으면 {@code null}).
+	 * @param toMemberName 담당자 변경의 새 담당자(비웠으면 {@code null}).
 	 * @param withCardId 겹친 상대 카드. 상대가 카드 없는 세션이면 {@code null}.
 	 * @param withMemberName 겹친 상대 팀원.
 	 * @param filePath 고친 파일(저장소 상대 경로).
 	 */
 	public record Activity(Instant occurredAt, String kind, UUID memberId, String memberName, UUID withCardId,
-			String withCardTitle, String withMemberName, String filePath) {
+			String withCardTitle, String withMemberName, String filePath, String fromMemberName,
+			String toMemberName) {
+	}
+
+	/**
+	 * 카드 이어받기 인수인계. 서버는 AI를 부르지 않고 이미 저장된 요약·바뀐 파일·겹침·활동 기록만 모은다(ADR 0004).
+	 * @param remaining 남은 일. 카드 설명을 그대로 쓴다(없으면 {@code null}).
+	 * @param sessions 지금 담당자가 아닌 팀원의 연결 세션(최근순, 최대 {@code BoardService.HANDOFF_SESSIONS}개).
+	 * @param changedFiles 그 세션들의 바뀐 파일 묶음(최대 {@code BoardService.HANDOFF_FILES}개).
+	 * @param truncatedFiles 길이 제한으로 빠진 파일 수.
+	 */
+	public record Handoff(String remaining, List<HandoffSession> sessions, List<String> changedFiles,
+			int truncatedFiles, List<Overlap> overlaps, List<Activity> activities) {
+	}
+
+	public record HandoffSession(String sessionId, String memberName, String summary, Instant lastEventAt,
+			List<String> changedFiles) {
 	}
 
 	/**

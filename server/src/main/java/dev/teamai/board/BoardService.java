@@ -43,6 +43,12 @@ public class BoardService {
 
 	static final int MAX_DESCRIPTION_LENGTH = 4_000;
 
+	static final int HANDOFF_SESSIONS = 5;
+
+	static final int HANDOFF_FILES = 30;
+
+	static final int HANDOFF_RECORDS = 10;
+
 	private final WorkCardRepository cards;
 
 	private final CardOverlapRepository overlaps;
@@ -159,6 +165,26 @@ public class BoardService {
 		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
 	}
 
+	/** 담당자를 바꾸고 활동 기록에 남긴다. {@code assigneeId}가 {@code null}이면 담당자를 비운다. */
+	@Transactional
+	public CardView reassign(Caller caller, UUID cardId, UUID assigneeId) {
+		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
+		caller.requireTeam(card.getTeamId());
+		if (assigneeId != null && memberMap(card.getTeamId()).get(assigneeId) == null) {
+			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
+		}
+		if (assigneeId == null && card.getStatus() == CardStatus.IN_PROGRESS) {
+			throw ApiException.badRequest("진행 중 카드는 담당자가 필요합니다.");
+		}
+		UUID previous = card.getAssigneeId();
+		if (!Objects.equals(previous, assigneeId)) {
+			card.assignTo(assigneeId, clock.instant());
+			activities.save(CardActivity.assigneeChanged(card.getTeamId(), cardId,
+					caller.isMember() ? caller.memberId() : null, previous, assigneeId, clock.instant()));
+		}
+		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
+	}
+
 	static List<String> cleanScope(List<String> raw) {
 		if (raw == null) {
 			return List.of();
@@ -217,11 +243,36 @@ public class BoardService {
 			MemberInfo m = c.getAssigneeId() == null ? null : members.get(c.getAssigneeId());
 			CardView.Assignee assignee = m == null ? null
 					: new CardView.Assignee(m.id(), m.name(), m.agent(), representative);
+			List<CardView.Overlap> cardOverlaps = overlapsByCard.getOrDefault(c.getId(), List.of());
+			List<CardView.Activity> cardActivities = activitiesByCard.getOrDefault(c.getId(), List.of());
+			CardView.Handoff handoff = handoff(c, byCard.getOrDefault(c.getId(), List.of()), cardOverlaps,
+					cardActivities);
 			return new CardView(c.getId(), c.getTeamId(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
-					c.getDueDate(), splitLines(c.getFileScope()), linked,
-					overlapsByCard.getOrDefault(c.getId(), List.of()),
-					activitiesByCard.getOrDefault(c.getId(), List.of()), c.getCreatedAt(), c.getUpdatedAt());
+					c.getDueDate(), splitLines(c.getFileScope()), linked, cardOverlaps, cardActivities, handoff,
+					c.getCreatedAt(), c.getUpdatedAt());
 		}).toList();
+	}
+
+	/** 지금 담당자가 아닌 팀원의 연결 세션이 있으면 그 요약·바뀐 파일과 카드 기록을 길이 제한 안에서 모은다. */
+	static CardView.Handoff handoff(WorkCard card, List<SessionViews.Item> linked, List<CardView.Overlap> overlaps,
+			List<CardView.Activity> activities) {
+		List<SessionViews.Item> previous = linked.stream()
+			.filter(s -> !s.memberId().equals(card.getAssigneeId()))
+			.limit(HANDOFF_SESSIONS)
+			.toList();
+		if (previous.isEmpty()) {
+			return null;
+		}
+		java.util.LinkedHashSet<String> files = new java.util.LinkedHashSet<>();
+		previous.forEach(s -> files.addAll(s.changedFiles()));
+		List<String> shown = files.stream().limit(HANDOFF_FILES).toList();
+		List<CardView.HandoffSession> sessions = previous.stream()
+			.map(s -> new CardView.HandoffSession(s.sessionId(), s.memberName(), s.summary(), s.lastEventAt(),
+					s.changedFiles().stream().limit(HANDOFF_FILES).toList()))
+			.toList();
+		return new CardView.Handoff(card.getDescription(), sessions, shown, files.size() - shown.size(),
+				overlaps.stream().limit(HANDOFF_RECORDS).toList(),
+				activities.stream().limit(HANDOFF_RECORDS).toList());
 	}
 
 	/** 카드 X의 겹침: X가 상대 카드였던 기록(상대 = 세션 팀원)과 X에 연결된 세션이 낸 기록(상대 = 상대 카드 담당자). */
@@ -263,10 +314,11 @@ public class BoardService {
 		for (CardActivity a : rows) {
 			result.computeIfAbsent(a.getCardId(), k -> new ArrayList<>())
 				.add(new CardView.Activity(a.getOccurredAt(), a.getKind(), a.getMemberId(),
-						memberName(members, a.getMemberId()), a.getWithCardId(),
+						a.getMemberId() == null ? null : memberName(members, a.getMemberId()), a.getWithCardId(),
 						a.getWithCardId() == null ? null : titles.get(a.getWithCardId()),
 						a.getWithMemberId() == null ? null : memberName(members, a.getWithMemberId()),
-						a.getFilePath()));
+						a.getFilePath(), a.getFromMemberId() == null ? null : memberName(members, a.getFromMemberId()),
+						a.getToMemberId() == null ? null : memberName(members, a.getToMemberId())));
 		}
 		return result;
 	}

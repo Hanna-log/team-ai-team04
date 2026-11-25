@@ -41,6 +41,9 @@ class BoardController {
 			UUID assigneeId, LocalDate dueDate, List<String> fileScope) {
 	}
 
+	record AssignCardRequest(UUID assigneeId) {
+	}
+
 	record MoveCardRequest(@NotNull CardStatus status) {
 	}
 
@@ -76,6 +79,12 @@ class BoardController {
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return board.create(teams.resolve(auth), teamId, new BoardService.NewCard(request.title(),
 				request.description(), request.assigneeId(), request.dueDate(), request.fileScope()));
+	}
+
+	@PatchMapping("/api/cards/{cardId}/assignee")
+	CardView assign(@PathVariable UUID cardId, @RequestBody AssignCardRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.reassign(teams.resolve(auth), cardId, request.assigneeId());
 	}
 
 	@PatchMapping("/api/cards/{cardId}/status")

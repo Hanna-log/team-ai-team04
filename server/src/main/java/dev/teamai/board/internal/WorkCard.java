@@ -70,6 +70,11 @@ public class WorkCard {
 		this.updatedAt = now;
 	}
 
+	public void assignTo(UUID assigneeId, Instant now) {
+		this.assigneeId = assigneeId;
+		this.updatedAt = now;
+	}
+
 	public UUID getId() {
 		return id;
 	}
