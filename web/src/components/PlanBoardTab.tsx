@@ -118,6 +118,19 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
     }
   }
 
+  async function handleAssign(card: WorkCard, assigneeId: string | null) {
+    setBusyCardId(card.id);
+    try {
+      const updated = await api.assignCard(card.id, assigneeId, accessKey);
+      setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '담당자를 바꾸지 못했습니다.');
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
   async function handleCopyStartCommand(cardId: string, command: string) {
     try {
       await navigator.clipboard.writeText(command);
@@ -228,6 +241,8 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
                     busy={busyCardId === card.id}
                     copied={copiedCardId === card.id}
                     onMove={(s) => handleMove(card, s)}
+                    members={members}
+                    onAssign={(id) => handleAssign(card, id)}
                     onCopyCommand={handleCopyStartCommand}
                     onOpenSession={onOpenSession}
                   />
@@ -326,11 +341,13 @@ interface BoardCardProps {
   busy: boolean;
   copied: boolean;
   onMove: (status: CardStatusApi) => void;
+  members: MemberInfo[];
+  onAssign: (assigneeId: string | null) => void;
   onCopyCommand: (cardId: string, command: string) => void;
   onOpenSession?: (sessionPk: string) => void;
 }
 
-function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOpenSession }: BoardCardProps) {
+function BoardCard({ card, prev, next, busy, copied, onMove, members, onAssign, onCopyCommand, onOpenSession }: BoardCardProps) {
   const linkedSessions = card.sessions ?? [];
   const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
   const startCommand = `TEAMAI_CARD=${card.id} claude`;
@@ -388,7 +405,24 @@ function BoardCard({ card, prev, next, busy, copied, onMove, onCopyCommand, onOp
         <div className="flex items-center gap-1.5">
           <User aria-hidden="true" className="size-3" />
           <dt className="sr-only">담당자</dt>
-          <dd>{card.assignee ? card.assignee.name : '담당자 없음'}</dd>
+          <dd className="min-w-0 flex-1">
+            <select
+              aria-label={`${card.title} 담당자`}
+              value={card.assignee?.memberId ?? ''}
+              disabled={busy}
+              onChange={(e) => onAssign(e.target.value || null)}
+              className={cn(SELECT_CLASS, 'h-7 text-xs')}
+            >
+              <option value="" disabled={card.status === 'IN_PROGRESS'}>
+                담당자 없음
+              </option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </dd>
         </div>
         {card.dueDate && (
           <div className="flex items-center gap-1.5">

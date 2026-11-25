@@ -490,4 +490,33 @@ describe('계획판', () => {
     const plain = screen.getByRole('article', { name: '새 카드' });
     expect(within(plain).queryByRole('button', { name: /인수인계/ })).toBeNull();
   });
+
+  it('카드의 담당자 선택 상자로 담당자를 바꾸면 담당자 변경 API를 부른다', async () => {
+    const seojun = { ...member, id: 'm-2', name: '서준' };
+    const card: WorkCard = {
+      id: 'card-a', teamId: 'team-1', title: '로그인 고치기', description: null, status: 'IN_PROGRESS',
+      assignee: { memberId: member.id, name: member.name, agent: 'claude-code', session: null },
+      dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '',
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member, seojun]);
+      if (url === '/api/teams/team-1/cards') return json([card]);
+      if (url === '/api/cards/card-a/assignee' && init?.method === 'PATCH')
+        return json({ ...card, assignee: { memberId: 'm-2', name: '서준', agent: 'claude-code', session: null } });
+      return json([]);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+
+    const select = (await screen.findByRole('combobox', { name: '로그인 고치기 담당자' })) as HTMLSelectElement;
+    expect(within(select).getByRole('option', { name: '담당자 없음' })).toBeDisabled();
+    fireEvent.change(select, { target: { value: 'm-2' } });
+    await waitFor(() => expect(select.value).toBe('m-2'));
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/cards/card-a/assignee');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ assigneeId: 'm-2' });
+  });
 });

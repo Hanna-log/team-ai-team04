@@ -124,4 +124,7 @@ export const api = {
   moveCard(cardId: string, status: CardStatusApi, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, key);
   },
+  assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
+    return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);
+  },
 };
