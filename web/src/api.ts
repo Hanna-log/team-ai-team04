@@ -3,6 +3,8 @@ import type {
   RulesOverview,
   RuleVersion,
   AlertSetting,
+  CardComment,
+  CardThread,
   DigestSetting,
   DigestSettingInput,
   AgentType,
@@ -143,7 +145,19 @@ export const api = {
   getAlerts(teamId: string, teamKey: string): Promise<AlertSetting> {
     return request<AlertSetting>(`/api/teams/${teamId}/alerts`, { method: 'GET' }, teamKey);
   },
-  saveAlerts(teamId: string, input: Partial<Pick<AlertSetting, 'overlap' | 'rules' | 'check'>>, teamKey: string): Promise<AlertSetting> {
+  getCardThread(cardId: string, key: string): Promise<CardThread> {
+    return request<CardThread>(`/api/cards/${cardId}/thread`, { method: 'GET' }, key);
+  },
+  writeComment(cardId: string, body: string, memberKey: string): Promise<CardComment> {
+    return request<CardComment>(`/api/cards/${cardId}/comments`, { method: 'POST', body: JSON.stringify({ body }) }, memberKey);
+  },
+  editComment(commentId: string, body: string, memberKey: string): Promise<CardComment> {
+    return request<CardComment>(`/api/comments/${commentId}`, { method: 'PATCH', body: JSON.stringify({ body }) }, memberKey);
+  },
+  deleteComment(commentId: string, memberKey: string): Promise<null> {
+    return request<null>(`/api/comments/${commentId}`, { method: 'DELETE' }, memberKey);
+  },
+  saveAlerts(teamId: string, input: Partial<Pick<AlertSetting, 'overlap' | 'rules' | 'check' | 'mention'>>, teamKey: string): Promise<AlertSetting> {
     return request<AlertSetting>(`/api/teams/${teamId}/alerts`, { method: 'PATCH', body: JSON.stringify(input) }, teamKey);
   },
   testAlerts(teamId: string, teamKey: string): Promise<{ sent: boolean }> {

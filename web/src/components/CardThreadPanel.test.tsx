@@ -1,0 +1,126 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CardThreadPanel, mentionQuery } from './CardThreadPanel';
+import type { CardThreadItem, MemberInfo } from '../types';
+
+const members: MemberInfo[] = [
+  { id: 'm1', teamId: 't', name: '김예준', agent: 'claude-code', createdAt: '', keyPrefix: null } as unknown as MemberInfo,
+  { id: 'm2', teamId: 't', name: '박서연', agent: 'codex', createdAt: '', keyPrefix: null } as unknown as MemberInfo,
+];
+
+function json(body: unknown, status = 200) {
+  return new Response(body === null ? '' : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+const base = { memberName: null, session: null, overlap: null, archCheck: null, activity: null, statusMove: null, comment: null };
+
+function items(): CardThreadItem[] {
+  return [
+    { ...base, kind: 'STATUS_CHANGED', at: '2026-11-26T01:00:00Z', memberName: '김예준', statusMove: { from: 'TODO', to: 'IN_PROGRESS' } },
+    {
+      ...base,
+      kind: 'SESSION',
+      at: '2026-11-26T02:00:00Z',
+      memberName: '김예준',
+      session: {
+        id: 's1', sessionId: 's1', memberName: '김예준', agent: 'claude-code', active: false, summary: '로그인 API',
+        lastEventAt: '2026-11-26T02:00:00Z',
+        structured: { headline: '로그인 API 뼈대', status: 'done', done: ['컨트롤러'], decisions: ['JWT 대신 세션'], headsUp: [], remaining: ['재발급'] },
+      },
+    },
+    { ...base, kind: 'ARCH_CHECK', at: '2026-11-26T02:01:00Z', memberName: '김예준', archCheck: { result: 'failed', kind: 'n-plus-one', sessionId: 's1' } },
+    {
+      ...base,
+      kind: 'COMMENT',
+      at: '2026-11-26T03:00:00Z',
+      memberName: '박서연',
+      comment: { id: 'c1', memberId: 'm2', memberName: '박서연', body: '@김예준 #3 이랑 겹쳐요\n확인 부탁', createdAt: '2026-11-26T03:00:00Z', editedAt: null, mine: false, mentions: ['김예준'] },
+    },
+    {
+      ...base,
+      kind: 'COMMENT',
+      at: '2026-11-26T04:00:00Z',
+      memberName: '김예준',
+      comment: { id: 'c2', memberId: 'm1', memberName: '김예준', body: '네 볼게요', createdAt: '2026-11-26T04:00:00Z', editedAt: null, mine: true, mentions: [] },
+    },
+  ] as CardThreadItem[];
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('CardThreadPanel', () => {
+  it('자동 항목과 댓글을 시간순으로 보이고 #3은 카드 링크', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ cardId: 'k', cardNumber: 1, items: items() }));
+    render(<CardThreadPanel cardId="k" accessKey="tai_m_x" canWrite members={members} defaultOpen />);
+    const region = await screen.findByRole('region', { name: '카드 대화' });
+    const rows = Array.from(region.querySelector('ol')!.children) as HTMLElement[];
+    expect(rows[0]).toHaveTextContent('할 일 → 진행 중');
+    expect(rows[1]).toHaveTextContent('로그인 API 뼈대');
+    expect(rows[2]).toHaveTextContent('N+1 검사 실패');
+    expect(rows[3]).toHaveTextContent('박서연');
+    expect(within(rows[3]).getByRole('link', { name: '#3' })).toHaveAttribute('href', '?tab=board&card=3');
+    expect(within(rows[3]).getByText('@김예준')).toBeInTheDocument();
+    // 남의 댓글에는 고치기 버튼이 없다
+    expect(within(rows[3]).queryByRole('button', { name: '고치기' })).toBeNull();
+    expect(within(rows[4]).getByRole('button', { name: '고치기' })).toBeInTheDocument();
+    // 세션 요약 펼치기 → 정해진 칸
+    fireEvent.click(within(rows[1]).getByRole('button', { name: /결정·알릴 것·남은 일 보기/ }));
+    expect(rows[1]).toHaveTextContent('JWT 대신 세션');
+  });
+
+  it('댓글 쓰기·고치기·지우기를 부른다', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/thread')) return json({ cardId: 'k', cardNumber: 1, items: items() });
+      if (init?.method === 'DELETE') return json(null, 204);
+      return json(items()[4].comment);
+    });
+    render(<CardThreadPanel cardId="k" accessKey="tai_m_x" canWrite members={members} defaultOpen />);
+    await screen.findByText('네 볼게요');
+
+    fireEvent.change(screen.getByLabelText('댓글 쓰기'), { target: { value: '새 댓글\n둘째 줄' } });
+    fireEvent.click(screen.getByRole('button', { name: '남기기' }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([u, i]) => String(u) === '/api/cards/k/comments' && i?.method === 'POST');
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ body: '새 댓글\n둘째 줄' });
+    });
+
+    const mine = screen.getByRole('listitem', { name: '김예준의 댓글' });
+    fireEvent.click(within(mine).getByRole('button', { name: '고치기' }));
+    fireEvent.change(within(mine).getByLabelText('댓글 고치기'), { target: { value: '고친 댓글' } });
+    fireEvent.click(within(mine).getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u, i]) => String(u) === '/api/comments/c2' && i?.method === 'PATCH')).toBe(true),
+    );
+
+    fireEvent.click(within(screen.getByRole('listitem', { name: '김예준의 댓글' })).getByRole('button', { name: '지우기' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u, i]) => String(u) === '/api/comments/c2' && i?.method === 'DELETE')).toBe(true),
+    );
+  });
+
+  it('@를 치면 팀원 이름을 고른다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ cardId: 'k', cardNumber: 1, items: [] }));
+    render(<CardThreadPanel cardId="k" accessKey="tai_m_x" canWrite members={members} defaultOpen />);
+    const box = (await screen.findByLabelText('댓글 쓰기')) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '확인 @박', selectionStart: 5 } });
+    const list = screen.getByRole('listbox', { name: '부를 팀원' });
+    expect(within(list).queryByText('@김예준')).toBeNull();
+    fireEvent.click(within(list).getByRole('option', { name: '@박서연' }));
+    expect(box.value).toBe('확인 @박서연 ');
+    expect(mentionQuery('a @', 3)).toBe('');
+    expect(mentionQuery('a@b', 3)).toBeNull();
+  });
+
+  it('팀 키는 읽기만 한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ cardId: 'k', cardNumber: 1, items: items() }));
+    render(<CardThreadPanel cardId="k" accessKey="tai_t_x" canWrite={false} members={members} defaultOpen />);
+    await screen.findByText('네 볼게요');
+    expect(screen.queryByLabelText('댓글 쓰기')).toBeNull();
+    expect(screen.queryByRole('button', { name: '고치기' })).toBeNull();
+    expect(screen.getByText(/팀 키는 읽기만 해요/)).toBeInTheDocument();
+  });
+});

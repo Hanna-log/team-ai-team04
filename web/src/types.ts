@@ -358,7 +358,50 @@ export interface AlertSetting {
   overlap: boolean;
   rules: boolean;
   check: boolean;
+  /** 카드 댓글의 @이름 부르기. 옛 서버 응답에는 없다. */
+  mention?: boolean;
   webhookConfigured: boolean;
+}
+
+/** 카드 대화의 팀원 댓글. mine이면 고치기·지우기를 보인다. */
+export interface CardComment {
+  id: string;
+  memberId: string;
+  memberName: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  mine: boolean;
+  mentions: string[];
+}
+
+export type CardThreadKind =
+  | 'SESSION'
+  | 'COMMIT'
+  | 'OVERLAP'
+  | 'ARCH_CHECK'
+  | 'ASSIGNEE_CHANGED'
+  | 'STATUS_CHANGED'
+  | 'OVERLAP_CONTINUED'
+  | 'COMMENT';
+
+export interface CardThreadItem {
+  kind: CardThreadKind;
+  at: string;
+  memberName: string | null;
+  session: CardAgentSession | null;
+  overlap: CardOverlap | null;
+  archCheck: { result: string; kind: string | null; sessionId: string } | null;
+  activity: CardActivity | null;
+  statusMove: { from: CardStatusApi; to: CardStatusApi } | null;
+  comment: CardComment | null;
+}
+
+/** 카드 대화: 자동 항목과 댓글을 시간순(오래된 것 먼저)으로. */
+export interface CardThread {
+  cardId: string;
+  cardNumber: number;
+  items: CardThreadItem[];
 }
 
 export interface DigestSettingInput {

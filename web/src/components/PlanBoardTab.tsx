@@ -23,6 +23,7 @@ import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
+import { CardThreadPanel } from './CardThreadPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,6 +51,11 @@ interface PlanBoardTabProps {
 /** 계획판: 작업 카드를 만들고 할 일 → 진행 중 → 리뷰 중 → 완료로 옮긴다. */
 export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoardTabProps) {
   const [cards, setCards] = useState<WorkCard[]>([]);
+  const [focusCard] = useState<number | null>(() => {
+    const raw = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('card');
+    const n = raw ? Number(raw) : NaN;
+    return Number.isInteger(n) && n > 0 ? n : null;
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -249,6 +255,9 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
                     onAssign={(id) => handleAssign(card, id)}
                     onCopyCommand={handleCopyStartCommand}
                     onOpenSession={onOpenSession}
+                    accessKey={accessKey}
+                    canComment={me.kind === 'MEMBER'}
+                    focused={focusCard !== null && card.number === focusCard}
                   />
                 ))}
               </section>
@@ -374,6 +383,11 @@ interface BoardCardProps {
   onAssign: (assigneeId: string | null) => void;
   onCopyCommand: (cardId: string, command: string) => void;
   onOpenSession?: (sessionPk: string) => void;
+  accessKey: string;
+  /** 기록 키로 들어왔을 때만 댓글을 쓴다. */
+  canComment: boolean;
+  /** 알림 링크(?card=N)로 연 카드면 대화를 펼쳐 둔다. */
+  focused: boolean;
 }
 
 /** PR과 카드를 잇는 브랜치 이름 예시. 제목의 영문·숫자로 짧은 설명을 만들고, 없으면 work를 쓴다. */
@@ -387,7 +401,21 @@ export function branchName(number: number, title: string): string {
   return `card-${number}-${slug || 'work'}`;
 }
 
-function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssign, onCopyCommand, onOpenSession }: BoardCardProps) {
+function BoardCard({
+  card,
+  prev,
+  next,
+  busy,
+  copiedKey,
+  onMove,
+  members,
+  onAssign,
+  onCopyCommand,
+  onOpenSession,
+  accessKey,
+  canComment,
+  focused,
+}: BoardCardProps) {
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
@@ -449,6 +477,13 @@ function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssig
         </section>
       )}
       {card.handoff && card.handoff.sessions.length > 0 && <HandoffPanel cardId={card.id} handoff={card.handoff} />}
+      <CardThreadPanel
+        cardId={card.id}
+        accessKey={accessKey}
+        canWrite={canComment}
+        members={members}
+        defaultOpen={focused}
+      />
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <User aria-hidden="true" className="size-3" />
