@@ -1502,8 +1502,17 @@ def handoff_section(handoff):
     lines.append(f"남은 일(카드 설명): {left if left else '(없음)'}")
     lines.append("이전 담당자 세션(최근 순):")
     for s in sessions:
+        who = f"{clean(s.get('memberName'), 50) or '(알 수 없음)'} · {clean(s.get('lastEventAt'), 40)}"
+        commit = s.get("commit") if isinstance(s.get("commit"), dict) else None
+        if commit:
+            # 직접 작업 커밋: 커밋 메시지와 그 커밋이 바꾼 파일.
+            msg = clean(commit.get("message"), 300) or "(메시지 없음)"
+            fs = [clean(f) for f in (s.get("changedFiles") or []) if isinstance(f, str) and single_line(f)][:10]
+            lines.append(f"- {who} (직접 작업 커밋 {clean(commit.get('hash'), 12)}): {msg}"
+                         + (f" — 파일: {', '.join(fs)}" if fs else ""))
+            continue
         summary = clean(handoff_summary(s), 1000) or "(요약 없음)"
-        lines.append(f"- {clean(s.get('memberName'), 50) or '(알 수 없음)'} · {clean(s.get('lastEventAt'), 40)}: {summary}")
+        lines.append(f"- {who}: {summary}")
     files = [clean(f) for f in (handoff.get("changedFiles") or []) if isinstance(f, str) and single_line(f)][:30]
     more = handoff.get("truncatedFiles") if isinstance(handoff.get("truncatedFiles"), int) else 0
     lines.append("바뀐 파일: " + (", ".join(files) if files else "(없음)") + (f" 외 {more}개" if more > 0 else ""))

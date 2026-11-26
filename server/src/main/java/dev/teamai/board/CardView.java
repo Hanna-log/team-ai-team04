@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import dev.teamai.session.ArchCheckResult;
+import dev.teamai.session.SessionViews;
 import dev.teamai.session.StructuredSummary;
 
 /**
@@ -42,7 +43,15 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	/** @param active 아직 끝나지 않은 세션이면 true. */
 	public record AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active,
 			String summary, Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
-			int testsFailed, long durationSeconds, ArchCheckResult archCheck) {
+			int testsFailed, long durationSeconds, ArchCheckResult archCheck, SessionViews.Commit commit) {
+
+		/** {@code commit}이 있으면 AI 세션이 아니라 직접 작업 커밋이다. */
+		public AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active, String summary,
+				Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
+				int testsFailed, long durationSeconds, ArchCheckResult archCheck) {
+			this(id, sessionId, memberName, agent, active, summary, lastEventAt, structured, changedFileCount,
+					testsPassed, testsFailed, durationSeconds, archCheck, null);
+		}
 
 		public AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active, String summary,
 				Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
@@ -97,7 +106,12 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 
 	/** @param structured 정해진 칸 요약. 옛 자유 문장 요약만 있으면 {@code null}. 인수인계에서는 남은 일·결정과 이유를 먼저 쓴다. */
 	public record HandoffSession(String sessionId, String memberName, String summary, Instant lastEventAt,
-			List<String> changedFiles, StructuredSummary structured) {
+			List<String> changedFiles, StructuredSummary structured, SessionViews.Commit commit) {
+
+		public HandoffSession(String sessionId, String memberName, String summary, Instant lastEventAt,
+				List<String> changedFiles, StructuredSummary structured) {
+			this(sessionId, memberName, summary, lastEventAt, changedFiles, structured, null);
+		}
 	}
 
 	/**

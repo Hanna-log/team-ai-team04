@@ -26,7 +26,23 @@ public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 		@Size(max = 100) String reason, @Size(max = 200_000) String prompt,
 		@Size(max = 500) List<@Size(max = 4000) String> changedFiles, @Size(max = 100) String cardId,
 		@Size(max = 20) List<@Size(max = 100) String> overlapContinuedCards,
-		@Size(max = 50) List<@Valid RuleFile> ruleFiles, @Valid ArchCheck archCheck) {
+		@Size(max = 50) List<@Valid RuleFile> ruleFiles, @Valid ArchCheck archCheck, @Valid Commit commit) {
+
+	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
+			String toolName, String filePath, String testCommand, String testResult, String source, String reason,
+			String prompt, List<String> changedFiles, String cardId, List<String> overlapContinuedCards,
+			List<RuleFile> ruleFiles, ArchCheck archCheck) {
+		this(eventId, event, agent, sessionId, occurredAt, toolName, filePath, testCommand, testResult, source, reason,
+				prompt, changedFiles, cardId, overlapContinuedCards, ruleFiles, archCheck, null);
+	}
+
+	/**
+	 * 직접 작업 커밋({@code HumanWork}의 post-commit에서만 온다, 옛 훅은 보내지 않음). 메시지는 첫 줄이며 훅과 서버에서 비밀을 가린다.
+	 * @param files 그 커밋이 바꾼 파일(작업 트리 제외).
+	 */
+	public record Commit(@NotBlank @Pattern(regexp = "[0-9a-fA-F]{4,40}") String hash, @Size(max = 2000) String message,
+			@Size(max = 500) String branch, @Size(max = 500) List<@Size(max = 4000) String> files) {
+	}
 
 	/**
 	 * 세션 끝 아키텍처 검사 결과({@code ArchCheck} 이벤트에서만 쓴다, 옛 훅은 보내지 않음).

@@ -345,10 +345,11 @@ public class BoardService {
 				.stream()
 				.map(BoardService::toAgentSession)
 				.toList();
+			// 담당자 칸의 AI 세션 연결 상태에는 직접 작업 커밋을 쓰지 않는다.
 			CardView.AgentSession representative = linked.stream()
 				.filter(CardView.AgentSession::active)
 				.findFirst()
-				.or(() -> linked.stream().findFirst())
+				.or(() -> linked.stream().filter(s -> s.commit() == null).findFirst())
 				.orElse(null);
 			MemberInfo m = c.getAssigneeId() == null ? null : members.get(c.getAssigneeId());
 			CardView.Assignee assignee = m == null ? null
@@ -386,7 +387,7 @@ public class BoardService {
 		List<String> shown = files.stream().limit(HANDOFF_FILES).toList();
 		List<CardView.HandoffSession> sessions = previous.stream()
 			.map(s -> new CardView.HandoffSession(s.sessionId(), s.memberName(), s.summary(), s.lastEventAt(),
-					s.changedFiles().stream().limit(HANDOFF_FILES).toList(), s.structured()))
+					s.changedFiles().stream().limit(HANDOFF_FILES).toList(), s.structured(), s.commit()))
 			.toList();
 		return new CardView.Handoff(card.getDescription(), sessions, shown, files.size() - shown.size(),
 				overlaps.stream().limit(HANDOFF_RECORDS).toList(),
@@ -469,7 +470,7 @@ public class BoardService {
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {
 		return new CardView.AgentSession(s.id(), s.sessionId(), s.memberName(), s.agent(), !s.closed(), s.summary(),
 				s.lastEventAt(), s.structured(), s.changedFiles().size(), s.testsPassed(), s.testsFailed(),
-				s.durationSeconds(), s.archCheck());
+				s.durationSeconds(), s.archCheck(), s.commit());
 	}
 
 }

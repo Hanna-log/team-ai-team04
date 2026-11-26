@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import dev.teamai.ingest.AgentEventRecorded;
+import dev.teamai.session.HumanCommitRecorded;
 import dev.teamai.session.SessionCardLinkRequested;
 import dev.teamai.session.SessionFilesSettled;
 import dev.teamai.session.SessionOverlapContinued;
@@ -44,6 +45,9 @@ class SessionProjector {
 			List<String> files = e.changedFiles() == null ? List.of() : e.changedFiles();
 			humanWork.upsert(e.memberId(), e.teamId(), String.join("\n", files.stream().distinct().sorted().toList()),
 					e.occurredAt());
+			if (e.commit() != null) {
+				recordCommit(e);
+			}
 			return;
 		}
 		sessions.insertIfAbsent(UUID.randomUUID(), e.teamId(), e.memberId(), e.sessionId(), e.agent(),
@@ -80,6 +84,48 @@ class SessionProjector {
 			String command = e.testCommand() != null ? e.testCommand() : "(테스트 명령)";
 			testRuns.save(new SessionTestRun(session.getId(), command, e.testResult(), e.occurredAt()));
 		}
+	}
+
+	/** 커밋 직전까지 움직인 AI 세션이 같은 파일을 고쳤으면 그 AI 세션의 커밋으로 본다. */
+	static final java.time.Duration AI_COMMIT_WINDOW = java.time.Duration.ofMinutes(30);
+
+	/**
+	 * 직접 작업 커밋 하나를 닫힌 기록 행으로 남긴다. 같은 커밋(재전송)은 한 번만, AI 세션 중 커밋은 AI 세션의 일이라 남기지 않는다.
+	 */
+	private void recordCommit(AgentEventRecorded e) {
+		AgentEventRecorded.Commit c = e.commit();
+		List<String> files = c.files() == null ? List.of() : c.files();
+		if (madeInAiSession(e, files)) {
+			return;
+		}
+		String sessionId = "git-commit-" + c.hash();
+		if (sessions.insertIfAbsent(UUID.randomUUID(), e.teamId(), e.memberId(), sessionId, AgentSession.HUMAN,
+				e.occurredAt()) == 0) {
+			return;
+		}
+		AgentSession row = sessions.lockByMemberAndSessionId(e.memberId(), sessionId)
+			.orElseThrow(() -> new IllegalStateException("직접 작업 기록을 만들지 못했습니다: " + sessionId));
+		row.recordCommit(c.hash(), c.message(), c.branch(), e.occurredAt());
+		for (String path : files) {
+			sessions.upsertGitFile(UUID.randomUUID(), row.getId(), path, e.occurredAt());
+		}
+		publisher.publishEvent(new HumanCommitRecorded(row.getId(), e.teamId(), e.memberId(), c.branch(),
+				List.copyOf(files)));
+	}
+
+	private boolean madeInAiSession(AgentEventRecorded e, List<String> files) {
+		if (files.isEmpty()) {
+			return false;
+		}
+		List<AgentSession> open = sessions.findByMemberIdAndClosedFalseAndAgentNotAndLastEventAtAfter(e.memberId(),
+				AgentSession.HUMAN, e.occurredAt().minus(AI_COMMIT_WINDOW));
+		if (open.isEmpty()) {
+			return false;
+		}
+		java.util.Set<String> commitFiles = java.util.Set.copyOf(files);
+		return sessions.findFiles(open.stream().map(AgentSession::getId).toList())
+			.stream()
+			.anyMatch(f -> commitFiles.contains(f.getPath()));
 	}
 
 }

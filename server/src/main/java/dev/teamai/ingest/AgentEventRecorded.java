@@ -11,7 +11,20 @@ import java.util.UUID;
  */
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
-		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds, ArchCheck archCheck) {
+		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds, ArchCheck archCheck,
+		Commit commit) {
+
+	/** 직접 작업 커밋({@link #HUMAN_WORK}의 커밋에서만 있음). 메시지·브랜치는 이미 가려져 있다. */
+	public record Commit(String hash, String message, String branch, List<String> files) {
+	}
+
+	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
+			String agent, Instant occurredAt, String toolName, String filePath, String testCommand,
+			String testResult, List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds,
+			ArchCheck archCheck) {
+		this(eventPk, teamId, memberId, sessionId, eventType, agent, occurredAt, toolName, filePath, testCommand,
+				testResult, changedFiles, cardId, overlapContinuedCardIds, archCheck, null);
+	}
 
 	/** 아키텍처 검사 결과({@link #ARCH_CHECK} 이벤트에서만 있음). 요약은 이미 가려져 있다. */
 	public record ArchCheck(String result, String summary, long durationMs, String kind) {

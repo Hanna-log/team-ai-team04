@@ -79,7 +79,7 @@ public class EventService {
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
-					changedFiles(e), cardId(e), overlapContinuedCards(e), archCheck(e)));
+					changedFiles(e), cardId(e), overlapContinuedCards(e), archCheck(e), commit(e)));
 			List<RuleFilesReported.File> rules = ruleFiles(e);
 			if (!rules.isEmpty()) {
 				publisher.publishEvent(new RuleFilesReported(saved.getTeamId(), saved.getMemberId(),
@@ -192,6 +192,24 @@ public class EventService {
 				.mask(raw.length() > MAX_RULE_CONTENT ? raw.substring(0, MAX_RULE_CONTENT) : raw);
 			return new RuleFilesReported.File(path, content == null ? "" : content, cut);
 		}).filter(f -> f != null).toList();
+	}
+
+	/** 커밋은 HumanWork 이벤트에서만 받는다. 메시지·브랜치는 서버에서 한 번 더 가리고 자른다. */
+	private static AgentEventRecorded.Commit commit(IncomingEvent e) {
+		if (!AgentEventRecorded.HUMAN_WORK.equals(e.event()) || e.commit() == null) {
+			return null;
+		}
+		IncomingEvent.Commit c = e.commit();
+		String message = c.message() == null ? null : c.message().lines().findFirst().orElse(null);
+		List<String> files = c.files() == null ? List.of()
+				: c.files()
+					.stream()
+					.map(path -> repoRelativePath(path, MAX_TEXT))
+					.filter(path -> path != null && !path.isBlank())
+					.distinct()
+					.toList();
+		return new AgentEventRecorded.Commit(c.hash().toLowerCase(Locale.ROOT), clean(message, 300),
+				clean(c.branch(), 200), files);
 	}
 
 	/** 검사 결과는 ArchCheck 이벤트에서만 받는다. 요약은 서버에서 한 번 더 가리고 500자로 자른다. */

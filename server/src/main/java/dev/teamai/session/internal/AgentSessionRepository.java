@@ -27,6 +27,10 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 	int insertIfAbsent(@Param("id") UUID id, @Param("teamId") UUID teamId, @Param("memberId") UUID memberId,
 			@Param("sessionId") String sessionId, @Param("agent") String agent, @Param("at") Instant at);
 
+	/** AI 세션 중 커밋 판정용: 같은 팀원의 끝나지 않은 AI 세션 중 {@code since} 뒤에 움직인 것. */
+	List<AgentSession> findByMemberIdAndClosedFalseAndAgentNotAndLastEventAtAfter(UUID memberId, String agent,
+			Instant since);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from AgentSession s where s.memberId = :memberId and s.sessionId = :sessionId")
 	Optional<AgentSession> lockByMemberAndSessionId(@Param("memberId") UUID memberId,

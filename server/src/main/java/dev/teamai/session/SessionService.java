@@ -276,7 +276,9 @@ public class SessionService {
 					Optional.ofNullable(lastTest.get(s.getId())).map(SessionTestRun::getResult).orElse(null),
 					s.getSummary(), s.getSummaryAt(), files.getOrDefault(s.getId(), List.of()), structured(s),
 					s.getCardId(), Math.max(0, Duration.between(s.getStartedAt(), s.getLastEventAt()).toSeconds()),
-					archCheck(s)))
+					archCheck(s), s.isHuman() && s.getCommitHash() != null
+							? new SessionViews.Commit(s.getCommitHash(), s.getSummary(), s.getCommitBranch())
+							: null))
 			.toList();
 	}
 

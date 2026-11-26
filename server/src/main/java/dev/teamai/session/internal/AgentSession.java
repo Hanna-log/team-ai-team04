@@ -96,7 +96,38 @@ public class AgentSession {
 	@Column(name = "arch_kind")
 	private String archKind;
 
+	@Column(name = "commit_hash")
+	private String commitHash;
+
+	@Column(name = "commit_branch")
+	private String commitBranch;
+
+	/** 직접 작업 커밋 행의 {@code agent} 값. */
+	public static final String HUMAN = "human";
+
 	protected AgentSession() {
+	}
+
+	/** 직접 작업 커밋으로 채운다. 커밋 행은 처음부터 닫혀 있고 요약 칸에 메시지 첫 줄을 둔다. */
+	public void recordCommit(String hash, String message, String branch, Instant at) {
+		this.commitHash = hash;
+		this.commitBranch = branch;
+		this.closed = true;
+		this.endedAt = at;
+		this.summary = message;
+		this.summaryAt = at;
+	}
+
+	public boolean isHuman() {
+		return HUMAN.equals(agent);
+	}
+
+	public String getCommitHash() {
+		return commitHash;
+	}
+
+	public String getCommitBranch() {
+		return commitBranch;
 	}
 
 	/** 더 나중에 돌린 검사 결과만 남긴다(아웃박스로 늦게 온 옛 결과가 덮어쓰지 않게). */

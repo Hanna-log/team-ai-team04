@@ -15,7 +15,21 @@ public final class SessionViews {
 	public record Item(UUID id, String sessionId, UUID memberId, String memberName, String agent, Instant startedAt,
 			Instant endedAt, boolean closed, Instant lastEventAt, int promptCount, int toolCount, int testsPassed,
 			int testsFailed, String lastTestResult, String summary, Instant summaryAt, List<String> changedFiles, StructuredSummary structured,
-			UUID cardId, long durationSeconds, ArchCheckResult archCheck) {
+			UUID cardId, long durationSeconds, ArchCheckResult archCheck, Commit commit) {
+
+		public Item(UUID id, String sessionId, UUID memberId, String memberName, String agent, Instant startedAt,
+				Instant endedAt, boolean closed, Instant lastEventAt, int promptCount, int toolCount, int testsPassed,
+				int testsFailed, String lastTestResult, String summary, Instant summaryAt, List<String> changedFiles,
+				StructuredSummary structured, UUID cardId, long durationSeconds, ArchCheckResult archCheck) {
+			this(id, sessionId, memberId, memberName, agent, startedAt, endedAt, closed, lastEventAt, promptCount,
+					toolCount, testsPassed, testsFailed, lastTestResult, summary, summaryAt, changedFiles, structured,
+					cardId, durationSeconds, archCheck, null);
+		}
+
+		/** AI 세션이 아니라 팀원이 직접 한 커밋('직접 작업')이면 참. */
+		public boolean human() {
+			return commit != null;
+		}
 
 		public Item(UUID id, String sessionId, UUID memberId, String memberName, String agent, Instant startedAt,
 				Instant endedAt, boolean closed, Instant lastEventAt, int promptCount, int toolCount, int testsPassed,
@@ -32,6 +46,10 @@ public final class SessionViews {
 	 * Item: structured는 정해진 칸 요약(옛 자유 문장 요약만 있으면 null), durationSeconds는 시작부터 마지막 활동까지 걸린 시간,
 	 * archCheck는 마지막 아키텍처 검사 결과(검사한 적 없으면 null).
 	 */
+
+	/** 직접 작업 커밋: 짧은 해시, 메시지 첫 줄(가림), 브랜치(없을 수 있음). */
+	public record Commit(String hash, String message, String branch) {
+	}
 
 	public record FileChange(String path, int changeCount, Instant lastChangedAt) {
 	}

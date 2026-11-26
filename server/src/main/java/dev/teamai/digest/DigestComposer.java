@@ -46,7 +46,14 @@ public final class DigestComposer {
 			sessions.forEach(s -> byMember.computeIfAbsent(s.memberName(), k -> new ArrayList<>()).add(s));
 			byMember.forEach((member, list) -> {
 				lines.add("__" + member + "__");
+				List<SessionViews.Item> commits = list.stream().filter(SessionViews.Item::human).toList();
+				if (!commits.isEmpty()) {
+					lines.add(humanWorkLine(commits));
+				}
 				for (SessionViews.Item s : list) {
+					if (s.human()) {
+						continue;
+					}
 					StructuredSummary st = s.structured();
 					if (st != null) {
 						String head = st.headline() != null ? st.headline() : "(한 줄 요약 없음)";
@@ -110,6 +117,20 @@ public final class DigestComposer {
 			parts.add(cur.toString().strip());
 		}
 		cur.setLength(0);
+	}
+
+	static final int MAX_COMMIT_MESSAGES = 3;
+
+	/** 직접 작업 커밋 묶음 한 줄: 커밋 수, 바뀐 파일 수(겹치지 않게), 최근 커밋 메시지 몇 줄. */
+	static String humanWorkLine(List<SessionViews.Item> commits) {
+		long files = commits.stream().flatMap(c -> c.changedFiles().stream()).distinct().count();
+		List<String> messages = commits.stream()
+			.map(c -> c.commit().message() == null || c.commit().message().isBlank() ? "(메시지 없음)"
+					: c.commit().message())
+			.limit(MAX_COMMIT_MESSAGES)
+			.toList();
+		String more = commits.size() > MAX_COMMIT_MESSAGES ? " 외 " + (commits.size() - MAX_COMMIT_MESSAGES) + "개" : "";
+		return "- 직접 작업: 커밋 " + commits.size() + "개, 파일 " + files + "개 — " + String.join(" / ", messages) + more;
 	}
 
 	private static String firstLine(String summary) {
