@@ -185,10 +185,16 @@ public class SessionService {
 			.map(s -> toItems(teamId, List.of(s)).getFirst());
 	}
 
-	/** 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. */
+	/**
+	 * 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. 아직 없는 세션이면 빈 값이고, 다른 팀의 세션이면 404다.
+	 */
 	public Optional<UUID> findOwnSession(Caller caller, String sessionId) {
 		caller.requireMemberKey();
-		return sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId).map(AgentSession::getId);
+		Optional<UUID> own = sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId).map(AgentSession::getId);
+		if (own.isEmpty() && sessions.existsBySessionIdAndTeamIdNot(sessionId, caller.teamId())) {
+			throw ApiException.notFound("세션을 찾을 수 없습니다.");
+		}
+		return own;
 	}
 
 	/** 겹침 계산용: 지정한 작업 카드들에 연결된 세션의 바뀐 파일을 카드별로 모은다. 호출자 검증은 board가 맡는다. */

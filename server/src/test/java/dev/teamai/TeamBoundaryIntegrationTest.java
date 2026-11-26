@@ -107,8 +107,11 @@ class TeamBoundaryIntegrationTest {
 				assertThat(status(c, key)).as("%s %s", c.method(), c.path()).isIn(403, 404);
 			}
 		}
-		// 훅용 겹침 조회는 키 주인의 세션만 찾으므로 남의 세션이면 빈 목록이다(훅이 아직 없는 세션에도 부르기 때문).
-		assertThat(call(HttpMethod.GET, "/v1/sessions/" + bSession + "/overlaps", aMemberKey, null, List.class))
+		// 훅용 겹침 조회: 다른 팀 세션이면 404, 아직 없는 세션이면 빈 목록이다(훅이 세션 시작 전에도 부르기 때문).
+		assertThat(status(new Call(HttpMethod.GET, "/v1/sessions/" + bSession + "/overlaps", null), aMemberKey))
+			.isEqualTo(404);
+		assertThat(call(HttpMethod.GET, "/v1/sessions/new-" + UUID.randomUUID() + "/overlaps", aMemberKey, null,
+				List.class))
 			.isEmpty();
 		// 나팀 데이터는 그대로다.
 		assertThat(call(HttpMethod.GET, "/api/cards/" + bCard.id() + "/thread", bKey, null, Map.class).toString())
