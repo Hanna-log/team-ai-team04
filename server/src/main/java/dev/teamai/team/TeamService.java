@@ -78,6 +78,16 @@ public class TeamService {
 		return new TeamInfo.IssuedKey(member.getId(), member.getName(), raw, now);
 	}
 
+	/** 팀 키를 다시 발급한다. 옛 팀 키는 바로 쓸 수 없고, 새 키 원문은 이 응답에서 한 번만 보인다. */
+	@Transactional
+	public TeamInfo.Created reissueTeamKey(UUID teamId) {
+		Team team = requireTeamExists(teamId);
+		String teamKey = Keys.newTeamKey();
+		team.changeTeamKeyHash(Keys.hash(teamKey));
+		teams.saveAndFlush(team);
+		return new TeamInfo.Created(team.getId(), team.getName(), team.getCreatedAt(), teamKey);
+	}
+
 	public TeamInfo team(UUID teamId) {
 		Team team = requireTeamExists(teamId);
 		return new TeamInfo(team.getId(), team.getName(), team.getCreatedAt());

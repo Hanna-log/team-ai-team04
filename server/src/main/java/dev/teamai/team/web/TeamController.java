@@ -88,6 +88,15 @@ class TeamController {
 		return teams.addMember(teamId, request.name(), request.agent());
 	}
 
+	/** 팀 키 다시 발급(팀 키 전용). 옛 팀 키는 바로 401이 된다. */
+	@PostMapping("/api/teams/{teamId}/team-key")
+	@ResponseStatus(HttpStatus.CREATED)
+	TeamInfo.Created reissueTeamKey(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.resolve(auth).requireTeamKey(teamId);
+		return teams.reissueTeamKey(teamId);
+	}
+
 	@PostMapping("/api/teams/{teamId}/members/{memberId}/keys")
 	@ResponseStatus(HttpStatus.CREATED)
 	TeamInfo.IssuedKey issueKey(@PathVariable UUID teamId, @PathVariable UUID memberId,

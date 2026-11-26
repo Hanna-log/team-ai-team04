@@ -1,0 +1,180 @@
+package dev.teamai;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+
+import dev.teamai.board.CardView;
+import dev.teamai.ingest.IncomingEvent;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 팀 경계 교차 점검: 한 팀의 키(팀 키·기록 키)로 다른 팀의 API를 부르면 모두 403이나 404여야 한다.
+ * 새 API를 만들면 {@link #otherTeamApis} 목록에 더한다. 키를 다시 발급하면 옛 키는 바로 401이다.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class TeamBoundaryIntegrationTest {
+
+	@LocalServerPort
+	int port;
+
+	RestClient http;
+
+	@BeforeEach
+	void setUp() {
+		http = RestClient.builder().baseUrl("http://localhost:" + port).build();
+	}
+
+	record Call(HttpMethod method, String path, Object body) {
+	}
+
+	@Test
+	void keysOfOneTeamCannotReachAnyApiOfAnotherTeam() {
+		TeamInfo.Created a = createTeam("가팀");
+		String aMemberKey = issueKey(a, addMember(a, "가팀원"));
+
+		TeamInfo.Created b = createTeam("나팀");
+		MemberInfo bMember = addMember(b, "나팀원");
+		String bKey = issueKey(b, bMember);
+		CardView bCard = call(HttpMethod.POST, "/api/teams/" + b.id() + "/cards", b.teamKey(),
+				Map.of("title", "나팀 카드", "assigneeId", bMember.id()), CardView.class);
+		String bSession = "b-" + UUID.randomUUID();
+		call(HttpMethod.POST, "/v1/events", bKey, new IncomingEvent("e-" + bSession, "SessionStart", "claude-code",
+				bSession, Instant.now(), null, null, null, null, null, null, null, null), Map.class);
+		List<?> bSessions = call(HttpMethod.GET, "/api/teams/" + b.id() + "/sessions", b.teamKey(), null, List.class);
+		Object bSessionRowId = ((Map<?, ?>) bSessions.getFirst()).get("id");
+		Map<?, ?> bComment = call(HttpMethod.POST, "/api/cards/" + bCard.id() + "/comments", bKey,
+				Map.of("body", "나팀 댓글"), Map.class);
+		Object bCommentId = bComment.get("id");
+
+		List<Call> otherTeamApis = List.of(
+				// 팀·팀원·키
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/members", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members", Map.of("name", "침입", "agent", "codex")),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members/" + bMember.id() + "/keys", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/team-key", null),
+				// 조회: 세션·기록
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/sessions", null),
+				new Call(HttpMethod.GET, "/api/sessions/" + bSessionRowId, null),
+				// 쓰기: 세션 요약
+				new Call(HttpMethod.POST, "/v1/sessions/" + bSession + "/summary", Map.of("summary", "남의 요약")),
+				// 카드(인수인계는 카드 조회·담당자 바꾸기에 실린다)
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/cards", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/cards", Map.of("title", "침입 카드")),
+				new Call(HttpMethod.GET, "/api/cards/" + bCard.id(), null),
+				new Call(HttpMethod.PATCH, "/api/cards/" + bCard.id() + "/status", Map.of("status", "DONE")),
+				new Call(HttpMethod.PATCH, "/api/cards/" + bCard.id() + "/assignee", Map.of("assigneeId", bMember.id())),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/cards/by-number/" + bCard.number() + "/pr-summary",
+						null),
+				// 댓글
+				new Call(HttpMethod.GET, "/api/cards/" + bCard.id() + "/thread", null),
+				new Call(HttpMethod.POST, "/api/cards/" + bCard.id() + "/comments", Map.of("body", "침입 댓글")),
+				new Call(HttpMethod.PATCH, "/api/comments/" + bCommentId, Map.of("body", "고침")),
+				new Call(HttpMethod.DELETE, "/api/comments/" + bCommentId, null),
+				// 지금 작업 중
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/working-now", null),
+				// 알림 설정
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/alerts", null),
+				new Call(HttpMethod.PATCH, "/api/teams/" + b.id() + "/alerts", Map.of("overlap", false)),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/alerts/test", null),
+				// 다이제스트
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/digest", null),
+				new Call(HttpMethod.PATCH, "/api/teams/" + b.id() + "/digest", Map.of("enabled", false)),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/digest/test", null),
+				// 공용 규칙
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/rules", null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/rules/history?path=CLAUDE.md", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/rules/versions/" + UUID.randomUUID() + "/approve",
+						null));
+
+		for (String key : List.of(a.teamKey(), aMemberKey)) {
+			for (Call c : otherTeamApis) {
+				assertThat(status(c, key)).as("%s %s", c.method(), c.path()).isIn(403, 404);
+			}
+		}
+		// 훅용 겹침 조회는 키 주인의 세션만 찾으므로 남의 세션이면 빈 목록이다(훅이 아직 없는 세션에도 부르기 때문).
+		assertThat(call(HttpMethod.GET, "/v1/sessions/" + bSession + "/overlaps", aMemberKey, null, List.class))
+			.isEmpty();
+		// 나팀 데이터는 그대로다.
+		assertThat(call(HttpMethod.GET, "/api/cards/" + bCard.id() + "/thread", bKey, null, Map.class).toString())
+			.contains("나팀 댓글")
+			.doesNotContain("침입");
+	}
+
+	@Test
+	void reissuedKeysMakeOldKeysUnauthorizedImmediately() {
+		TeamInfo.Created team = createTeam("재발급팀");
+		MemberInfo member = addMember(team, "재발급원");
+		String oldMemberKey = issueKey(team, member);
+		assertThat(status(new Call(HttpMethod.GET, "/api/me", null), oldMemberKey)).isEqualTo(200);
+
+		String newMemberKey = issueKey(team, member);
+		assertThat(status(new Call(HttpMethod.GET, "/api/me", null), oldMemberKey)).isEqualTo(401);
+		assertThat(status(new Call(HttpMethod.POST, "/v1/events", new IncomingEvent("e-" + UUID.randomUUID(),
+				"SessionStart", "claude-code", "s-" + UUID.randomUUID(), Instant.now(), null, null, null, null, null,
+				null, null, null)), oldMemberKey)).isEqualTo(401);
+		assertThat(status(new Call(HttpMethod.GET, "/api/me", null), newMemberKey)).isEqualTo(200);
+
+		TeamInfo.Created reissued = call(HttpMethod.POST, "/api/teams/" + team.id() + "/team-key", team.teamKey(), null,
+				TeamInfo.Created.class);
+		assertThat(reissued.teamKey()).startsWith("tai_t_").isNotEqualTo(team.teamKey());
+		assertThat(status(new Call(HttpMethod.GET, "/api/teams/" + team.id() + "/members", null), team.teamKey()))
+			.isEqualTo(401);
+		assertThat(status(new Call(HttpMethod.GET, "/api/teams/" + team.id() + "/members", null), reissued.teamKey()))
+			.isEqualTo(200);
+		// 기록 키는 팀 키를 다시 발급할 수 없다.
+		assertThat(status(new Call(HttpMethod.POST, "/api/teams/" + team.id() + "/team-key", null), newMemberKey))
+			.isEqualTo(403);
+	}
+
+	private int status(Call c, String key) {
+		var spec = http.method(c.method()).uri(c.path()).header(HttpHeaders.AUTHORIZATION, "Bearer " + key);
+		if (c.body() != null) {
+			spec = spec.contentType(MediaType.APPLICATION_JSON).body(c.body());
+		}
+		return spec.exchange((req, res) -> res.getStatusCode().value());
+	}
+
+	private TeamInfo.Created createTeam(String name) {
+		return call(HttpMethod.POST, "/api/teams", null, Map.of("name", name + "-" + UUID.randomUUID()),
+				TeamInfo.Created.class);
+	}
+
+	private MemberInfo addMember(TeamInfo.Created team, String name) {
+		return call(HttpMethod.POST, "/api/teams/" + team.id() + "/members", team.teamKey(),
+				Map.of("name", name, "agent", "claude-code"), MemberInfo.class);
+	}
+
+	private String issueKey(TeamInfo.Created team, MemberInfo member) {
+		return call(HttpMethod.POST, "/api/teams/" + team.id() + "/members/" + member.id() + "/keys", team.teamKey(),
+				null, TeamInfo.IssuedKey.class)
+			.key();
+	}
+
+	private <T> T call(HttpMethod method, String path, String key, Object body, Class<T> type) {
+		var spec = http.method(method).uri(path);
+		if (key != null) {
+			spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + key);
+		}
+		if (body != null) {
+			spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
+		}
+		return spec.retrieve().body(type);
+	}
+
+}

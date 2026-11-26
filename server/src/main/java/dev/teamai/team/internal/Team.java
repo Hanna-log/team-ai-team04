@@ -42,6 +42,10 @@ public class Team {
 		return name;
 	}
 
+	public void changeTeamKeyHash(String teamKeyHash) {
+		this.teamKeyHash = teamKeyHash;
+	}
+
 	public Instant getCreatedAt() {
 		return createdAt;
 	}

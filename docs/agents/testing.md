@@ -11,6 +11,7 @@
 
 ### `team-ai` 기본 이음새
 - **서버 (`server/`)**: 공개 HTTP 엔드포인트(`RestClient`) + Testcontainers PostgreSQL(`postgres:17`) 통합 테스트(`TeamAiIntegrationTest`), 그리고 독립된 공개 유틸·아키텍처 경계(`SecretMaskerTest`, `ArchitectureTest`). 동작 검증은 DB 테이블 직접 조회 대신 공개 조회 API 응답으로 확인한다(단, "원문이 DB에 `NULL`로 남는지", "키 원문 대신 해시만 저장되는지"처럼 부재 자체가 보안 요구사항인 경우만 예외로 DB를 확인한다).
+- **팀 경계**: 새 API(`/api/**`, `/v1/**`)를 만들면 `TeamBoundaryIntegrationTest`의 다른 팀 API 목록에 한 줄 더해, 다른 팀 키로 부르면 403이나 404가 나는지 확인한다.
 - **훅 (`.teamai/hooks/`)**: `.teamai/hooks/send.sh` 또는 `.teamai/hooks/block-dangerous-git.sh`의 표준 입력(`stdin`)에 에이전트 훅 형식의 샘플 JSON을 파이프로 넣어 종료 코드, 마스킹 결과, 아웃박스(`.teamai/outbox.jsonl`) 적재·재전송, 차단 메시지(`stderr`)를 확인한다.
 - **웹 (`web/`)**: Vitest + Testing Library로 팀원이 보는 화면 렌더링과 상호작용을 검증하며, 네트워크 경계(`fetch` / `api`)만 모킹한다.
 
