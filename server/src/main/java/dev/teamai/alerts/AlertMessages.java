@@ -53,6 +53,14 @@ final class AlertMessages {
 		return withLink("🚨 " + member.call() + "의 세션이 " + checkName + " 실패인 채로 끝났어요" + where + ".", link);
 	}
 
+	/** 카드 댓글 멘션: 댓글 앞부분(비밀은 이미 가림, 100자까지)은 인용으로 붙인다. */
+	static String mention(Person target, String authorName, int cardNumber, String cardTitle, String excerpt,
+			String link) {
+		String quote = excerpt == null ? "" : excerpt.replace('`', '\'').replace("@", "@​");
+		return withLink("💬 " + target.call() + " " + subject(authorName) + " #" + cardNumber + " " + cardTitle
+				+ " 카드 댓글에서 불렀어요.\n> " + quote, link);
+	}
+
 	static String files(List<String> files) {
 		String shown = files.stream().limit(MAX_FILES).map(f -> "`" + f.replace('`', '\'') + "`").collect(Collectors.joining(", "));
 		return files.size() > MAX_FILES ? shown + " 외 " + (files.size() - MAX_FILES) + "개" : shown;

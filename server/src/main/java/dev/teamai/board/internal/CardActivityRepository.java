@@ -13,4 +13,6 @@ public interface CardActivityRepository extends JpaRepository<CardActivity, UUID
 
 	List<CardActivity> findByCardIdInOrderByOccurredAtDesc(Collection<UUID> cardIds);
 
+	List<CardActivity> findByCardIdAndKindOrderByOccurredAtAsc(UUID cardId, String kind);
+
 }

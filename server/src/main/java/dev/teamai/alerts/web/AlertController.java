@@ -29,7 +29,7 @@ class AlertController {
 		this.teams = teams;
 	}
 
-	record SaveRequest(Boolean overlap, Boolean rules, Boolean check) {
+	record SaveRequest(Boolean overlap, Boolean rules, Boolean check, Boolean mention) {
 	}
 
 	@GetMapping("/api/teams/{teamId}/alerts")
@@ -41,7 +41,8 @@ class AlertController {
 	@PatchMapping("/api/teams/{teamId}/alerts")
 	AlertSettingView save(@PathVariable UUID teamId, @RequestBody SaveRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		return alerts.save(teams.resolve(auth), teamId, request.overlap(), request.rules(), request.check());
+		return alerts.save(teams.resolve(auth), teamId, request.overlap(), request.rules(), request.check(),
+				request.mention());
 	}
 
 	@PostMapping("/api/teams/{teamId}/alerts/test")

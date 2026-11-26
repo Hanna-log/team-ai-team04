@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import dev.teamai.board.BoardService;
 import dev.teamai.board.CardStatus;
+import dev.teamai.board.CardThread;
+import dev.teamai.board.CardThreadService;
 import dev.teamai.board.CardView;
 import dev.teamai.board.WorkingNowView;
 import dev.teamai.team.TeamService;
@@ -33,9 +36,12 @@ class BoardController {
 
 	private final TeamService teams;
 
-	BoardController(BoardService board, TeamService teams) {
+	private final CardThreadService threads;
+
+	BoardController(BoardService board, TeamService teams, CardThreadService threads) {
 		this.board = board;
 		this.teams = teams;
+		this.threads = threads;
 	}
 
 	record CreateCardRequest(@NotBlank @Size(max = 200) String title, @Size(max = 4000) String description,
@@ -54,10 +60,44 @@ class BoardController {
 		return board.list(teams.resolve(auth), teamId);
 	}
 
+	/** 카드 하나. 기록 키로 읽으면 다음 AI 세션에 넣을 최근 댓글({@code recentComments})이 붙는다(훅이 세션 시작 때 읽는다). */
 	@GetMapping("/api/cards/{cardId}")
 	CardView get(@PathVariable UUID cardId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		return board.get(teams.resolve(auth), cardId);
+		return threads.cardWithContext(teams.resolve(auth), cardId);
+	}
+
+	record CommentRequest(@NotNull @Size(max = 4000) String body) {
+	}
+
+	/** 카드 대화: 자동 항목과 댓글을 시간순으로. 같은 팀의 팀 키와 기록 키 모두 읽는다. */
+	@GetMapping("/api/cards/{cardId}/thread")
+	CardThread thread(@PathVariable UUID cardId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return threads.thread(teams.resolve(auth), cardId);
+	}
+
+	/** 댓글 쓰기. 기록 키만 쓴다. */
+	@PostMapping("/api/cards/{cardId}/comments")
+	@ResponseStatus(HttpStatus.CREATED)
+	CardThread.Comment comment(@PathVariable UUID cardId, @Valid @RequestBody CommentRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return threads.write(teams.resolve(auth), cardId, request.body());
+	}
+
+	/** 댓글 고치기. 쓴 사람의 기록 키만. */
+	@PatchMapping("/api/comments/{commentId}")
+	CardThread.Comment editComment(@PathVariable UUID commentId, @Valid @RequestBody CommentRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return threads.edit(teams.resolve(auth), commentId, request.body());
+	}
+
+	/** 댓글 지우기. 쓴 사람의 기록 키만. */
+	@DeleteMapping("/api/comments/{commentId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void deleteComment(@PathVariable UUID commentId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		threads.delete(teams.resolve(auth), commentId);
 	}
 
 	/** 세션 종료 훅이 경고를 띄우려고 읽는다. 세션 주인의 기록 키만 쓸 수 있다. */

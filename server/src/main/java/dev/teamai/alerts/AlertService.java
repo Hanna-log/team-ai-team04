@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import dev.teamai.alerts.AlertMessages.Person;
 import dev.teamai.alerts.internal.AlertSetting;
 import dev.teamai.alerts.internal.AlertSettingRepository;
+import dev.teamai.board.CardCommentMentioned;
 import dev.teamai.board.OverlapTargets;
 import dev.teamai.common.ApiException;
 import dev.teamai.digest.DigestService;
@@ -116,10 +117,15 @@ public class AlertService implements DisposableBean {
 	}
 
 	public AlertSettingView save(Caller caller, UUID teamId, Boolean overlap, Boolean rules, Boolean check) {
+		return save(caller, teamId, overlap, rules, check, null);
+	}
+
+	public AlertSettingView save(Caller caller, UUID teamId, Boolean overlap, Boolean rules, Boolean check,
+			Boolean mention) {
 		caller.requireTeamKey(teamId);
 		AlertSetting saved = tx.execute(st -> {
 			AlertSetting s = settings.findById(teamId).orElseGet(() -> new AlertSetting(teamId, clock.instant()));
-			s.update(overlap, rules, check, clock.instant());
+			s.update(overlap, rules, check, mention, clock.instant());
 			return settings.save(s);
 		});
 		return view(teamId, saved);
@@ -142,7 +148,29 @@ public class AlertService implements DisposableBean {
 
 	private AlertSettingView view(UUID teamId, AlertSetting s) {
 		return new AlertSettingView(s.isOverlapEnabled(), s.isRulesEnabled(), s.isCheckEnabled(),
-				digests.webhookUrl(teamId).isPresent());
+				s.isMentionEnabled(), digests.webhookUrl(teamId).isPresent());
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+	void on(CardCommentMentioned e) {
+		background(() -> mentioned(e));
+	}
+
+	/** 카드 댓글의 @이름: 불린 팀원마다 한 메시지(아이디가 있으면 @), 댓글 앞부분과 카드 링크. */
+	void mentioned(CardCommentMentioned e) {
+		Optional<String> url = digests.webhookUrl(e.teamId());
+		if (url.isEmpty() || !enabled(e.teamId()).isMentionEnabled()) {
+			return;
+		}
+		Map<UUID, MemberInfo> members = members(e.teamId());
+		String link = link("?tab=board&card=" + e.cardNumber());
+		for (UUID id : e.mentionedMemberIds()) {
+			MemberInfo m = members.get(id);
+			if (m != null) {
+				send(e.teamId(), url.get(), AlertMessages.mention(person(m), e.authorName(), e.cardNumber(),
+						e.cardTitle(), e.excerpt(), link), m.discordUserId());
+			}
+		}
 	}
 
 	// ---- 이벤트 받기: 커밋 뒤, 뒤에서 ----

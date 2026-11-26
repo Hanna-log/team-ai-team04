@@ -26,6 +26,9 @@ public class AlertSetting {
 	@Column(name = "check_enabled", nullable = false)
 	private boolean checkEnabled;
 
+	@Column(name = "mention_enabled", nullable = false)
+	private boolean mentionEnabled;
+
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
@@ -37,7 +40,19 @@ public class AlertSetting {
 		this.overlapEnabled = true;
 		this.rulesEnabled = true;
 		this.checkEnabled = true;
+		this.mentionEnabled = true;
 		this.updatedAt = now;
+	}
+
+	public void update(Boolean overlap, Boolean rules, Boolean check, Boolean mention, Instant now) {
+		if (mention != null) {
+			mentionEnabled = mention;
+		}
+		update(overlap, rules, check, now);
+	}
+
+	public boolean isMentionEnabled() {
+		return mentionEnabled;
 	}
 
 	public void update(Boolean overlap, Boolean rules, Boolean check, Instant now) {
