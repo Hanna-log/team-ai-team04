@@ -128,10 +128,10 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 
 IntelliJ IDEA **2025.3 이상**에서 겹침 경고를 보고, 저장하지 않았거나 git 명령 없이 고치는 중인 파일 경로(내용은 보내지 않음)를 서버에 알립니다. 구조와 배포 방식은 [ADR 0011](docs/adr/0011-intellij-plugin.md)입니다.
 
-1. 확장 zip 만들기(저장소 맨 위에서): `./gradlew -p ide/intellij buildPlugin` → `ide/intellij/build/distributions/team-ai-intellij-0.1.0.zip`
+1. 확장 zip 만들기(저장소 맨 위에서): `./gradlew -p ide/intellij buildPlugin` → `ide/intellij/build/distributions/team-ai-intellij-0.2.0.zip`
 2. 팀원은 받은 zip을 **Settings → Plugins → 톱니(⚙) → Install Plugin from Disk…**로 고르고 IDE를 다시 시작합니다(마켓플레이스 없음).
 3. 따로 설정할 것은 없습니다. 프로젝트의 `.teamai/key`(위 3번의 기록 키)와 `.teamai/local.json`의 `serverUrl`을 그대로 읽고, 웹 주소가 서버와 다르면 `"webUrl"`(예: `"webUrl": "http://localhost:5174"`)을 꼭 넣습니다. 경고 띠의 '지금 작업 중 보기'와 상태 표시줄이 이 주소의 `/?tab=now`를 엽니다(없으면 서버 주소, 서버가 `:8080`이면 `:5173`). 키가 없는 프로젝트에서는 아무것도 하지 않습니다.
-4. 보이는 것: 연 파일을 다른 팀원이 작업 중이면 코드 위 경고 띠(카드 범위로만 걸리면 "카드 범위에 포함"), 아래 상태 표시줄 `team-ai · 작업 중 N명 · 겹침 M`(누르면 웹 '지금 작업 중'). 보내는 것: 편집이 있을 때만 1분에 한 번 `HumanWork`(`sessionId: ide-editing`, 저장소 안·`.gitignore` 밖 파일 경로만). 서버는 이 기록을 겹침·작업 전 경고·지금 작업 중에만 쓰고 5분 동안 새 보고가 없으면 뺍니다(팀 기록 줄은 커밋만).
+4. 보이는 것: 연 파일을 다른 팀원이 작업 중이면 코드 위 경고 띠(카드 범위로만 걸리면 "카드 범위에 포함"), 아래 상태 표시줄 `team-ai · 작업 중 N명 · 겹침 M`(누르면 웹 '지금 작업 중'). 0.2.0부터: 다른 팀원이 작업 중인 파일을 처음 고치면 오른쪽 아래 풍선 알림이 파일마다 한 번 뜨고('지금 작업 중 보기', '이 프로젝트에서 다시 묻지 않기'), 프로젝트 트리의 파일 이름 옆에 `김예준 · AI`·`팀원B · 직접`·`김예준 외 1명`처럼 지금 작업 중인 사람이 보입니다(카드 예정 범위는 트리에 표시하지 않고, 나와 겹치는 파일은 주황색). 보내는 것: 편집이 있을 때만 1분에 한 번 `HumanWork`(`sessionId: ide-editing`, 저장소 안·`.gitignore` 밖 파일 경로만). 서버는 이 기록을 겹침·작업 전 경고·지금 작업 중에만 쓰고 5분 동안 새 보고가 없으면 뺍니다(팀 기록 줄은 커밋만).
 5. 확인용 샌드박스 IDE: `./gradlew -p ide/intellij runIde`(이 컴퓨터의 IntelliJ 설정은 건드리지 않음), 검사: `./gradlew -p ide/intellij test verifyPlugin`.
 
 ### 실시간 디스코드 알림

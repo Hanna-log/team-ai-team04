@@ -6,11 +6,19 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.intellij.ide.BrowserUtil;
+import com.intellij.ide.projectView.ProjectView;
+import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.notification.Notification;
+import com.intellij.notification.NotificationAction;
+import com.intellij.notification.NotificationGroupManager;
+import com.intellij.notification.NotificationType;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ReadAction;
@@ -29,12 +37,14 @@ import com.intellij.openapi.wm.WindowManager;
 import com.intellij.ui.EditorNotifications;
 import com.intellij.util.concurrency.AppExecutorUtil;
 
+import dev.teamai.intellij.core.Balloons;
 import dev.teamai.intellij.core.EditBatcher;
 import dev.teamai.intellij.core.HiddenFiles;
 import dev.teamai.intellij.core.RepoPaths;
 import dev.teamai.intellij.core.TeamAiClient;
 import dev.teamai.intellij.core.TeamAiConfig;
 import dev.teamai.intellij.core.Texts;
+import dev.teamai.intellij.core.TreeBadges;
 import dev.teamai.intellij.core.WorkingNow;
 
 /**
@@ -63,6 +73,18 @@ public final class TeamAiService implements Disposable {
 	private volatile TeamAiClient.Me me;
 
 	private volatile String statusText = Texts.DISCONNECTED;
+
+	static final String NOTIFICATION_GROUP = "team-ai";
+
+	static final String MUTED_KEY = "teamai.balloon.muted";
+
+	private final Balloons balloons = new Balloons();
+
+	private final Set<String> myEdited = ConcurrentHashMap.newKeySet();
+
+	private volatile WorkingNow view;
+
+	private volatile Map<String, TreeBadges.Badge> badges = Map.of();
 
 	private ScheduledFuture<?> poll;
 
@@ -98,6 +120,7 @@ public final class TeamAiService implements Disposable {
 					String rel = relative(file);
 					if (rel != null) {
 						edits.edited(rel);
+						firstEdit(rel);
 					}
 				}
 			}
@@ -157,7 +180,10 @@ public final class TeamAiService implements Disposable {
 				setStatus(Texts.DISCONNECTED);
 				return;
 			}
-			setStatus(Texts.status(client.workingNow(me.teamId(), null)));
+			WorkingNow latest = client.workingNow(me.teamId(), null);
+			view = latest;
+			setStatus(Texts.status(latest));
+			updateBadges();
 			VirtualFile[] open = ReadAction.compute(() -> project.isDisposed() ? new VirtualFile[0]
 					: FileEditorManager.getInstance(project).getSelectedFiles());
 			for (VirtualFile f : open) {
@@ -175,6 +201,62 @@ public final class TeamAiService implements Disposable {
 			setStatus(Texts.DISCONNECTED);
 			LOG.debug("team-ai 서버에 닿지 않음: " + e.getClass().getSimpleName());
 		}
+	}
+
+	/** 프로젝트 트리 표시. 저장소 밖 파일이나 표시할 사람이 없으면 null. 받아 둔 표만 본다. */
+	public TreeBadges.Badge badge(VirtualFile file) {
+		if (badges.isEmpty() || project.getBasePath() == null || file.isDirectory() || !file.isInLocalFileSystem()) {
+			return null;
+		}
+		Path base = Path.of(project.getBasePath()).toAbsolutePath().normalize();
+		Path p = file.toNioPath().toAbsolutePath().normalize();
+		return p.startsWith(base) ? badges.get(base.relativize(p).toString().replace('\\', '/')) : null;
+	}
+
+	/** 처음 고친 파일이 다른 팀원 작업과 겹치면 풍선을 한 번 띄운다(EDT, 받아 둔 목록만 본다). */
+	private void firstEdit(String rel) {
+		boolean newlyEdited = myEdited.add(rel);
+		TeamAiClient.Me who = me;
+		if (who == null) {
+			return;
+		}
+		if (newlyEdited && badges.containsKey(rel)) {
+			AppExecutorUtil.getAppExecutorService().execute(this::updateBadges);
+		}
+		boolean muted = PropertiesComponent.getInstance(project).getBoolean(MUTED_KEY, false);
+		balloons.firstEdit(rel, view, who.memberId(), muted).ifPresent(this::showBalloon);
+	}
+
+	private void showBalloon(Balloons.Balloon balloon) {
+		Notification n = NotificationGroupManager.getInstance()
+			.getNotificationGroup(NOTIFICATION_GROUP)
+			.createNotification("team-ai", balloon.text(),
+					balloon.planned() ? NotificationType.INFORMATION : NotificationType.WARNING);
+		String page = workingNowPage();
+		if (page != null) {
+			n.addAction(NotificationAction.createSimple("지금 작업 중 보기", () -> BrowserUtil.browse(page)));
+		}
+		n.addAction(NotificationAction.createSimpleExpiring("이 프로젝트에서 다시 묻지 않기",
+				() -> PropertiesComponent.getInstance(project).setValue(MUTED_KEY, true)));
+		n.notify(project);
+	}
+
+	/** '지금 작업 중' 표가 달라졌을 때만 트리를 다시 그린다. */
+	private void updateBadges() {
+		TeamAiClient.Me who = me;
+		if (who == null) {
+			return;
+		}
+		Map<String, TreeBadges.Badge> next = TreeBadges.of(view, who.memberId(), Set.copyOf(myEdited));
+		if (!TreeBadges.changed(badges, next)) {
+			return;
+		}
+		badges = next;
+		ApplicationManager.getApplication().invokeLater(() -> {
+			if (!project.isDisposed()) {
+				ProjectView.getInstance(project).refresh();
+			}
+		});
 	}
 
 	private void lookupQuietly(String rel) {

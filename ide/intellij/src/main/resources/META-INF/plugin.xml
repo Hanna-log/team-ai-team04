@@ -8,6 +8,8 @@
     <ul>
       <li>연 파일을 다른 팀원이 지금 작업 중이면 코드 위에 경고 띠를 띄웁니다.</li>
       <li>아래 상태 표시줄에 작업 중 인원과 겹침 수를 보입니다.</li>
+      <li>다른 팀원이 작업 중인 파일을 처음 고치면 오른쪽 아래에 풍선 알림을 한 번 띄웁니다.</li>
+      <li>프로젝트 트리의 파일 이름 옆에 지금 작업 중인 사람을 보입니다(나와 겹치면 경고 색).</li>
       <li>고치는 중인 파일 경로(내용 제외)를 1분에 한 번 팀 서버로 보냅니다.</li>
     </ul>
     설정은 프로젝트의 .teamai/key 와 .teamai/local.json 을 그대로 읽습니다.
@@ -20,6 +22,8 @@
         <editorNotificationProvider implementation="dev.teamai.intellij.TeamAiBannerProvider"/>
         <statusBarWidgetFactory id="dev.teamai.status" implementation="dev.teamai.intellij.TeamAiStatusWidgetFactory"
                                 order="first"/>
+        <projectViewNodeDecorator implementation="dev.teamai.intellij.TeamAiTreeDecorator"/>
+        <notificationGroup id="team-ai" displayType="BALLOON"/>
     </extensions>
 
     <projectListeners>
