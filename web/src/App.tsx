@@ -29,13 +29,19 @@ const NAV_ITEMS: readonly NavItem<Tab>[] = [
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
 ];
 
+const LINKABLE_TABS: readonly Tab[] = ['now', 'board', 'rules'];
+
+function linkedTab(): Tab | null {
+  const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+  return t && LINKABLE_TABS.includes(t) ? t : null;
+}
+
 export function App() {
   const [accessKey, setAccessKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
-  // IntelliJ 확장 등이 `?tab=now`로 '지금 작업 중' 화면을 바로 연다.
-  const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).get('tab') === 'now' ? 'now' : 'timeline');
+  // IntelliJ 확장(`?tab=now`)과 디스코드 알림 링크(`?tab=board`·`?tab=rules`)가 화면을 바로 연다.
+  const [tab, setTab] = useState<Tab>(() => linkedTab() ?? 'timeline');
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
   const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
   const [rulePath, setRulePath] = useState<string | null>(null);
@@ -50,7 +56,7 @@ export function App() {
     setMe(profile);
     setMembers(memberList);
     setConnectError(null);
-    setTab(profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'timeline');
+    setTab(profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : linkedTab() ?? 'timeline');
   }, []);
 
   useEffect(() => {

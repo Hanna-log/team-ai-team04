@@ -2,6 +2,7 @@ import type {
   RuleApproval,
   RulesOverview,
   RuleVersion,
+  AlertSetting,
   DigestSetting,
   DigestSettingInput,
   AgentType,
@@ -138,6 +139,18 @@ export const api = {
   },
   testDigest(teamId: string, teamKey: string): Promise<{ messages: number }> {
     return request<{ messages: number }>(`/api/teams/${teamId}/digest/test`, { method: 'POST' }, teamKey);
+  },
+  getAlerts(teamId: string, teamKey: string): Promise<AlertSetting> {
+    return request<AlertSetting>(`/api/teams/${teamId}/alerts`, { method: 'GET' }, teamKey);
+  },
+  saveAlerts(teamId: string, input: Partial<Pick<AlertSetting, 'overlap' | 'rules' | 'check'>>, teamKey: string): Promise<AlertSetting> {
+    return request<AlertSetting>(`/api/teams/${teamId}/alerts`, { method: 'PATCH', body: JSON.stringify(input) }, teamKey);
+  },
+  testAlerts(teamId: string, teamKey: string): Promise<{ sent: boolean }> {
+    return request<{ sent: boolean }>(`/api/teams/${teamId}/alerts/test`, { method: 'POST' }, teamKey);
+  },
+  saveMyDiscordId(discordUserId: string | null, memberKey: string): Promise<MemberInfo> {
+    return request<MemberInfo>('/api/me/discord', { method: 'PUT', body: JSON.stringify({ discordUserId }) }, memberKey);
   },
   getRules(teamId: string, key: string): Promise<RulesOverview> {
     return request<RulesOverview>(`/api/teams/${teamId}/rules`, { method: 'GET' }, key);

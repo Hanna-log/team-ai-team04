@@ -82,6 +82,8 @@ export interface MemberInfo {
   createdAt: string;
   keyPrefix: string | null;
   keyIssuedAt: string | null;
+  /** 알림에서 @로 부를 디스코드 아이디. 팀 키와 본인에게만 보인다. */
+  discordUserId?: string | null;
 }
 
 export interface IssuedKey {
@@ -349,6 +351,14 @@ export interface DigestSetting {
   sendHour: number;
   enabled: boolean;
   timeZone: string;
+}
+
+/** 실시간 알림 종류별 켜짐(겹침·규칙 승인 요청·검사 실패). 웹훅은 매일 요약과 같은 주소를 쓴다. */
+export interface AlertSetting {
+  overlap: boolean;
+  rules: boolean;
+  check: boolean;
+  webhookConfigured: boolean;
 }
 
 export interface DigestSettingInput {

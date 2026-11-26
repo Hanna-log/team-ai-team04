@@ -4,6 +4,7 @@ import { agentLabel, formatShortTime } from '../format';
 import type { AgentType, IssuedKey, MeResponse, MemberInfo } from '../types';
 import { PrivacyNotice } from './PrivacyNotice';
 import { DigestSettingsCard } from './DigestSettingsCard';
+import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
 import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -184,6 +185,7 @@ export function TeamManagementTab({
                     <TableHead>이름</TableHead>
                     <TableHead>에이전트</TableHead>
                     <TableHead>기록 키 상태</TableHead>
+                    {isTeamAdmin && <TableHead>디스코드</TableHead>}
                     {isTeamAdmin && <TableHead>관리</TableHead>}
                   </TableRow>
                 </TableHeader>
@@ -210,6 +212,15 @@ export function TeamManagementTab({
                           <span className="text-sm text-muted-foreground">미발급</span>
                         )}
                       </TableCell>
+                      {isTeamAdmin && (
+                        <TableCell>
+                          {m.discordUserId ? (
+                            <span className="font-mono text-sm">{m.discordUserId}</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">없음 (이름만)</span>
+                          )}
+                        </TableCell>
+                      )}
                       {isTeamAdmin && (
                         <TableCell>
                           <Button
@@ -305,6 +316,16 @@ export function TeamManagementTab({
           )}
         </Card>
       </div>
+
+      {!isTeamAdmin && me.member && (
+        <MyDiscordIdCard
+          member={members.find((m) => m.id === me.member?.id) ?? me.member}
+          memberKey={accessKey}
+          onSaved={onMembersChanged}
+        />
+      )}
+
+      {isTeamAdmin && <AlertSettingsCard teamId={me.team.id} teamKey={accessKey} />}
 
       {isTeamAdmin && <DigestSettingsCard teamId={me.team.id} teamKey={accessKey} />}
 
