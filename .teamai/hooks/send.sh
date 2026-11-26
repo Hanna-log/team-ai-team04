@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code·Codex 훅 이벤트를 정제·마스킹하여 team-ai 서버로 전송한다.
+# Claude Code·Codex·Antigravity 훅 이벤트를 정제·마스킹하여 team-ai 서버로 전송한다.
 # 서버가 응답하지 않아도 작업을 막지 않고 .teamai/outbox.jsonl에 적재한 뒤 다음 훅에서 재전송한다.
 
 set -u

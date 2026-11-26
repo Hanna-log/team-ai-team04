@@ -182,6 +182,11 @@ def main():
     if not isinstance(payload, dict):
         return 0
     tool_input = payload.get("tool_input")
+    agy = isinstance(payload.get("toolCall"), dict)
+    if agy:
+        # Antigravity: toolCall.args.CommandLine (docs/adr/0010-antigravity-hooks.md)
+        args = payload["toolCall"].get("args")
+        tool_input = {"command": args.get("CommandLine")} if isinstance(args, dict) else None
     if not isinstance(tool_input, dict):
         return 0
     command = tool_input.get("command")
@@ -195,6 +200,8 @@ def main():
             f"BLOCKED: \x27{single_line}\x27 matches dangerous pattern \x27{matched}\x27. "
             "이 저장소에서는 위험한 git 명령 실행이 차단되어 있습니다.\n"
         )
+        if agy:
+            print(json.dumps({"decision": "deny", "reason": f"BLOCKED: {single_line} — 이 저장소에서는 위험한 git 명령({matched})이 차단되어 있습니다."}, ensure_ascii=False))
         return 2
     return 0
 

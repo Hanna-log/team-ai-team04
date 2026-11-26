@@ -1,0 +1,64 @@
+{
+  "team-ai": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/send.sh\" SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/send.sh\" UserPromptSubmit",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^run_command$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/block-dangerous-git.sh\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^(write_to_file|write_file|replace_file_content|multi_replace_file_content|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/pre-edit.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/send.sh\" PostToolUse; echo '{}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "TEAMAI_AGENT=antigravity \"$(git rev-parse --show-toplevel)/.teamai/hooks/send.sh\" Stop",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "TEAMAI_AGENT=antigravity python3 \"$(git rev-parse --show-toplevel)/.teamai/hooks/arch_stop.py\"",
+        "timeout": 200
+      }
+    ]
+  }
+}

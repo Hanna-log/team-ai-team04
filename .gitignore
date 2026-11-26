@@ -15,5 +15,6 @@ web/dist/
 .teamai/overlap-asked/
 .teamai/rules-state.json
 .teamai/arch-state/
+.teamai/agy-prompt/
 .teamai/hooks/__pycache__/
 .teamai/hooks/tests/__pycache__/

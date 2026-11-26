@@ -201,6 +201,9 @@ def handle(data, root):
     """훅 응답(dict 또는 None)을 돌려준다."""
     if not isinstance(data, dict) or disabled(root):
         return None
+    agy = lib.is_antigravity(data)
+    if agy:
+        data = lib.from_antigravity(data)
     session_id = lib.single_line(data.get("session_id"))
     if not session_id:
         return None
@@ -235,7 +238,10 @@ def handle(data, root):
         pass
     send_result(root, session_id, result, summary, elapsed, kind)
     if should_block:
-        return {"decision": "block", "reason": block_reason(summary, blocks + 1)}
+        # Antigravity Stop은 decision "continue"로 이유를 AI에게 돌려주고 이어서 하게 한다(ADR 0010).
+        return {"decision": "continue" if agy else "block", "reason": block_reason(summary, blocks + 1)}
+    if agy:
+        return None  # Antigravity Stop 출력에는 화면 알림 칸이 없다. 결과는 서버에 기록됐다.
     if result == "failed":
         return {"systemMessage": f"[team-ai 아키텍처 검사] 실패로 기록했어요(막기 {MAX_BLOCKS}번을 다 썼어요). {summary}"}
     if result == "timeout":

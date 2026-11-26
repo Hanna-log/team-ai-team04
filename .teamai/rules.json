@@ -4,6 +4,7 @@
     "AGENTS.md",
     "CLAUDE.md",
     ".claude/settings.json",
+    ".agents/hooks.json",
     ".teamai/hooks/"
   ]
 }

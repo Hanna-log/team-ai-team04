@@ -28,8 +28,14 @@ if ! command -v python3 >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; th
   exit 0
 fi
 
-# Codex 세션은 팀원 본인의 codex exec로, 그 밖은 claude -p로 요약한다(ADR 0004·0009).
-if [ "$AGENT" = "codex" ]; then
+# Codex 세션은 codex exec, Antigravity 세션은 agy -p, 그 밖은 claude -p로 팀원 본인이 요약한다(ADR 0004·0009·0010).
+if [ "$AGENT" = "antigravity" ]; then
+  AGY_BIN="${TEAMAI_AGY_BIN:-$(command -v agy 2>/dev/null || true)}"
+  if [ -z "$AGY_BIN" ]; then
+    exit 0
+  fi
+  SUMMARY_BODY="$(python3 "$LIB_PY" summarize-agy "$AGY_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+elif [ "$AGENT" = "codex" ]; then
   CODEX_BIN="${TEAMAI_CODEX_BIN:-$(command -v codex 2>/dev/null || true)}"
   if [ -z "$CODEX_BIN" ]; then
     exit 0

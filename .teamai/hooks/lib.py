@@ -157,6 +157,7 @@ INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/.outbox.lock/",
     ".teamai/overlap-asked/",
     ".teamai/arch-state/",
+    ".teamai/agy-prompt/",
     ".git/",
 )
 
@@ -395,6 +396,7 @@ DEFAULT_RULE_FILES = [
     "CLAUDE.md",
     ".claude/settings.json",
     ".codex/hooks.json",
+    ".agents/hooks.json",
     ".teamai/hooks/",
 ]
 RULES_CONFIG = "rules.json"
@@ -518,6 +520,73 @@ def edit_targets(tool_name, tool_input, project_root):
     return out
 
 
+# ---- Antigravity 입력 모양 (docs/adr/0010-antigravity-hooks.md) ----
+ANTIGRAVITY_AGENT = "antigravity"
+AGY_SHELL_TOOLS = {"run_command"}
+AGY_WRITE_TOOLS = {"write_to_file", "write_file"}
+AGY_EDIT_TOOLS = {"replace_file_content", "multi_replace_file_content", "edit_file"}
+
+
+def is_antigravity(data):
+    """hooks.json이 TEAMAI_AGENT=antigravity를 붙여 부른다. 없으면 Antigravity만 주는 conversationId로 알아본다."""
+    if single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
+        return True
+    return isinstance(data, dict) and "conversationId" in data
+
+
+def from_antigravity(data):
+    """Antigravity camelCase 입력을 Claude Code 모양(session_id, tool_name, tool_input …)으로 바꾼다."""
+    if not isinstance(data, dict) or "conversationId" not in data:
+        return data
+    out = {
+        "session_id": data.get("conversationId"),
+        "transcript_path": data.get("transcriptPath"),
+        "prompt": data.get("lastUserInput"),
+        "invocation_num": data.get("invocationNum"),
+    }
+    call = data.get("toolCall") if isinstance(data.get("toolCall"), dict) else {}
+    name = call.get("name")
+    args = call.get("args") if isinstance(call.get("args"), dict) else {}
+    target = args.get("TargetFile") or args.get("Path") or args.get("AbsolutePath")
+    if name in AGY_SHELL_TOOLS:
+        out["tool_name"], out["tool_input"] = "Bash", {"command": args.get("CommandLine")}
+    elif name in AGY_WRITE_TOOLS:
+        out["tool_name"], out["tool_input"] = "Write", {"file_path": target}
+    elif name in AGY_EDIT_TOOLS:
+        out["tool_name"], out["tool_input"] = "Edit", {"file_path": target}
+    elif isinstance(name, str) and name:
+        out["tool_name"], out["tool_input"] = name, {}
+    err = data.get("error")
+    if isinstance(err, str) and err.strip():
+        out["agy_failed"] = True
+        out["tool_response"] = {"is_error": True, "error": err}
+    else:
+        out["tool_response"] = {}
+    return out
+
+
+def agy_new_prompt(project_root, session_id, data):
+    """PreInvocation은 모델을 부를 때마다 온다. 실행의 첫 호출이거나 lastUserInput이 바뀐 때만 새 프롬프트로 본다."""
+    prompt = data.get("prompt") if isinstance(data.get("prompt"), str) else ""
+    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    path = os.path.join(project_root, ".teamai", "agy-prompt",
+                        hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32])
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            last = f.read().strip()
+    except OSError:
+        last = None
+    if data.get("invocation_num") != 0 and last == digest:
+        return False
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(digest)
+    except OSError:
+        pass
+    return True
+
+
 def pattern_normalize(raw):
     if not isinstance(raw, str):
         return ""
@@ -637,6 +706,9 @@ def cmd_pre_edit(project_root):
         data = json.loads(sys.stdin.read())
     except Exception:
         return 0
+    agy = is_antigravity(data)
+    if agy:
+        data = from_antigravity(data)
     if not isinstance(data, dict) or data.get("tool_name") not in EDIT_TOOLS:
         return 0
     session_id = single_line(data.get("session_id"))
@@ -676,6 +748,10 @@ def cmd_pre_edit(project_root):
             lines.append(f"- {who}님의 카드 「{title}」" if title else f"- {who}님의 작업")
     reason = (f"[team-ai 겹침] {rel} 파일이 다른 팀원의 진행 중 작업과 겹쳐요.\n" + "\n".join(lines)
               + "\n계속하면 겹친 두 카드의 활동 기록에 남아요.")
+    if agy:
+        # Antigravity PreToolUse는 decision "ask"로 사람에게 묻는다.
+        print(json.dumps({"decision": "ask", "reason": reason}, ensure_ascii=False, separators=(",", ":")))
+        return 0
     if is_codex(data):
         # Codex PreToolUse는 permissionDecision "ask"를 지원하지 않는다: 막지 않고 화면 경고와 모델 문맥으로만 알린다.
         print(json.dumps({"systemMessage": reason, "hookSpecificOutput": {
@@ -747,6 +823,11 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         return 2
 
     event_name = single_line(event_arg or data.get("hook_event_name"))
+    agy = is_antigravity(data)
+    if agy:
+        data = from_antigravity(data)
+        if event_name == "PostToolUse" and data.get("agy_failed"):
+            event_name = "PostToolUseFailure"
     if event_name == "HumanWork":
         files = human_work_files(project_root)
         if files is None:
@@ -779,8 +860,13 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     if not session_id:
         return 2
 
+    if agy and event_name == "UserPromptSubmit" and not agy_new_prompt(project_root, session_id, data):
+        return 2
     codex = is_codex(data)
-    if codex:
+    if agy:
+        agent = ANTIGRAVITY_AGENT
+        save_git_baseline(project_root, session_id)
+    elif codex:
         agent = CODEX_AGENT
         # SessionStart를 못 받았어도(훅 신뢰 전 시작 등) 세션의 첫 이벤트를 git 기준점으로 삼는다. 이미 있으면 그대로 둔다.
         save_git_baseline(project_root, session_id)
@@ -1034,6 +1120,25 @@ def read_transcript(path):
                 label = "팀원" if role == "user" else "에이전트"
                 entries.append(f"{label}: " + " ".join(parts)[:600])
             continue
+        if obj.get("type") in ("USER_INPUT", "PLANNER_RESPONSE") and "step_index" in obj:
+            # Antigravity 대화 기록(brain/<id>/.system_generated/logs/transcript.jsonl): 팀원 입력과 모델 응답·도구 호출만 읽는다.
+            if obj["type"] == "USER_INPUT":
+                text = clean_transcript_text(obj.get("content") if isinstance(obj.get("content"), str) else "")
+                if is_meaningful_user_text(text):
+                    has_real_prompt = True
+                    entries.append("팀원: " + text[:600])
+                continue
+            for call in obj.get("tool_calls") or []:
+                if not isinstance(call, dict):
+                    continue
+                has_tool_use = True
+                args = call.get("args") if isinstance(call.get("args"), dict) else {}
+                target = args.get("CommandLine") or args.get("TargetFile") or args.get("Path") or args.get("AbsolutePath") or ""
+                entries.append(f"에이전트: [도구 {call.get('name') or 'tool'}] {str(target)[:160]}".strip())
+            content = obj.get("content")
+            if isinstance(content, str) and content.strip():
+                entries.append("에이전트: " + content.strip()[:600])
+            continue
         if (
             obj.get("isMeta") is True
             or obj.get("isCompactSummary") is True
@@ -1151,7 +1256,8 @@ def parse_summary_output(stdout):
         envelope = None
     if isinstance(envelope, dict) and ("structured_output" in envelope or "result" in envelope or "type" in envelope):
         candidate = envelope.get("structured_output")
-        text = envelope.get("result") if isinstance(envelope.get("result"), str) else ""
+        # Claude Code는 result, Antigravity(agy)는 response에 글을 담는다.
+        text = next((envelope[k] for k in ("result", "response") if isinstance(envelope.get(k), str)), "")
         text = text.strip()
     elif envelope is not None:
         candidate = envelope
@@ -1381,6 +1487,53 @@ def handoff_section(handoff):
     return reference_block("인수인계", "handoff", lines)
 
 
+def cmd_summarize_agy(agy_bin, transcript_path, project_root):
+    """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
+    빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
+    모델은 TEAMAI_AGY_MODEL 또는 local.json summaryModel이 있으면 그것, 없으면 팀원 기본 설정을 따른다."""
+    import shutil
+    import tempfile
+
+    excerpt = read_transcript(transcript_path)
+    if not excerpt:
+        return 0
+    env = dict(os.environ)
+    env["TEAMAI_SUMMARY"] = "1"
+    model = single_line(os.environ.get("TEAMAI_AGY_MODEL"))
+    if not model:
+        cfg = _read_json(os.path.join(project_root, ".teamai", "local.json"), {})
+        model = single_line(cfg.get("summaryModel")) if isinstance(cfg, dict) else ""
+    work = tempfile.mkdtemp(prefix="teamai-agy-")
+    try:
+        cmd = [agy_bin, "-p", summary_prompt(excerpt),
+               "--output-format", "json",
+               "--json-schema", json.dumps(SUMMARY_SCHEMA, ensure_ascii=False),
+               "--disable-slash-commands",
+               "--print-timeout", "110s"]
+        if model:
+            cmd += ["--model", model]
+        try:
+            proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=120)
+        except Exception:
+            return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if proc.returncode != 0:
+        return 0
+    structured, text = parse_summary_output(proc.stdout)
+    if structured:
+        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
+        return 0
+    summary = mask(text)
+    if not summary:
+        return 0
+    if len(summary) > 4000:
+        summary = summary[:3999] + "…"
+    print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
 def cmd_card_context(project_root):
     raw = sys.stdin.read()
     if not raw.strip():
@@ -1428,12 +1581,12 @@ def cmd_card_context(project_root):
             except OSError:
                 pass
 
-    out = {
-        "hookSpecificOutput": {
-            "hookEventName": "SessionStart",
-            "additionalContext": "\n\n".join(sections),
-        }
-    }
+    context = "\n\n".join(sections)
+    if single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
+        # Antigravity SessionStart는 injectSteps로 문맥을 넣는다.
+        out = {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
+    else:
+        out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}
     print(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     return 0
 
@@ -1464,7 +1617,8 @@ def cmd_overlap_warning():
         else:
             target = f"{who}님의 카드 「{card}」" if card else f"{who}님의 작업"
         lines.append(f"- {target}: {shown}")
-    if not lines:
+    if not lines or single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
+        # Antigravity Stop 출력에는 화면 알림 칸이 없다(겹침은 서버 기록·화면으로만 보인다).
         return 0
     message = "[team-ai 겹침] 다른 팀원의 진행 중 작업과 바뀐 파일이 겹쳐요.\n" + "\n".join(lines)
     print(json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")))
@@ -1493,6 +1647,8 @@ def main():
         return cmd_trim_outbox(sys.argv[2])
     if sub == "summarize" and len(sys.argv) >= 5:
         return cmd_summarize(sys.argv[2], sys.argv[3], sys.argv[4])
+    if sub == "summarize-agy" and len(sys.argv) >= 5:
+        return cmd_summarize_agy(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "summarize-codex" and len(sys.argv) >= 5:
         return cmd_summarize_codex(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "urlencode" and len(sys.argv) >= 3:
