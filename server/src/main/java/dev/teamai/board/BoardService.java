@@ -156,6 +156,34 @@ public class BoardService {
 		return result;
 	}
 
+	/**
+	 * 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 기록 키 모두 읽는다. 쿼리 수는 팀원·세션 수와 상관없이 일정하다.
+	 *
+	 * @param path 있으면 그 파일을 지금 건드리는 작업을 {@code lookup}에 담는다
+	 */
+	public WorkingNowView workingNow(Caller caller, UUID teamId, String path) {
+		caller.requireTeam(teamId);
+		Map<UUID, MemberInfo> members = memberMap(teamId);
+		List<dev.teamai.session.ActiveWork> active = sessions.activeWork(teamId);
+		List<WorkCard> inProgress = cards.findByTeamIdAndStatus(teamId, CardStatus.IN_PROGRESS);
+		Map<UUID, WorkCard> known = new HashMap<>();
+		inProgress.forEach(c -> known.put(c.getId(), c));
+		List<UUID> missing = active.stream()
+			.map(dev.teamai.session.ActiveWork::cardId)
+			.filter(id -> id != null && !known.containsKey(id))
+			.distinct()
+			.toList();
+		known.putAll(cardMap(missing));
+		Map<UUID, WorkingNowView.CardRef> refs = new HashMap<>();
+		known.forEach((id, c) -> refs.put(id, new WorkingNowView.CardRef(id, c.getNumber(), c.getTitle())));
+		List<WorkingNowAssembler.ScopeCard> scopes = inProgress.stream()
+			.filter(c -> c.getAssigneeId() != null)
+			.map(c -> new WorkingNowAssembler.ScopeCard(refs.get(c.getId()), c.getAssigneeId(),
+					splitLines(c.getFileScope()), c.getUpdatedAt()))
+			.toList();
+		return WorkingNowAssembler.assemble(members, active, refs, scopes, path);
+	}
+
 	@Transactional
 	public CardView create(Caller caller, UUID teamId, NewCard input) {
 		caller.requireTeam(teamId);

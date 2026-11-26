@@ -211,6 +211,32 @@ public class SessionService {
 		return result;
 	}
 
+	/**
+	 * 지금 작업 중 보기용: 끝나지 않은 세션({@link #HUMAN_WORK_TTL} 안에 움직인 것)과 최근 직접 작업을 최근 순으로 모은다. 쿼리 수는
+	 * 세션·파일·직접 작업 세 번으로 일정하다. 호출자 검증은 board가 맡는다.
+	 */
+	public List<ActiveWork> activeWork(UUID teamId) {
+		Instant since = clock.instant().minus(HUMAN_WORK_TTL);
+		List<AgentSession> open = sessions.findByTeamIdAndClosedFalseAndLastEventAtAfterOrderByLastEventAtDesc(teamId,
+				since);
+		Map<UUID, List<String>> files = open.isEmpty() ? Map.of()
+				: sessions.findFiles(open.stream().map(AgentSession::getId).toList())
+					.stream()
+					.collect(Collectors.groupingBy(SessionFile::getSessionPk,
+							Collectors.mapping(SessionFile::getPath, Collectors.toList())));
+		List<ActiveWork> result = new java.util.ArrayList<>();
+		open.forEach(s -> result.add(new ActiveWork(s.getMemberId(), false, s.getAgent(), s.getSessionId(),
+				s.getCardId(), files.getOrDefault(s.getId(), List.of()).stream().sorted().toList(), s.getLastEventAt())));
+		humanWork.findByTeamIdAndRecordedAtAfter(teamId, since).forEach(h -> {
+			if (!h.getFiles().isEmpty()) {
+				result.add(new ActiveWork(h.getMemberId(), true, null, null, null,
+						new TreeSet<>(List.of(h.getFiles().split("\n"))).stream().toList(), h.getRecordedAt()));
+			}
+		});
+		result.sort(Comparator.comparing(ActiveWork::lastActiveAt).reversed());
+		return result;
+	}
+
 	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void linkCard(UUID teamId, UUID sessionPk, UUID cardId) {

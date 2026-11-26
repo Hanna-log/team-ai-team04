@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.teamai.board.BoardService;
 import dev.teamai.board.CardStatus;
 import dev.teamai.board.CardView;
+import dev.teamai.board.WorkingNowView;
 import dev.teamai.team.TeamService;
 
 @RestController
@@ -64,6 +65,14 @@ class BoardController {
 	List<CardView.Overlap> overlaps(@PathVariable String sessionId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return board.overlapsForSession(teams.resolve(auth), sessionId);
+	}
+
+	/** 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 기록 키 모두 읽는다. {@code path}를 주면 그 파일을 건드리는 작업을 함께 준다. */
+	@GetMapping("/api/teams/{teamId}/working-now")
+	WorkingNowView workingNow(@PathVariable UUID teamId,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String path,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.workingNow(teams.resolve(auth), teamId, path);
 	}
 
 	/** 작업 전 겹침 경고용 목록. 훅이 세션 시작·프롬프트 때 받아 두고 고치기 전에는 서버에 묻지 않는다. 기록 키만 쓸 수 있다. */

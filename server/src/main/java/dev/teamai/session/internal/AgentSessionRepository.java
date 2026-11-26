@@ -39,6 +39,8 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 
 	List<AgentSession> findByTeamIdOrderByLastEventAtDesc(UUID teamId, Limit limit);
 
+	List<AgentSession> findByTeamIdAndClosedFalseAndLastEventAtAfterOrderByLastEventAtDesc(UUID teamId, Instant since);
+
 	List<AgentSession> findByTeamIdAndMemberIdOrderByLastEventAtDesc(UUID teamId, UUID memberId, Limit limit);
 
 	List<AgentSession> findByTeamIdAndCardIdInOrderByLastEventAtDesc(UUID teamId, Collection<UUID> cardIds);
