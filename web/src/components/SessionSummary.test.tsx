@@ -46,6 +46,11 @@ describe('세션 요약', () => {
     expect(screen.getByTestId('summary-auto')).toHaveTextContent('Codex');
   });
 
+  it('Antigravity 세션은 에이전트를 Antigravity로 보여 준다', () => {
+    render(<SessionSummary structured={structured} summary="글" auto={{ ...auto, agent: 'antigravity' }} />);
+    expect(screen.getByTestId('summary-auto')).toHaveTextContent('Antigravity');
+  });
+
   it('정해진 칸이 없으면 옛 자유 문장 요약을 그대로 보여 준다', () => {
     render(<SessionSummary structured={null} summary="옛 자유 문장 요약" auto={auto} />);
     expect(screen.getByText('옛 자유 문장 요약')).toBeInTheDocument();

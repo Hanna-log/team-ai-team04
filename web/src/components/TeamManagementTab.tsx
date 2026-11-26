@@ -266,7 +266,7 @@ export function TeamManagementTab({
                     >
                       <option value="claude-code">Claude Code</option>
                       <option value="codex">Codex</option>
-                      <option value="antigravity">Antigravity (2단계 예정)</option>
+                      <option value="antigravity">Antigravity</option>
                     </select>
                   </div>
                   <Button type="submit" disabled={submitting}>
