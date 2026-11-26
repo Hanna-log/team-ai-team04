@@ -388,6 +388,39 @@ def human_work_files(project_root):
     return cleaned
 
 
+def human_commit(project_root):
+    """방금 만든 커밋: 짧은 해시, 메시지 첫 줄(비밀 가림), 브랜치, 그 커밋이 바꾼 파일. 읽지 못하면 None."""
+    toplevel = git_toplevel(project_root)
+    if not toplevel or not git_head(toplevel):
+        return None
+    rc, out = git_run(toplevel, ["log", "-1", "--format=%h%x00%s", "HEAD"])
+    if rc != 0:
+        return None
+    parts = out.decode("utf-8", errors="replace").strip("\n").split("\x00", 1)
+    if len(parts) != 2 or not parts[0].strip():
+        return None
+    rc, out = git_run(toplevel, ["symbolic-ref", "--short", "-q", "HEAD"])
+    branch = out.decode("utf-8", errors="replace").strip() if rc == 0 else ""
+    files = []
+    rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "-m", "--first-parent",
+                                 "--name-only", "-z", "HEAD"])
+    if rc == 0:
+        for raw in out.split(b"\x00"):
+            rel = raw.decode("utf-8", errors="replace").replace("\\", "/").strip()
+            if not rel or is_internal_path(rel) or rel.startswith("/") or rel == ".." or rel.startswith("../") \
+                    or "/../" in rel:
+                continue
+            files.append(rel if len(rel) <= 1000 else rel[:999] + "…")
+            if len(files) >= 500:
+                break
+    return {
+        "hash": single_line(parts[0])[:40],
+        "message": mask_and_truncate(single_line(parts[1]), 300),
+        "branch": mask_and_truncate(single_line(branch), 200) or None,
+        "files": sorted(set(files)),
+    }
+
+
 # ---- 공용 규칙 파일 변경 감지 ----
 # 목록은 .teamai/rules.json의 "files"(팀이 바꿀 수 있음). 없으면 아래 기본값. "/"로 끝나면 그 아래 파일 전부.
 DEFAULT_RULE_FILES = [
@@ -840,6 +873,10 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
             "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "changedFiles": files,
         }
+        if data.get("git_hook") == "post-commit":
+            commit = human_commit(project_root)
+            if commit:
+                payload["commit"] = commit
         rule_files = changed_rule_files(project_root)
         if rule_files:
             payload["ruleFiles"] = rule_files

@@ -57,6 +57,13 @@ check "커밋 성공 + 기존 pre-commit·post-commit도 실행" "$([ $RC = 0 ] 
 LINE="$(grep '/v1/events ' "$LOG" | tail -1)"
 check "커밋 → HumanWork(b.txt 커밋, a.txt 작업 트리)" "$(printf '%s' "${LINE#* }" | python3 -c '
 import json,sys; p=json.load(sys.stdin); print(1 if p["event"]=="HumanWork" and {"a.txt","b.txt"} <= set(p["changedFiles"]) and not any(f.startswith(".teamai/key") for f in p["changedFiles"]) else 0)')"
+HASH="$(git rev-parse --short HEAD)"
+check "커밋 → 메시지 첫 줄·짧은 해시·브랜치·커밋 파일" "$(printf '%s' "${LINE#* }" | H="$HASH" python3 -c '
+import json,os,sys; c=json.load(sys.stdin).get("commit") or {}; print(1 if c.get("message")=="add b" and c.get("hash")==os.environ["H"] and c.get("branch")=="main" and c.get("files")==["b.txt"] else 0)')"
+echo s > s.txt && git add s.txt && git commit -qm "fix login token=abc123secretvalue ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" -m "body line"
+LINE="$(grep '/v1/events ' "$LOG" | tail -1)"
+check "커밋 메시지 속 비밀 가림, 첫 줄만" "$(printf '%s' "${LINE#* }" | python3 -c '
+import json,sys; m=json.load(sys.stdin)["commit"]["message"]; print(1 if "[REDACTED]" in m and "abc123secretvalue" not in m and "ghp_" not in m and "body" not in m else 0)')"
 
 touch block; echo y > c.txt && git add c.txt; git commit -qm blocked 2>/dev/null; RC=$?
 check "기존 pre-commit 실패 → 커밋 막힘(종료 코드 유지)" "$([ $RC != 0 ] && echo 1)"; rm -f block; git reset -q c.txt; rm c.txt
@@ -65,6 +72,7 @@ check "기존 pre-commit 실패 → 커밋 막힘(종료 코드 유지)" "$([ $R
 N="$(grep -c '/v1/events ' "$LOG")"
 git checkout -q -b feature
 check "브랜치 이동 → 보냄" "$([ "$(grep -c '/v1/events ' "$LOG")" = $((N + 1)) ] && echo 1)"
+check "브랜치 이동 → commit 없음" "$(grep '/v1/events ' "$LOG" | tail -1 | grep -qv '"commit"' && echo 1)"
 git checkout -q -- a.txt
 check "파일 checkout → 보내지 않음" "$([ "$(grep -c '/v1/events ' "$LOG")" = $((N + 1)) ] && echo 1)"
 

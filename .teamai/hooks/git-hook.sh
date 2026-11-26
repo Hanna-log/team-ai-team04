@@ -25,11 +25,14 @@ if [ -z "${TEAMAI_KEY:-}" ] && [ ! -s "$ROOT/.teamai/key" ]; then
   exit 0
 fi
 
+# 커밋이면 커밋 메시지 첫 줄·짧은 해시·브랜치도 보낸다(lib.py가 읽고 비밀을 가린다).
+INPUT='{}'
+[ "$HOOK_NAME" = "post-commit" ] && INPUT='{"git_hook":"post-commit"}'
 if [ "${TEAMAI_GIT_HOOK_SYNC:-}" = "1" ]; then
   # 시험용: 끝날 때까지 기다린다.
-  printf '{}' | CLAUDE_PROJECT_DIR="$ROOT" bash "$SCRIPT_DIR/send.sh" HumanWork >/dev/null 2>&1 || true
+  printf '%s' "$INPUT" | CLAUDE_PROJECT_DIR="$ROOT" bash "$SCRIPT_DIR/send.sh" HumanWork >/dev/null 2>&1 || true
 else
-  ( printf '{}' | CLAUDE_PROJECT_DIR="$ROOT" nohup bash "$SCRIPT_DIR/send.sh" HumanWork >/dev/null 2>&1 & ) \
+  ( printf '%s' "$INPUT" | CLAUDE_PROJECT_DIR="$ROOT" nohup bash "$SCRIPT_DIR/send.sh" HumanWork >/dev/null 2>&1 & ) \
     </dev/null >/dev/null 2>&1
 fi
 exit 0
