@@ -12,7 +12,11 @@ import com.google.gson.JsonParser;
 /**
  * 서버 {@code GET /api/teams/{teamId}/working-now} 응답 중 확장이 쓰는 부분. 서버의 {@code WorkingNowView}와 같은 이름을 쓴다.
  */
-public record WorkingNow(List<Entry> entries, int overlapFiles, List<Worker> lookup) {
+public record WorkingNow(List<Entry> entries, int overlapFiles, List<Worker> lookup, List<FileRow> files) {
+
+	/** 팀 전체 파일 한 줄. {@code planned}이면 {@code path}는 카드 예정 범위(예: {@code src/auth/**})다. */
+	public record FileRow(String path, boolean planned, boolean overlap, List<Worker> workers) {
+	}
 
 	public static final String CARD_SCOPE = "CARD_SCOPE";
 
@@ -35,29 +39,38 @@ public record WorkingNow(List<Entry> entries, int overlapFiles, List<Worker> loo
 			entries.add(new Entry(str(o, "memberId"), str(o, "memberName"), str(o, "kind")));
 		}
 		int overlap = 0;
+		List<FileRow> files = new ArrayList<>();
 		for (JsonElement f : array(root, "files")) {
-			JsonElement v = f.getAsJsonObject().get("overlap");
-			if (v != null && v.isJsonPrimitive() && v.getAsBoolean()) {
+			JsonObject o = f.getAsJsonObject();
+			boolean isOverlap = bool(o, "overlap");
+			if (isOverlap) {
 				overlap++;
 			}
+			files.add(new FileRow(str(o, "path"), bool(o, "planned"), isOverlap, workers(o)));
 		}
-		List<Worker> workers = new ArrayList<>();
 		JsonElement lookup = root.get("lookup");
-		if (lookup != null && lookup.isJsonObject()) {
-			for (JsonElement w : array(lookup.getAsJsonObject(), "workers")) {
-				JsonObject o = w.getAsJsonObject();
-				JsonElement card = o.get("card");
-				Card c = card != null && card.isJsonObject()
-						? new Card(card.getAsJsonObject().get("number").getAsInt(), str(card.getAsJsonObject(), "title"))
-						: null;
-				String at = str(o, "lastActiveAt");
-				JsonElement planned = o.get("planned");
-				workers.add(new Worker(str(o, "memberId"), str(o, "memberName"), str(o, "kind"), str(o, "agent"), c,
-						planned != null && planned.isJsonPrimitive() && planned.getAsBoolean(),
-						at == null ? null : Instant.parse(at)));
-			}
+		List<Worker> workers = lookup != null && lookup.isJsonObject() ? workers(lookup.getAsJsonObject()) : List.of();
+		return new WorkingNow(List.copyOf(entries), overlap, workers, List.copyOf(files));
+	}
+
+	private static List<Worker> workers(JsonObject parent) {
+		List<Worker> workers = new ArrayList<>();
+		for (JsonElement w : array(parent, "workers")) {
+			JsonObject o = w.getAsJsonObject();
+			JsonElement card = o.get("card");
+			Card c = card != null && card.isJsonObject()
+					? new Card(card.getAsJsonObject().get("number").getAsInt(), str(card.getAsJsonObject(), "title"))
+					: null;
+			String at = str(o, "lastActiveAt");
+			workers.add(new Worker(str(o, "memberId"), str(o, "memberName"), str(o, "kind"), str(o, "agent"), c,
+					bool(o, "planned"), at == null ? null : Instant.parse(at)));
 		}
-		return new WorkingNow(List.copyOf(entries), overlap, List.copyOf(workers));
+		return List.copyOf(workers);
+	}
+
+	private static boolean bool(JsonObject o, String name) {
+		JsonElement v = o.get(name);
+		return v != null && v.isJsonPrimitive() && v.getAsBoolean();
 	}
 
 	private static JsonArray array(JsonObject o, String name) {
