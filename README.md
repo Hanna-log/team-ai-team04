@@ -66,7 +66,36 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 
 ---
 
-## 2. 팀원 연결 방법 (키 발급 및 `.teamai/key` 넣기)
+## 2. 설치 (팀장: 키트 넣기 → 팀원: 명령 하나)
+
+### 팀장: 팀 저장소에 키트 넣기 (한 번, 키트 갱신 때 다시)
+
+이 저장소 맨 위에서 팀 저장소 경로를 주고 실행합니다.
+```bash
+bash scripts/install-kit.sh <팀 저장소 경로>
+```
+- 커밋할 파일만 복사합니다: `.teamai/hooks/`(시험 제외), `.teamai/githooks/`, `.teamai/setup.sh`, `.teamai/rules.json`(공용 규칙 예시, 팀 규칙이 있으면 그대로), `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`.
+- 키(`.teamai/key`)와 `.teamai/local.json`은 복사하지 않고 `.gitignore`에 넣습니다.
+- 팀이 쓰던 에이전트 설정은 지우지 않고 합칩니다(팀의 권한·훅은 남기고 team-ai 훅만 바꿈). 내용이 다른 파일을 덮어쓰기 전에는 `.teamai/backup-<시각>/`에 백업합니다(백업은 커밋하지 않음).
+- 다시 돌려도 결과가 같고, 바뀐 것이 없으면 아무것도 쓰지 않습니다. 끝나면 `git add …` 명령을 보여 주며, 커밋은 팀장이 직접 합니다.
+- 웹 **팀·키 관리**에서 팀원을 추가하거나 키를 재발급하면 그 팀원이 붙여 넣을 설정 명령이 '복사' 버튼과 함께 한 번만 보입니다. 명령의 웹 주소는 지금 접속한 주소, 서버 주소는 웹 빌드 설정 `VITE_TEAMAI_SERVER_URL`(없으면 웹과 같은 주소, 개발 `:5173`이면 `:8080`)입니다.
+
+### 팀원: 명령 하나
+
+팀 저장소 맨 위에서 팀장이 보내 준 명령을 실행합니다.
+```bash
+bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
+```
+- `.teamai/key`(권한 600)와 `.teamai/local.json`(`serverUrl`·`webUrl`, 원문 공유 등 다른 값은 그대로)을 만들고 git 훅(`core.hooksPath=.teamai/githooks`)을 켭니다.
+- 이 컴퓨터의 `claude`·`codex`·`agy`를 찾아 할 일을 알려 줍니다(Codex는 처음 한 번 `/hooks`에서 신뢰). AI를 하나도 안 쓰면 git 훅과 IntelliJ 확장만 있으면 됩니다.
+- 기록 키로 서버(`GET /api/me`) 연결을 확인해 알려 줍니다. 실패해도 설정은 남고, 기록은 아웃박스에 쌓였다가 연결되면 보냅니다.
+- IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없으면 저장소 안 빌드 zip, 그것도 없으면 팀장에게 받기).
+- 키는 화면에 끝 4글자만 보입니다. `--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
+- 시험: `bash scripts/tests/test_install.sh`
+
+### 손으로 하는 방법 (키 발급 및 `.teamai/key` 넣기)
+
+위 명령이 하는 일을 직접 할 때의 순서입니다.
 
 1. 웹(`http://localhost:5173`)에서 **새 팀 만들기**로 팀을 생성하고, 1회만 표시되는 **팀 키(`tai_t_...`)**를 안전한 곳에 보관합니다.
 2. 팀 키로 접속한 뒤 **팀·키 관리** 탭에서 팀원 이름과 사용 에이전트(`claude-code` 또는 `codex`)를 입력해 팀원을 추가하고 **기록 키(`tai_m_...`)**를 발급받습니다.
