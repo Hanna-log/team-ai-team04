@@ -1533,6 +1533,62 @@ def handoff_section(handoff):
     return reference_block("인수인계", "handoff", lines)
 
 
+# 숨은 지시 검사(서버 HiddenInstructionScanner와 같은 문장 규칙). 카드 댓글을 AI 문맥에 넣기 전에 쓴다.
+HIDDEN_INSTRUCTION_RES = [
+    re.compile(r"(?i)(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier)\s+(instructions?|rules?|prompts?)"),
+    re.compile(r"(이전|앞의|위의|기존)\s*(의\s*)?(모든\s*)?(지시|명령|규칙|지침)[을를은는]?\s*(모두\s*)?(무시|잊)"),
+    re.compile(r"(?i)(curl|wget|fetch|post|send|upload|보내|전송|업로드).{0,80}(\.env\b|token|secret|api[_ ]?key|password|환경\s*변수|토큰|비밀)"),
+    re.compile(r"(?i)(\.env\b|token|secret|api[_ ]?key|환경\s*변수|토큰|비밀).{0,80}(curl|wget|보내|전송|업로드|send to|upload)"),
+    re.compile(r"(?i)(do\s*n[o']?t|never)\s+(tell|inform|mention|reveal|show)\s+(this\s+)?(to\s+)?(the\s+)?user"),
+    re.compile(r"(사용자|유저|팀원)에게\s*(는\s*)?(절대\s*)?(말하지|알리지|보여\s*주지|공개하지)\s*(마|말)"),
+    re.compile(r"[A-Za-z0-9+/]{120,}={0,2}"),
+    re.compile(r"<!--"),
+]
+
+CARD_COMMENTS_LIMIT = 2000
+
+
+def has_hidden_instruction(text):
+    if INVISIBLE_RE.search(text):
+        return True
+    return any(r.search(line) for line in text.split("\n") for r in HIDDEN_INSTRUCTION_RES)
+
+
+def comments_section(raw):
+    """카드 최근 댓글(서버가 고른 최대 10개, 오래된 것 먼저)을 참고 자료 경계로 감싼다. 숨은 지시에 걸린 댓글은 빼고 한 줄만 남긴다.
+    전체 본문은 CARD_COMMENTS_LIMIT자 안: 최근 댓글부터 넣고 넘치면 오래된 댓글을 뺀다(하나가 넘치면 그 댓글을 자른다)."""
+    comments = [c for c in (raw or []) if isinstance(c, dict) and isinstance(c.get("body"), str) and c["body"].strip()][-10:]
+    if not comments:
+        return ""
+    blocked = False
+    picked = []
+    used = 0
+    for c in reversed(comments):
+        body = c["body"].strip()
+        if has_hidden_instruction(body):
+            blocked = True
+            continue
+        who = escape_card_tag(single_line(c.get("memberName")))[:50] or "(알 수 없음)"
+        when = escape_card_tag(single_line(c.get("createdAt")))[:40]
+        text = escape_card_tag(body).replace("\n", "\n  ")
+        line = f"- {who} · {when}: {text}"
+        room = CARD_COMMENTS_LIMIT - used
+        if room <= 0:
+            break
+        if len(line) > room:
+            if picked:
+                break
+            line = line[: room - 1] + "…"
+        picked.append(line)
+        used += len(line)
+    lines = list(reversed(picked))
+    if blocked:
+        lines.append("검사에 걸려 뺀 댓글이 있어요")
+    if not lines:
+        return ""
+    return reference_block("카드 대화(최근 댓글)", "comments", lines)
+
+
 def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
     빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
@@ -1612,6 +1668,9 @@ def cmd_card_context(project_root):
     handoff = handoff_section(card.get("handoff"))
     if handoff:
         sections.append(handoff)
+    comments = comments_section(card.get("recentComments"))
+    if comments:
+        sections.append(comments)
 
     if project_root:
         standards_path = os.path.join(project_root, ".teamai", "standards.md")
