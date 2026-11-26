@@ -6,6 +6,7 @@ import { PrivacyNotice } from './PrivacyNotice';
 import { DigestSettingsCard } from './DigestSettingsCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
 import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
+import { currentSetupCommand } from '../setupCommand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -86,9 +87,8 @@ export function TeamManagementTab({
     }
   }
 
-  const setupCommand = issued
-    ? `mkdir -p .teamai && printf '%s\\n' '${issued.key}' > .teamai/key`
-    : "mkdir -p .teamai && printf '%s\\n' '<발급받은_기록_키>' > .teamai/key";
+  // 키는 발급 응답에서만 받으므로 이 명령도 이 화면에서 한 번만 보인다.
+  const setupCommand = currentSetupCommand(issued ? issued.key : '<발급받은_기록_키>');
 
   return (
     <div className="flex flex-col gap-4">
@@ -133,11 +133,12 @@ export function TeamManagementTab({
             />
 
             <div className="flex flex-col gap-2">
-              <h3 className="text-base font-semibold">프로젝트 저장소에 연결하는 방법</h3>
+              <h3 className="text-base font-semibold">{issued.memberName} 님이 붙여 넣을 설정 명령</h3>
               <ol className="flex list-decimal flex-col gap-3 pl-5">
                 <li>
-                  프로젝트 루트에서 아래 명령을 실행해 <Mono>.teamai/key</Mono> 파일에 키를 저장합니다. (
-                  <Mono>.teamai/key</Mono>는 <Mono>.gitignore</Mono>에 포함되어 커밋되지 않습니다.)
+                  팀 저장소 맨 위에서 아래 명령 하나를 실행합니다. 키(<Mono>.teamai/key</Mono>, 커밋되지 않음)와
+                  서버·웹 주소(<Mono>.teamai/local.json</Mono>)를 넣고 git 훅을 켠 뒤, 이 컴퓨터의 에이전트별로 할
+                  일과 서버 연결 결과를 알려 줍니다.
                   <CommandLine
                     command={setupCommand}
                     copied={copiedId === 'cmd'}
@@ -145,17 +146,8 @@ export function TeamManagementTab({
                   />
                 </li>
                 <li>
-                  서버 주소가 <Mono>http://localhost:8080</Mono>이 아니거나 원문 공유·세션 요약 옵션을 바꾸려면
-                  <Mono>.teamai/local.json</Mono>에 선택 설정을 넣습니다.
-                  <pre className="mt-1.5 overflow-x-auto rounded-md border bg-muted p-2 font-mono text-sm">{`{
-  "serverUrl": "http://localhost:8080",
-  "sharePrompts": false,
-  "summary": true
-}`}</pre>
-                </li>
-                <li>
-                  이제 평소처럼 Claude Code를 실행하면 커밋된 <Mono>.claude/settings.json</Mono> 훅이 자동으로 작업
-                  기록을 전송합니다.
+                  AI를 쓰지 않는 팀원은 git 훅과 IntelliJ 확장만 있으면 됩니다. 원문 공유·세션 요약 같은 선택 설정은{' '}
+                  <Mono>.teamai/local.json</Mono>에서 바꿉니다.
                 </li>
               </ol>
             </div>
@@ -300,7 +292,8 @@ export function TeamManagementTab({
               <CardContent>
                 <ol className="flex list-decimal flex-col gap-3 pl-5">
                   <li>
-                    저장소 루트에서 <Mono>.teamai/key</Mono> 파일에 발급받은 기록 키를 저장합니다.
+                    팀 저장소 맨 위에서 아래 명령의 <Mono>&lt;발급받은_기록_키&gt;</Mono>를 받은 기록 키로 바꿔
+                    실행합니다.
                     <CommandLine
                       command={setupCommand}
                       copied={copiedId === 'member-cmd'}

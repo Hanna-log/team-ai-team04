@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
@@ -121,9 +121,20 @@ describe('team-ai 웹 화면', () => {
 
     await waitFor(() => {
       expect(screen.getByText('tai_m_MEMBERKEY1234567890123456789012')).toBeInTheDocument();
-      expect(
-        screen.getByText("mkdir -p .teamai && printf '%s\\n' 'tai_m_MEMBERKEY1234567890123456789012' > .teamai/key"),
-      ).toBeInTheDocument();
+      expect(screen.getByText('김민수 님이 붙여 넣을 설정 명령')).toBeInTheDocument();
+    });
+    const origin = window.location.origin;
+    const command = `bash .teamai/setup.sh --server '${origin}' --web '${origin}' --key 'tai_m_MEMBERKEY1234567890123456789012'`;
+    expect(screen.getByText(command)).toBeInTheDocument();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const commandBox = screen.getByText(command).parentElement as HTMLElement;
+    fireEvent.click(within(commandBox).getByRole('button', { name: '복사' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(command);
+      expect(within(commandBox).getByRole('button', { name: '복사됨' })).toBeInTheDocument();
+    });
+    await waitFor(() => {
       expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
     });
   });
