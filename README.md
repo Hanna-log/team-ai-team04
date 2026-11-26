@@ -66,7 +66,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 ## 2. 팀원 연결 방법 (키 발급 및 `.teamai/key` 넣기)
 
 1. 웹(`http://localhost:5173`)에서 **새 팀 만들기**로 팀을 생성하고, 1회만 표시되는 **팀 키(`tai_t_...`)**를 안전한 곳에 보관합니다.
-2. 팀 키로 접속한 뒤 **팀·키 관리** 탭에서 팀원 이름과 사용 에이전트(`claude-code`)를 입력해 팀원을 추가하고 **기록 키(`tai_m_...`)**를 발급받습니다.
+2. 팀 키로 접속한 뒤 **팀·키 관리** 탭에서 팀원 이름과 사용 에이전트(`claude-code` 또는 `codex`)를 입력해 팀원을 추가하고 **기록 키(`tai_m_...`)**를 발급받습니다.
 3. 각 팀원은 자신의 로컬 저장소 루트에서 기록 키를 `.teamai/key` 파일에 저장합니다(또는 환경 변수 `TEAMAI_KEY`로 지정).
    ```bash
    mkdir -p .teamai && printf '%s\n' '<발급받은_기록_키>' > .teamai/key
@@ -100,6 +100,32 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
      - 결과(통과·실패·시간 초과, 짧은 요약, 걸린 시간)는 세션 이벤트로 보내 연결된 계획판 카드에 배지로 보입니다. 서버가 꺼져 있으면 아웃박스에 쌓였다가 다음에 보냅니다.
      - **쿼리 수 검사(N+1)**: 아키텍처 칸에 `jpa: true`와 `queryLimit: <요청 한 번의 쿼리 상한, 기본 3>`을 적고 `arch_check.py`를 돌리면 쿼리 수 검사 도우미와 예시 테스트가 생깁니다. 상한을 넘으면 카드에 'N+1 의심' 배지가 붙고 AI에게 "N+1 의심: 쿼리 N번(상한 M번)"을 돌려줍니다. 예시는 `examples/arch-jpa`입니다.
      - 끄기: `.teamai/local.json`에 `"archCheck": false`를 넣거나 환경 변수 `TEAMAI_ARCH_CHECK=0`을 씁니다.
+
+### Codex 팀원 설치
+
+키와 `.teamai/local.json`은 Claude Code와 같이 씁니다(위 3·4번 그대로). 근거와 입력 필드 비교는 [ADR 0009](docs/adr/0009-codex-hooks.md)입니다.
+
+1. 팀·키 관리 탭에서 팀원의 사용 에이전트를 **Codex**로 골라 기록 키를 받고 `.teamai/key`에 넣습니다.
+2. 저장소 맨 위에서 `codex`를 실행하고 `/hooks`에서 저장소의 `.codex/hooks.json` 훅을 검토·신뢰합니다. Codex는 신뢰한 프로젝트의 훅만, 내용이 바뀌면 다시 신뢰해야 실행합니다. 사용자 전역 설정(`~/.codex`)은 바꿀 필요가 없습니다.
+3. 훅은 `TEAMAI_AGENT=codex`를 붙여 같은 `.teamai/hooks/send.sh`를 부르므로 기록은 에이전트 `codex`로 남고 화면에는 'Codex'로 보입니다.
+4. 카드로 시작하려면 `TEAMAI_CARD=<카드 ID> codex`처럼 실행합니다. 요약은 팀원 본인의 `codex exec`(구조화 출력 `--output-schema`, `--ephemeral`, 읽기 전용, 빈 임시 폴더)로 만듭니다. `codex`가 PATH에 없으면 `TEAMAI_CODEX_BIN`으로 지정합니다.
+
+### 에이전트별 지원 기능
+
+| 기능 | Claude Code | Codex |
+|---|---|---|
+| 세션 기록(시작·프롬프트·도구·멈춤·끝) | 지원 | 지원 (SessionStart가 없어도 첫 이벤트를 시작으로 봄) |
+| 도구 실패 이벤트(`PostToolUseFailure`) | 지원 | 지원 안 됨 — Codex에 없음. 테스트 실패는 `PostToolUse`의 종료 코드·출력으로 판단 |
+| 바뀐 파일(git 기준) | 지원 | 지원 |
+| 고친 파일 경로 | `Edit`·`Write`의 `file_path` | `apply_patch` 패치 본문의 `*** Update/Add/Delete File:` |
+| 테스트 실행 기록 | 지원 | 지원 (`Bash` 명령) |
+| 정해진 칸 세션 요약 | `claude -p --json-schema` | `codex exec --output-schema` |
+| 카드·공용 규칙 문맥(`TEAMAI_CARD`) | 지원 | 지원 (SessionStart `additionalContext`) |
+| 작업 전 겹침 경고 | 계속할지 묻기(`ask`) | 경고만 — Codex는 `ask`를 지원하지 않아 막지 않고 화면 경고·모델 문맥으로 알림 |
+| 멈춤·끝의 겹침 알림 | 지원 | 지원 (`systemMessage`) |
+| 세션 끝 아키텍처 검사 | 지원 | 지원 (Stop `decision: block`은 Codex에서 이어서 고치라는 새 프롬프트가 됨) |
+| 위험 git 명령 차단 | 지원 | 지원 (`Bash` PreToolUse, 종료 코드 2) |
+| `SessionEnd` 처리 시간 | 5초 | 최대 3초(Codex 제한) — 늦으면 아웃박스로 다음에 보냄 |
 
 ---
 
