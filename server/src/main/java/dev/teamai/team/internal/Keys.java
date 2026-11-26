@@ -26,6 +26,13 @@ public final class Keys {
 		return MEMBER_PREFIX + random(32);
 	}
 
+	/** 웹 세션 토큰. 키가 아니라 쿠키에만 실린다(ADR 0013). */
+	public static final String SESSION_PREFIX = "tai_s_";
+
+	public static String newSessionToken() {
+		return SESSION_PREFIX + random(43);
+	}
+
 	public static String newTeamKey() {
 		return TEAM_PREFIX + random(32);
 	}

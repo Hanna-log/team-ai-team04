@@ -42,6 +42,10 @@ public class Team {
 		return name;
 	}
 
+	public String getTeamKeyHash() {
+		return teamKeyHash;
+	}
+
 	public void changeTeamKeyHash(String teamKeyHash) {
 		this.teamKeyHash = teamKeyHash;
 	}

@@ -48,6 +48,10 @@ public class MemberKey {
 		}
 	}
 
+	public UUID getId() {
+		return id;
+	}
+
 	public UUID getMemberId() {
 		return memberId;
 	}

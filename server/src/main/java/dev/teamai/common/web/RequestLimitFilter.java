@@ -106,9 +106,11 @@ class RequestLimitFilter extends OncePerRequestFilter {
 			}
 		}
 
-		chain.doFilter(request, response);
+		// 웹 로그인(POST /api/session)은 키를 본문으로 받으므로 틀린 키 막기에 함께 센다.
+		boolean login = "POST".equals(request.getMethod()) && "/api/session".equals(request.getRequestURI());
 
-		if (hasKey && response.getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
+		chain.doFilter(request, response);
+		if ((hasKey || login) && response.getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
 			long over = count(badKeyWindows, ip, badKeyLimit - 1, nowSec);
 			if (over > 0) {
 				Instant blockEnd = now.plusSeconds(badKeyBlockSeconds);

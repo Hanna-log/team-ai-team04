@@ -1,6 +1,7 @@
 package dev.teamai.team;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ import dev.teamai.team.internal.MemberKeyRepository;
 import dev.teamai.team.internal.MemberRepository;
 import dev.teamai.team.internal.Team;
 import dev.teamai.team.internal.TeamRepository;
+import dev.teamai.team.internal.WebSession;
+import dev.teamai.team.internal.WebSessionRepository;
 
 /** team 모듈의 공개 API. 다른 모듈은 이 클래스와 같은 패키지의 레코드만 쓴다. */
 @Service
@@ -35,12 +38,22 @@ public class TeamService {
 
 	private final MemberKeyRepository keys;
 
+	/** 웹 세션은 만든 뒤 14일이면 끝난다. */
+	public static final Duration SESSION_MAX_AGE = Duration.ofDays(14);
+
+	/** 웹 세션은 7일 동안 안 쓰면 끝난다. */
+	public static final Duration SESSION_IDLE = Duration.ofDays(7);
+
+	private final WebSessionRepository webSessions;
+
 	private final Clock clock;
 
-	TeamService(TeamRepository teams, MemberRepository members, MemberKeyRepository keys, Optional<Clock> clock) {
+	TeamService(TeamRepository teams, MemberRepository members, MemberKeyRepository keys,
+			WebSessionRepository webSessions, Optional<Clock> clock) {
 		this.teams = teams;
 		this.members = members;
 		this.keys = keys;
+		this.webSessions = webSessions;
 		this.clock = clock.orElse(Clock.systemUTC());
 	}
 
@@ -73,6 +86,7 @@ public class TeamService {
 		Instant now = clock.instant();
 		keys.findByMemberIdAndRevokedAtIsNull(memberId).forEach(k -> k.revoke(now));
 		keys.flush();
+		webSessions.deleteByMemberId(memberId);
 		String raw = Keys.newMemberKey();
 		keys.save(new MemberKey(memberId, Keys.hash(raw), Keys.prefix(raw), now));
 		return new TeamInfo.IssuedKey(member.getId(), member.getName(), raw, now);
@@ -85,6 +99,7 @@ public class TeamService {
 		String teamKey = Keys.newTeamKey();
 		team.changeTeamKeyHash(Keys.hash(teamKey));
 		teams.saveAndFlush(team);
+		webSessions.deleteTeamKeySessions(teamId);
 		return new TeamInfo.Created(team.getId(), team.getName(), team.getCreatedAt(), teamKey);
 	}
 
@@ -106,11 +121,79 @@ public class TeamService {
 	}
 
 	/**
-	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 기록 키를 모두 받는다.
+	 * 웹 로그인: 키(팀 키·기록 키)를 확인하고 키가 아닌 새 세션 토큰을 돌려준다(ADR 0013). 토큰은 해시로만 저장한다.
+	 * @throws ApiException 401 키가 올바르지 않을 때
+	 */
+	@Transactional
+	public String login(String rawKey) {
+		String raw = bearer(rawKey);
+		if (raw.startsWith(Keys.SESSION_PREFIX)) {
+			throw ApiException.unauthorized();
+		}
+		Caller caller = resolveKey(raw);
+		Instant now = clock.instant();
+		String token = Keys.newSessionToken();
+		if (caller.isMember()) {
+			UUID keyId = keys.findByKeyHashAndRevokedAtIsNull(Keys.hash(raw)).orElseThrow(ApiException::unauthorized).getId();
+			webSessions.save(new WebSession(Keys.hash(token), caller.teamId(), caller.memberId(), keyId, null, now,
+					now.plus(SESSION_MAX_AGE)));
+		}
+		else {
+			webSessions.save(new WebSession(Keys.hash(token), caller.teamId(), null, null, Keys.hash(raw), now,
+					now.plus(SESSION_MAX_AGE)));
+		}
+		return token;
+	}
+
+	/** 웹 로그아웃: 세션을 지운다. 없는 토큰이어도 조용히 끝난다. */
+	@Transactional
+	public void logout(String token) {
+		if (token != null && token.startsWith(Keys.SESSION_PREFIX) && token.length() <= 200) {
+			webSessions.deleteByTokenHash(Keys.hash(token));
+		}
+	}
+
+	/**
+	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 기록 키, 그리고 웹 세션 쿠키에서 옮겨 온 세션 토큰을 받는다.
 	 * @throws ApiException 401 키가 없거나 올바르지 않을 때
 	 */
+	@Transactional
 	public Caller resolve(String authorizationHeader) {
 		String raw = bearer(authorizationHeader);
+		if (raw.startsWith(Keys.SESSION_PREFIX)) {
+			return resolveSession(raw);
+		}
+		return resolveKey(raw);
+	}
+
+	private Caller resolveSession(String token) {
+		WebSession s = webSessions.findByTokenHash(Keys.hash(token)).orElseThrow(ApiException::unauthorized);
+		Instant now = clock.instant();
+		boolean alive = now.isBefore(s.getExpiresAt()) && now.isBefore(s.getLastUsedAt().plus(SESSION_IDLE));
+		Caller caller = null;
+		if (alive && s.getMemberId() != null) {
+			caller = keys.findById(s.getMemberKeyId())
+				.filter(k -> k.getRevokedAt() == null)
+				.flatMap(k -> members.findById(k.getMemberId()))
+				.map(m -> new Caller(Caller.Kind.MEMBER, m.getTeamId(), m.getId(), m.getName()))
+				.orElse(null);
+		}
+		else if (alive) {
+			caller = teams.findById(s.getTeamId())
+				.filter(t -> t.getTeamKeyHash().equals(s.getTeamKeyHash()))
+				.map(t -> new Caller(Caller.Kind.TEAM, t.getId(), null, null))
+				.orElse(null);
+		}
+		if (caller == null) {
+			throw ApiException.unauthorized();
+		}
+		if (s.getLastUsedAt().isBefore(now.minusSeconds(60))) {
+			s.touch(now);
+		}
+		return caller;
+	}
+
+	private Caller resolveKey(String raw) {
 		if (raw.startsWith(Keys.TEAM_PREFIX)) {
 			return teams.findByTeamKeyHash(Keys.hash(raw))
 				.map(t -> new Caller(Caller.Kind.TEAM, t.getId(), null, null))
