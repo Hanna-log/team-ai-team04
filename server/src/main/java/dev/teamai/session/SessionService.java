@@ -178,6 +178,13 @@ public class SessionService {
 		return toItems(teamId, sessions.findByTeamIdAndLastEventAtGreaterThanEqualOrderByLastEventAtAsc(teamId, since));
 	}
 
+	/** 알림용: 팀원의 세션 ID로 세션 하나(검사 결과·카드·닫힘 포함). 호출자 검증은 부르는 쪽이 맡는다. */
+	public Optional<SessionViews.Item> findItem(UUID teamId, UUID memberId, String sessionId) {
+		return sessions.findByMemberIdAndSessionId(memberId, sessionId)
+			.filter(s -> s.getTeamId().equals(teamId))
+			.map(s -> toItems(teamId, List.of(s)).getFirst());
+	}
+
 	/** 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. */
 	public Optional<UUID> findOwnSession(Caller caller, String sessionId) {
 		caller.requireMemberKey();

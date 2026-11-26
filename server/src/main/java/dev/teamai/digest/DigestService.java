@@ -150,6 +150,11 @@ public class DigestService {
 		return sent;
 	}
 
+	/** 실시간 알림용: 팀이 저장한 웹훅 주소(매일 요약 켜짐과 상관없이). 호출자 검증은 부르는 쪽이 맡는다. */
+	public Optional<String> webhookUrl(UUID teamId) {
+		return settings.findById(teamId).map(DigestSetting::getWebhookUrl);
+	}
+
 	List<String> compose(UUID teamId, Instant now) {
 		Instant since = now.minus(WINDOW);
 		return DigestComposer.compose(teams.team(teamId).name(), today(now), sessions.activeSince(teamId, since),

@@ -35,7 +35,11 @@ public class RulesService {
 
 	private final Clock clock;
 
-	RulesService(RuleVersionRepository versions, RuleVersionInserter inserter, Optional<Clock> clock) {
+	private final org.springframework.context.ApplicationEventPublisher publisher;
+
+	RulesService(RuleVersionRepository versions, RuleVersionInserter inserter, Optional<Clock> clock,
+			org.springframework.context.ApplicationEventPublisher publisher) {
+		this.publisher = publisher;
 		this.versions = versions;
 		this.inserter = inserter;
 		this.clock = clock.orElse(Clock.systemUTC());
@@ -50,9 +54,16 @@ public class RulesService {
 			if (versions.existsByTeamIdAndPathAndContentHash(event.teamId(), f.path(), hash)) {
 				continue;
 			}
-			inserter.insertIfNew(UUID.randomUUID(), event.teamId(), f.path(), hash, f.content(), f.truncated(),
+			UUID id = UUID.randomUUID();
+			int inserted = inserter.insertIfNew(id, event.teamId(), f.path(), hash, f.content(), f.truncated(),
 					event.memberId(), event.memberName(), event.occurredAt(), clock.instant(),
 					HiddenInstructionScanner.encode(HiddenInstructionScanner.scan(f.content())));
+			if (inserted == 1) {
+				versions.findById(id)
+					.filter(v -> RuleVersion.PENDING.equals(v.getStatus()))
+					.ifPresent(v -> publisher.publishEvent(new RuleChangePending(v.getTeamId(), v.getId(), v.getPath(),
+							v.getVersionNo(), v.getMemberId(), v.getMemberName())));
+			}
 		}
 	}
 
