@@ -14,6 +14,9 @@ final class PrSummaryMarkdown {
 
 	private static final Map<String, String> STATUS = Map.of("done", "완료", "in_progress", "진행 중", "blocked", "막힘");
 
+	private static final Map<String, String> AGENT = Map.of("claude-code", "Claude Code", "codex", "Codex", "antigravity",
+			"Antigravity");
+
 	private PrSummaryMarkdown() {
 	}
 
@@ -44,7 +47,7 @@ final class PrSummaryMarkdown {
 		String status = st != null && st.status() != null ? " · " + STATUS.getOrDefault(st.status(), st.status()) : "";
 		out.add("#### " + inline(headline) + status);
 		out.add("");
-		out.add("<sub>" + inline(s.memberName()) + " · " + inline(s.agent()) + " · 바뀐 파일 " + s.changedFiles().size()
+		out.add("<sub>" + inline(s.memberName()) + " · " + inline(AGENT.getOrDefault(s.agent(), s.agent())) + " · 바뀐 파일 " + s.changedFiles().size()
 				+ "개 · " + duration(s.durationSeconds()) + "</sub>");
 		if (st != null) {
 			list(out, "한 일", st.done());

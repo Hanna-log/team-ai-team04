@@ -76,13 +76,14 @@ class PrSummaryIntegrationTest {
 				Map.class);
 
 		String s2 = "pr2-" + UUID.randomUUID();
-		event(key, new IncomingEvent("a-" + s2, "SessionStart", "claude-code", s2, t.plusSeconds(10), null, null, null,
+		event(key, new IncomingEvent("a-" + s2, "SessionStart", "codex", s2, t.plusSeconds(10), null, null, null,
 				null, "startup", null, null, null, card.id().toString()));
 		post("/v1/sessions/" + s2 + "/summary", key, Map.of("summary", "옛 자유 문장 요약"), Map.class);
 
 		String md = get("/v1/cards/2/pr-summary", team.teamKey());
 		assertThat(md).contains("#2 · 로그인 고치기", "담당자: 지민", "401 응답 추가 · 완료", "401 처리",
-				"필터에서 처리: 컨트롤러마다 반복 피함", "응답 모양 바뀜", "재발급 경로", "통과 1", "> 옛 자유 문장 요약");
+				"필터에서 처리: 컨트롤러마다 반복 피함", "응답 모양 바뀜", "재발급 경로", "통과 1", "> 옛 자유 문장 요약",
+				"지민 · Claude Code ·", "지민 · Codex ·");
 		assertThat(md).doesNotContain("비밀 프롬프트 원문");
 		assertThat(get("/api/teams/" + team.id() + "/cards/by-number/2/pr-summary", team.teamKey())).isEqualTo(md);
 
