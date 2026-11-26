@@ -133,6 +133,17 @@ class CoreLogicTest {
 	}
 
 	@Test
+	void webUrlIsReadSeparatelyFromServerUrl(@TempDir Path dir) throws Exception {
+		Files.createDirectories(dir.resolve(".teamai"));
+		Files.writeString(dir.resolve(".teamai/key"), "tai_m_x\n");
+		Files.writeString(dir.resolve(".teamai/local.json"),
+				"{\"serverUrl\":\"http://localhost:8090\",\"webUrl\":\"http://localhost:5174/\"}");
+		assertEquals("http://localhost:5174/?tab=now", TeamAiConfig.load(dir).orElseThrow().workingNowPage());
+		Files.writeString(dir.resolve(".teamai/local.json"), "{\"serverUrl\":\"http://localhost:8090\"}");
+		assertEquals("http://localhost:8090/?tab=now", TeamAiConfig.load(dir).orElseThrow().workingNowPage());
+	}
+
+	@Test
 	void editingEventCarriesPathsOnly() {
 		String json = TeamAiClient.editingEvent(List.of("src/A.java"), NOW, "1");
 		assertEquals("{\"eventId\":\"ide-1\",\"event\":\"HumanWork\",\"agent\":\"intellij\",\"sessionId\":\"ide-editing\","
