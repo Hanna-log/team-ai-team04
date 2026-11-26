@@ -110,22 +110,31 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 3. 훅은 `TEAMAI_AGENT=codex`를 붙여 같은 `.teamai/hooks/send.sh`를 부르므로 기록은 에이전트 `codex`로 남고 화면에는 'Codex'로 보입니다.
 4. 카드로 시작하려면 `TEAMAI_CARD=<카드 ID> codex`처럼 실행합니다. 요약은 팀원 본인의 `codex exec`(구조화 출력 `--output-schema`, `--ephemeral`, 읽기 전용, 빈 임시 폴더)로 만듭니다. `codex`가 PATH에 없으면 `TEAMAI_CODEX_BIN`으로 지정합니다.
 
+### Antigravity 팀원 설치
+
+키와 `.teamai/local.json`은 Claude Code와 같이 씁니다(위 3·4번 그대로). 근거와 입력 필드 비교는 [ADR 0010](docs/adr/0010-antigravity-hooks.md)입니다.
+
+1. 팀·키 관리 탭에서 팀원의 사용 에이전트를 **Antigravity**로 골라 기록 키를 받고 `.teamai/key`에 넣습니다.
+2. 저장소 맨 위에서 `agy`를 실행하고 `/hooks`에서 저장소의 `.agents/hooks.json`(`team-ai`) 훅이 보이는지 확인합니다. 사용자 전역 설정(`~/.gemini`)은 바꿀 필요가 없습니다.
+3. 훅은 `TEAMAI_AGENT=antigravity`를 붙여 같은 `.teamai/hooks/send.sh`를 부르므로 기록은 에이전트 `antigravity`로 남고 화면에는 'Antigravity'로 보입니다.
+4. 카드로 시작하려면 `TEAMAI_CARD=<카드 ID> agy`처럼 실행합니다. 요약은 팀원 본인의 `agy -p --json-schema … --output-format json`을 빈 임시 폴더에서 돌려 만듭니다. 모델은 팀원 기본 설정을 따르고, 가벼운 모델로 요약하려면 `.teamai/local.json`에 `"summaryModel": "<모델 이름>"`(또는 `TEAMAI_AGY_MODEL`)을 넣습니다(`agy models`로 이름 확인). `agy`가 PATH에 없으면 `TEAMAI_AGY_BIN`으로 지정합니다.
+
 ### 에이전트별 지원 기능
 
-| 기능 | Claude Code | Codex |
-|---|---|---|
-| 세션 기록(시작·프롬프트·도구·멈춤·끝) | 지원 | 지원 (SessionStart가 없어도 첫 이벤트를 시작으로 봄) |
-| 도구 실패 이벤트(`PostToolUseFailure`) | 지원 | 지원 안 됨 — Codex에 없음. 테스트 실패는 `PostToolUse`의 종료 코드·출력으로 판단 |
-| 바뀐 파일(git 기준) | 지원 | 지원 |
-| 고친 파일 경로 | `Edit`·`Write`의 `file_path` | `apply_patch` 패치 본문의 `*** Update/Add/Delete File:` |
-| 테스트 실행 기록 | 지원 | 지원 (`Bash` 명령) |
-| 정해진 칸 세션 요약 | `claude -p --json-schema` | `codex exec --output-schema` |
-| 카드·공용 규칙 문맥(`TEAMAI_CARD`) | 지원 | 지원 (SessionStart `additionalContext`) |
-| 작업 전 겹침 경고 | 계속할지 묻기(`ask`) | 경고만 — Codex는 `ask`를 지원하지 않아 막지 않고 화면 경고·모델 문맥으로 알림 |
-| 멈춤·끝의 겹침 알림 | 지원 | 지원 (`systemMessage`) |
-| 세션 끝 아키텍처 검사 | 지원 | 지원 (Stop `decision: block`은 Codex에서 이어서 고치라는 새 프롬프트가 됨) |
-| 위험 git 명령 차단 | 지원 | 지원 (`Bash` PreToolUse, 종료 코드 2) |
-| `SessionEnd` 처리 시간 | 5초 | 최대 3초(Codex 제한) — 늦으면 아웃박스로 다음에 보냄 |
+| 기능 | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| 세션 기록(시작·프롬프트·도구·멈춤·끝) | 지원 | 지원 (SessionStart가 없어도 첫 이벤트를 시작으로 봄) | 지원 (`PreInvocation`을 프롬프트로 봄: 실행의 첫 모델 호출이거나 `lastUserInput`이 바뀐 때만). `SessionEnd`는 없음 |
+| 도구 실패 이벤트(`PostToolUseFailure`) | 지원 | 지원 안 됨 — Codex에 없음. 테스트 실패는 `PostToolUse`의 종료 코드·출력으로 판단 | 지원 (`PostToolUse`의 `error`가 있으면 실패로 바꿈) |
+| 바뀐 파일(git 기준) | 지원 | 지원 | 지원 (첫 이벤트를 시작으로 봄) |
+| 고친 파일 경로 | `Edit`·`Write`의 `file_path` | `apply_patch` 패치 본문의 `*** Update/Add/Delete File:` | `write_to_file`·`write_file`·`replace_file_content`·`multi_replace_file_content`의 `TargetFile`/`Path` |
+| 테스트 실행 기록 | 지원 | 지원 (`Bash` 명령) | 지원 (`run_command`의 `CommandLine`) |
+| 정해진 칸 세션 요약 | `claude -p --json-schema` | `codex exec --output-schema` | `agy -p --json-schema --output-format json` |
+| 카드·공용 규칙 문맥(`TEAMAI_CARD`) | 지원 | 지원 (SessionStart `additionalContext`) | 지원 (SessionStart `injectSteps`) |
+| 작업 전 겹침 경고 | 계속할지 묻기(`ask`) | 경고만 — Codex는 `ask`를 지원하지 않아 막지 않고 화면 경고·모델 문맥으로 알림 | 계속할지 묻기(`decision: ask`) |
+| 멈춤·끝의 겹침 알림 | 지원 | 지원 (`systemMessage`) | 지원 안 됨 — Stop 출력에 화면 알림 칸이 없음. 겹침은 서버 기록과 계획판에만 보임 |
+| 세션 끝 아키텍처 검사 | 지원 | 지원 (Stop `decision: block`은 Codex에서 이어서 고치라는 새 프롬프트가 됨) | 지원 (Stop `decision: continue` + 이유로 이어서 고치게 함). 통과·시간 초과 알림 문구는 안 보임 |
+| 위험 git 명령 차단 | 지원 | 지원 (`Bash` PreToolUse, 종료 코드 2) | 지원 (`run_command` PreToolUse, `decision: deny` + 종료 코드 2) |
+| `SessionEnd` 처리 시간 | 5초 | 최대 3초(Codex 제한) — 늦으면 아웃박스로 다음에 보냄 | 지원 안 됨 — 이벤트 없음. 바뀐 파일·요약은 매 Stop에서 보냄 |
 
 ---
 
@@ -189,8 +198,8 @@ bash .teamai/hooks/install-git-hooks.sh   # git config core.hooksPath .teamai/gi
 
 ## 5. 알려진 한계 및 다음 단계
 
-- **1단계 대상 에이전트 제한**: 현재 공용 훅은 Claude Code만 지원합니다. Codex(`.codex/hooks.json`)와 Antigravity(`.agents/hooks.json`) 훅은 다음 단계에서 추가합니다.
+- **대상 에이전트**: Claude Code(`.claude/settings.json`), Codex(`.codex/hooks.json`), Antigravity(`.agents/hooks.json`)를 지원합니다. 에이전트마다 안 되는 기능은 "에이전트별 지원 기능" 표에 있습니다.
 - **단순 인증 및 로컬 전제**: 1단계는 키 입력 기반 단순 접근이며 TLS/Reverse Proxy·OAuth 로그인·키 만료 자동화·팀 키 재발급 UI는 포함하지 않습니다. 공용 네트워크에 노출할 경우 HTTPS 리버스 프록시 앞단 배치가 필요합니다.
 - **로컬 `claude` CLI 의존 요약**: 자동 세션 요약은 팀원 PC에 `claude` CLI가 설치·인증되어 있고 `transcript_path` 파일이 존재할 때만 동작합니다. 미설치 시에도 이벤트·파일·테스트 기록 수집에는 영향이 없습니다.
 - **테스트 명령 휴리스틱**: `Bash` 도구의 테스트 여부는 대표적인 테스트 러너 명령 패턴(`gradlew`, `mvn`, `npm/pnpm/yarn test`, `vitest`, `jest`, `pytest`, `go test`, `cargo test` 등)을 기준으로 판별하므로 커스텀 셸 스크립트 테스트는 누락될 수 있습니다.
-- **다음 단계 예정 기능**: 작업 카드(계획판), 파일 겹침 경고, 교차 리뷰, 주간/마일스톤 보고서, 알림 봇, Codex·Antigravity 훅.
+- **다음 단계 예정 기능**: 작업 카드(계획판), 파일 겹침 경고, 교차 리뷰, 주간/마일스톤 보고서, 알림 봇.
