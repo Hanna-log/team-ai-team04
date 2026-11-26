@@ -3,7 +3,12 @@ package dev.teamai.team;
 import java.time.Instant;
 import java.util.UUID;
 
-/** 팀원 공개 정보. 키 원문은 포함하지 않는다. */
+/** 팀원 공개 정보. 키 원문은 포함하지 않는다. {@code discordUserId}는 알림에서 @로 부를 디스코드 아이디(없으면 {@code null}). */
 public record MemberInfo(UUID id, UUID teamId, String name, String agent, Instant createdAt, String keyPrefix,
-		Instant keyIssuedAt) {
+		Instant keyIssuedAt, String discordUserId) {
+
+	/** 다른 팀원에게 보일 때: 디스코드 아이디를 뺀다. */
+	public MemberInfo withoutDiscordId() {
+		return new MemberInfo(id, teamId, name, agent, createdAt, keyPrefix, keyIssuedAt, null);
+	}
 }

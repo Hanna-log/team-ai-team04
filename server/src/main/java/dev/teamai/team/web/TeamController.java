@@ -62,8 +62,22 @@ class TeamController {
 	@GetMapping("/api/teams/{teamId}/members")
 	List<MemberInfo> members(@PathVariable UUID teamId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		teams.resolve(auth).requireTeam(teamId);
-		return teams.members(teamId);
+		Caller caller = teams.resolve(auth).requireTeam(teamId);
+		// 디스코드 아이디는 팀 키와 본인에게만 보인다.
+		return teams.members(teamId)
+			.stream()
+			.map(m -> caller.isMember() && !caller.isMember(m.id()) ? m.withoutDiscordId() : m)
+			.toList();
+	}
+
+	record DiscordIdRequest(String discordUserId) {
+	}
+
+	/** 내 디스코드 아이디 넣기·지우기(기록 키 전용). */
+	@org.springframework.web.bind.annotation.PutMapping("/api/me/discord")
+	MemberInfo changeDiscordId(@RequestBody DiscordIdRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.changeOwnDiscordId(teams.resolve(auth), request.discordUserId());
 	}
 
 	@PostMapping("/api/teams/{teamId}/members")

@@ -27,7 +27,19 @@ public class Member {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** 디스코드 알림에서 @로 부를 사용자 아이디(숫자). 없으면 이름만 쓴다. */
+	@Column(name = "discord_user_id")
+	private String discordUserId;
+
 	protected Member() {
+	}
+
+	public String getDiscordUserId() {
+		return discordUserId;
+	}
+
+	public void changeDiscordUserId(String discordUserId) {
+		this.discordUserId = discordUserId;
 	}
 
 	public Member(UUID teamId, String name, String agent, Instant createdAt) {

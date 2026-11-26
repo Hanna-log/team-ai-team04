@@ -137,7 +137,20 @@ public class TeamService {
 
 	private static MemberInfo toInfo(Member m, MemberKey key) {
 		return new MemberInfo(m.getId(), m.getTeamId(), m.getName(), m.getAgent(), m.getCreatedAt(),
-				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt());
+				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId());
+	}
+
+	/** 기록 키 주인이 자기 디스코드 사용자 아이디(17~20자리 숫자)를 넣거나 지운다({@code null}·빈 값이면 지움). */
+	@Transactional
+	public MemberInfo changeOwnDiscordId(Caller caller, String discordUserId) {
+		caller.requireMemberKey();
+		String id = discordUserId == null || discordUserId.isBlank() ? null : discordUserId.strip();
+		if (id != null && !id.matches("\\d{17,20}")) {
+			throw ApiException.badRequest("디스코드 사용자 아이디는 17~20자리 숫자예요. (개발자 모드 → 사용자 오른쪽 클릭 → ID 복사)");
+		}
+		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		member.changeDiscordUserId(id);
+		return members(member.getTeamId()).stream().filter(m -> m.id().equals(member.getId())).findFirst().orElseThrow();
 	}
 
 }
