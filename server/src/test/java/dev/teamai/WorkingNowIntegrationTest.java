@@ -125,6 +125,53 @@ class WorkingNowIntegrationTest {
 	}
 
 	@Test
+	void ideEditingJoinsWorkingNowAndOverlapButExpiresAndMakesNoRecordRow() {
+		TeamInfo.Created team = createTeam("편집팀");
+		MemberInfo editor = addMember(team, "편집자", "claude-code");
+		MemberInfo gone = addMember(team, "떠난이", "claude-code");
+		MemberInfo ai = addMember(team, "에이아이", "claude-code");
+		String editorKey = issueKey(team, editor);
+		String aiKey = issueKey(team, ai);
+		editing(editorKey, Instant.now(), List.of("src/pay/Pay.java"));
+		// 몇 분 동안 새 보고가 없으면 빠진다.
+		editing(issueKey(team, gone), Instant.now().minus(Duration.ofMinutes(6)), List.of("src/pay/Old.java"));
+		// git 훅 스냅숏과 덮지 않고 합쳐진다.
+		humanWork(editorKey, Instant.now().minus(Duration.ofMinutes(30)), List.of("README.md"));
+		String s = "s-" + UUID.randomUUID();
+		event(aiKey, "SessionStart", s, "claude-code", null, null);
+		event(aiKey, "Stop", s, "claude-code", List.of("src/pay/Pay.java"), null);
+		TeamInfo.Created other = createTeam("남의편집팀");
+		editing(issueKey(other, addMember(other, "외부편집", "claude-code")), Instant.now(),
+				List.of("src/pay/Pay.java"));
+
+		WorkingNowView view = workingNow(team, aiKey, "src/pay/Pay.java");
+
+		assertThat(view.entries()).extracting(WorkingNowView.Entry::memberName)
+			.containsExactlyInAnyOrder("편집자", "에이아이");
+		WorkingNowView.Entry human = entry(view, "편집자");
+		assertThat(human.kind()).isEqualTo(WorkingNowView.HUMAN_WORK);
+		assertThat(human.files()).extracting(WorkingNowView.FileItem::path)
+			.containsExactly("README.md", "src/pay/Pay.java");
+		assertThat(view.files()).filteredOn(WorkingNowView.FileRow::overlap)
+			.extracting(WorkingNowView.FileRow::path)
+			.containsExactly("src/pay/Pay.java");
+		assertThat(view.lookup().workers()).extracting(WorkingNowView.Worker::memberName)
+			.containsExactlyInAnyOrder("편집자", "에이아이");
+
+		List<?> rows = http.get()
+			.uri("/api/teams/{id}/sessions?memberId={m}", team.id(), editor.id())
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + team.teamKey())
+			.retrieve()
+			.body(List.class);
+		assertThat(rows).isEmpty();
+	}
+
+	private void editing(String key, Instant at, List<String> files) {
+		post("/v1/events", key, new IncomingEvent("i-" + UUID.randomUUID(), "HumanWork", "intellij", "ide-editing", at,
+				null, null, null, null, null, null, null, files), Map.class);
+	}
+
+	@Test
 	void queryCountStaysConstantAsMembersAndSessionsGrow() {
 		TeamInfo.Created team = createTeam("쿼리팀");
 		addWorkers(team, 1);

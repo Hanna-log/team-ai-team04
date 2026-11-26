@@ -30,9 +30,15 @@ class SessionProjector {
 
 	private final HumanWorkRepository humanWork;
 
+	/** IntelliJ 확장이 '편집 중' 직접 작업을 보낼 때 쓰는 세션 ID. */
+	static final String IDE_EDITING_SESSION = "ide-editing";
+
+	private final HumanEditingRepository humanEditing;
+
 	SessionProjector(AgentSessionRepository sessions, SessionTestRunRepository testRuns,
-			ApplicationEventPublisher publisher, HumanWorkRepository humanWork) {
+			ApplicationEventPublisher publisher, HumanWorkRepository humanWork, HumanEditingRepository humanEditing) {
 		this.humanWork = humanWork;
+		this.humanEditing = humanEditing;
 		this.sessions = sessions;
 		this.testRuns = testRuns;
 		this.publisher = publisher;
@@ -43,6 +49,12 @@ class SessionProjector {
 	void on(AgentEventRecorded e) {
 		if (e.isHumanWork()) {
 			List<String> files = e.changedFiles() == null ? List.of() : e.changedFiles();
+			if (IDE_EDITING_SESSION.equals(e.sessionId())) {
+				// IDE 편집 중 보고: 겹침·지금 작업 중에만 쓰고 커밋(팀 기록 줄)은 만들지 않는다.
+				humanEditing.upsert(e.memberId(), e.teamId(),
+						String.join("\n", files.stream().distinct().sorted().toList()), e.occurredAt());
+				return;
+			}
 			humanWork.upsert(e.memberId(), e.teamId(), String.join("\n", files.stream().distinct().sorted().toList()),
 					e.occurredAt());
 			if (e.commit() != null) {

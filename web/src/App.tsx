@@ -33,7 +33,9 @@ export function App() {
   const [accessKey, setAccessKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
-  const [tab, setTab] = useState<Tab>('timeline');
+  // IntelliJ 확장 등이 `?tab=now`로 '지금 작업 중' 화면을 바로 연다.
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'now' ? 'now' : 'timeline');
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
   const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
   const [rulePath, setRulePath] = useState<string | null>(null);

@@ -51,11 +51,17 @@ public class SessionService {
 
 	private final Clock clock;
 
+	/** IDE '편집 중' 스냅숏은 확장이 1분마다 보내므로 이 시간 동안 새 보고가 없으면 뺀다. */
+	public static final Duration HUMAN_EDITING_TTL = Duration.ofMinutes(5);
+
 	private final HumanWorkRepository humanWork;
 
+	private final dev.teamai.session.internal.HumanEditingRepository humanEditing;
+
 	SessionService(AgentSessionRepository sessions, TeamService teams, EventService events, Optional<Clock> clock,
-			HumanWorkRepository humanWork) {
+			HumanWorkRepository humanWork, dev.teamai.session.internal.HumanEditingRepository humanEditing) {
 		this.humanWork = humanWork;
+		this.humanEditing = humanEditing;
 		this.sessions = sessions;
 		this.teams = teams;
 		this.events = events;
@@ -201,14 +207,36 @@ public class SessionService {
 	 */
 	public Map<UUID, Set<String>> recentHumanWork(UUID teamId) {
 		Map<UUID, Set<String>> result = new LinkedHashMap<>();
-		humanWork.findByTeamIdAndRecordedAtAfter(teamId, clock.instant().minus(HUMAN_WORK_TTL)).forEach(h -> {
-			Set<String> files = h.getFiles().isEmpty() ? Set.of()
-					: new TreeSet<>(List.of(h.getFiles().split("\n")));
-			if (!files.isEmpty()) {
-				result.put(h.getMemberId(), files);
-			}
-		});
+		recentHuman(teamId).forEach((member, snap) -> result.put(member, snap.files()));
 		return result;
+	}
+
+	private record HumanSnap(Set<String> files, Instant at) {
+	}
+
+	/** git 훅 스냅숏({@link #HUMAN_WORK_TTL})과 IDE 편집 중 스냅숏({@link #HUMAN_EDITING_TTL})을 팀원별로 합친다. 쿼리 두 번. */
+	private Map<UUID, HumanSnap> recentHuman(UUID teamId) {
+		Instant now = clock.instant();
+		Map<UUID, HumanSnap> result = new LinkedHashMap<>();
+		java.util.function.BiConsumer<UUID, HumanSnap> merge = (member, snap) -> {
+			if (snap.files().isEmpty()) {
+				return;
+			}
+			result.merge(member, snap, (a, b) -> {
+				Set<String> all = new TreeSet<>(a.files());
+				all.addAll(b.files());
+				return new HumanSnap(all, a.at().isAfter(b.at()) ? a.at() : b.at());
+			});
+		};
+		humanWork.findByTeamIdAndRecordedAtAfter(teamId, now.minus(HUMAN_WORK_TTL))
+			.forEach(h -> merge.accept(h.getMemberId(), new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt())));
+		humanEditing.findByTeamIdAndRecordedAtAfter(teamId, now.minus(HUMAN_EDITING_TTL))
+			.forEach(h -> merge.accept(h.getMemberId(), new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt())));
+		return result;
+	}
+
+	private static Set<String> splitFiles(String files) {
+		return files.isEmpty() ? Set.of() : new TreeSet<>(List.of(files.split("\n")));
 	}
 
 	/**
@@ -227,12 +255,8 @@ public class SessionService {
 		List<ActiveWork> result = new java.util.ArrayList<>();
 		open.forEach(s -> result.add(new ActiveWork(s.getMemberId(), false, s.getAgent(), s.getSessionId(),
 				s.getCardId(), files.getOrDefault(s.getId(), List.of()).stream().sorted().toList(), s.getLastEventAt())));
-		humanWork.findByTeamIdAndRecordedAtAfter(teamId, since).forEach(h -> {
-			if (!h.getFiles().isEmpty()) {
-				result.add(new ActiveWork(h.getMemberId(), true, null, null, null,
-						new TreeSet<>(List.of(h.getFiles().split("\n"))).stream().toList(), h.getRecordedAt()));
-			}
-		});
+		recentHuman(teamId).forEach((member, snap) -> result
+			.add(new ActiveWork(member, true, null, null, null, List.copyOf(snap.files()), snap.at())));
 		result.sort(Comparator.comparing(ActiveWork::lastActiveAt).reversed());
 		return result;
 	}
