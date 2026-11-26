@@ -1,8 +1,9 @@
 <idea-plugin>
-    <id>dev.teamai.intellij</id>
+    <id>dev.teamai.ide</id>
     <name>team-ai</name>
     <vendor>team-ai</vendor>
     <description><![CDATA[
+    Shows team-ai overlap warnings and reports files being edited (paths only) to the team server.<br/>
     team-ai 팀원에게 IntelliJ 안에서 겹침을 알려 줍니다.
     <ul>
       <li>연 파일을 다른 팀원이 지금 작업 중이면 코드 위에 경고 띠를 띄웁니다.</li>

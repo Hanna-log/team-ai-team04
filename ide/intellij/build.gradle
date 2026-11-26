@@ -45,8 +45,13 @@ intellijPlatform {
         }
     }
     pluginVerification {
+        // 여러 버전을 내려받지 않도록 빌드에 쓰는 대상 최저 버전 하나만 검사한다(-PlocalIde면 설치된 IDE).
         ides {
-            recommended()
+            if (localIde.present) {
+                local(file(localIde.get()))
+            } else {
+                create(org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdea, '2025.3')
+            }
         }
     }
 }
