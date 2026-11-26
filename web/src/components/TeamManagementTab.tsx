@@ -264,8 +264,8 @@ export function TeamManagementTab({
                       value={agent}
                       onChange={(e) => setAgent(e.target.value as AgentType)}
                     >
-                      <option value="claude-code">Claude Code (1단계 지원)</option>
-                      <option value="codex">Codex (2단계 예정)</option>
+                      <option value="claude-code">Claude Code</option>
+                      <option value="codex">Codex</option>
                       <option value="antigravity">Antigravity (2단계 예정)</option>
                     </select>
                   </div>
