@@ -26,6 +26,19 @@ export function formatShortTime(iso: string | null | undefined): string {
   }).format(date);
 }
 
+/** "방금", "12분 전", "3시간 전", "2일 전" */
+export function formatRelative(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return '-';
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return iso;
+  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전`;
+  return `${Math.floor(hours / 24)}일 전`;
+}
+
 const EVENT_LABELS: Record<string, string> = {
   SessionStart: '세션 시작',
   UserPromptSubmit: '프롬프트 제출',

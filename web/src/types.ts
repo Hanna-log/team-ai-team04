@@ -274,6 +274,55 @@ export interface ArchCheckResult {
   kind?: 'n-plus-one' | null;
 }
 
+/** 지금 작업 중 보기: AI 세션, 직접 작업(사람 작업), 진행 중 카드의 예정 범위만 있는 경우. */
+export type WorkKind = 'AI_SESSION' | 'HUMAN_WORK' | 'CARD_SCOPE';
+
+export interface WorkCardRef {
+  id: string;
+  number: number;
+  title: string;
+}
+
+export interface WorkFileItem {
+  path: string;
+  /** 카드의 예정 범위(실제로 바뀐 파일이 아님) */
+  planned: boolean;
+  overlap: boolean;
+}
+
+export interface WorkingNowEntry {
+  memberId: string;
+  memberName: string;
+  kind: WorkKind;
+  agent: string | null;
+  card: WorkCardRef | null;
+  files: WorkFileItem[];
+  lastActiveAt: string;
+}
+
+export interface WorkingNowWorker {
+  memberId: string;
+  memberName: string;
+  kind: WorkKind;
+  agent: string | null;
+  card: WorkCardRef | null;
+  planned: boolean;
+  lastActiveAt: string;
+}
+
+export interface WorkingNowFileRow {
+  path: string;
+  planned: boolean;
+  overlap: boolean;
+  workers: WorkingNowWorker[];
+}
+
+export interface WorkingNow {
+  entries: WorkingNowEntry[];
+  files: WorkingNowFileRow[];
+  lookup: { path: string; workers: WorkingNowWorker[] } | null;
+}
+
 export interface NewWorkCard {
   title: string;
   description?: string | null;

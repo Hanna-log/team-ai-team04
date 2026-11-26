@@ -15,6 +15,7 @@ import type {
   CardStatusApi,
   NewWorkCard,
   WorkCard,
+  WorkingNow,
 } from './types';
 
 export class ApiError extends Error {
@@ -150,6 +151,10 @@ export const api = {
       { method: 'GET' },
       key,
     );
+  },
+  getWorkingNow(teamId: string, key: string, path?: string): Promise<WorkingNow> {
+    const query = path ? `?path=${encodeURIComponent(path)}` : '';
+    return request<WorkingNow>(`/api/teams/${teamId}/working-now${query}`, { method: 'GET' }, key);
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);

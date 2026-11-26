@@ -8,7 +8,8 @@ import { PlanBoardTab } from './components/PlanBoardTab';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
-import { Activity, History, KanbanSquare, KeyRound, LogOut, ScrollText } from 'lucide-react';
+import { Activity, History, KanbanSquare, KeyRound, LogOut, Radio, ScrollText } from 'lucide-react';
+import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState } from './components/common';
 import { Badge } from '@/components/ui/badge';
@@ -16,10 +17,11 @@ import { Button } from '@/components/ui/button';
 
 const STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'timeline' | 'board' | 'rules' | 'check' | 'team';
+type Tab = 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team';
 
 /** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
 const NAV_ITEMS: readonly NavItem<Tab>[] = [
+  { id: 'now', label: '지금 작업 중', icon: Radio },
   { id: 'timeline', label: '팀 기록', icon: History },
   { id: 'board', label: '계획판', icon: KanbanSquare },
   { id: 'rules', label: '공용 규칙', icon: ScrollText },
@@ -173,7 +175,8 @@ export function App() {
       {tab === 'board' && (
         <PlanBoardTab me={me} accessKey={accessKey} members={members} onOpenSession={openSessionFromBoard} />
       )}
-      {tab === 'check' && <ConnectionCheckTab me={me} accessKey={accessKey} />}
+      {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
+      {tab === 'check' &&<ConnectionCheckTab me={me} accessKey={accessKey} />}
       {tab === 'team' && (
         <TeamManagementTab
           me={me}
