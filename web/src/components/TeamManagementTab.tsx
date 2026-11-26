@@ -36,6 +36,8 @@ export function TeamManagementTab({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [newTeamKey, setNewTeamKey] = useState<string | null>(null);
+  const [reissuing, setReissuing] = useState(false);
 
   const isTeamAdmin = me.kind === 'TEAM';
 
@@ -74,6 +76,22 @@ export function TeamManagementTab({
       setError(err instanceof ApiError ? err.message : '키 발급에 실패했습니다.');
     } finally {
       setBusyMemberId(null);
+    }
+  }
+
+  async function handleReissueTeamKey() {
+    if (!window.confirm('팀 키를 다시 발급할까요? 지금 팀 키는 바로 쓸 수 없게 됩니다.')) {
+      return;
+    }
+    setError(null);
+    setReissuing(true);
+    try {
+      const created = await api.reissueTeamKey(me.team.id, accessKey);
+      setNewTeamKey(created.teamKey);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '팀 키 재발급에 실패했습니다.');
+    } finally {
+      setReissuing(false);
     }
   }
 
@@ -316,6 +334,43 @@ export function TeamManagementTab({
           memberKey={accessKey}
           onSaved={onMembersChanged}
         />
+      )}
+
+      {isTeamAdmin && (
+        <Card role="region" aria-label="팀 키 재발급">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg font-semibold">팀 키</h2>
+            </CardTitle>
+            <CardDescription>
+              팀 키가 새어 나갔다면 다시 발급합니다. 지금 팀 키는 바로 쓸 수 없게 되고, 새 키는 한 번만 보입니다.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {newTeamKey ? (
+              <SecretBox
+                label="새 팀 키"
+                value={newTeamKey}
+                actions={
+                  <>
+                    <Button type="button" variant="outline" onClick={() => copy('team-key', newTeamKey)}>
+                      {copiedId === 'team-key' ? '복사됨' : '키 복사'}
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => onSwitchKey(newTeamKey)}>
+                      새 팀 키로 화면 전환
+                    </Button>
+                  </>
+                }
+              />
+            ) : (
+              <div>
+                <Button type="button" variant="outline" disabled={reissuing} onClick={handleReissueTeamKey}>
+                  {reissuing ? '재발급 중…' : '팀 키 재발급'}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {isTeamAdmin && <AlertSettingsCard teamId={me.team.id} teamKey={accessKey} />}

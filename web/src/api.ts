@@ -102,6 +102,11 @@ export const api = {
     );
   },
 
+  /** 팀 키 다시 발급. 옛 팀 키는 바로 쓸 수 없게 된다. */
+  reissueTeamKey(teamId: string, teamKey: string): Promise<TeamCreated> {
+    return request<TeamCreated>(`/api/teams/${teamId}/team-key`, { method: 'POST' }, teamKey);
+  },
+
   listSessions(teamId: string, key: string, memberId?: string | null, limit = 50): Promise<SessionItem[]> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (memberId) {

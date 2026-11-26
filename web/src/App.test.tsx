@@ -139,6 +139,42 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
+  it('팀 키로 접속하면 팀 키를 다시 발급하고 새 키를 한 번 보여준다', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'TEAM',
+          team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: null,
+        });
+      }
+      if (url === '/api/teams/team-1/team-key' && method === 'POST') {
+        return jsonResponse(
+          { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z', teamKey: 'tai_t_NEWTEAMKEY123456789012345678' },
+          201,
+        );
+      }
+      return jsonResponse([]);
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+      target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    const button = await screen.findByRole('button', { name: '팀 키 재발급' });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(screen.getByText('tai_t_NEWTEAMKEY123456789012345678')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/teams/team-1/team-key', expect.objectContaining({ method: 'POST' }));
+    expect(screen.getByRole('button', { name: '새 팀 키로 화면 전환' })).toBeInTheDocument();
+  });
+
   it('원문 공유를 켠 팀원 세션 상세에서는 다른 팀원에게도 누가 공유한 원문인지 함께 표시한다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
