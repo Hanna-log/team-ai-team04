@@ -13,6 +13,7 @@ SERVER_URL="${1:-}"
 SESSION_ID="${2:-}"
 TRANSCRIPT_PATH="${3:-}"
 PROJECT_ROOT="${4:-.}"
+AGENT="${5:-claude-code}"
 KEY="${TEAMAI_KEY:-}"
 
 if [ -z "$SERVER_URL" ] || [ -z "$SESSION_ID" ] || [ -z "$TRANSCRIPT_PATH" ] || [ -z "$KEY" ]; then
@@ -23,15 +24,27 @@ if [ ! -f "$TRANSCRIPT_PATH" ] || [ ! -f "$LIB_PY" ]; then
   exit 0
 fi
 
-CLAUDE_BIN="$(command -v claude 2>/dev/null || true)"
-if [ -z "$CLAUDE_BIN" ] && [ -x "${HOME:-}/.local/bin/claude" ]; then
-  CLAUDE_BIN="$HOME/.local/bin/claude"
-fi
-if [ -z "$CLAUDE_BIN" ] || ! command -v python3 >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+if ! command -v python3 >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
   exit 0
 fi
 
-SUMMARY_BODY="$(python3 "$LIB_PY" summarize "$CLAUDE_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+# Codex 세션은 팀원 본인의 codex exec로, 그 밖은 claude -p로 요약한다(ADR 0004·0009).
+if [ "$AGENT" = "codex" ]; then
+  CODEX_BIN="${TEAMAI_CODEX_BIN:-$(command -v codex 2>/dev/null || true)}"
+  if [ -z "$CODEX_BIN" ]; then
+    exit 0
+  fi
+  SUMMARY_BODY="$(python3 "$LIB_PY" summarize-codex "$CODEX_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+else
+  CLAUDE_BIN="$(command -v claude 2>/dev/null || true)"
+  if [ -z "$CLAUDE_BIN" ] && [ -x "${HOME:-}/.local/bin/claude" ]; then
+    CLAUDE_BIN="$HOME/.local/bin/claude"
+  fi
+  if [ -z "$CLAUDE_BIN" ]; then
+    exit 0
+  fi
+  SUMMARY_BODY="$(python3 "$LIB_PY" summarize "$CLAUDE_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+fi
 if [ -z "$SUMMARY_BODY" ]; then
   exit 0
 fi

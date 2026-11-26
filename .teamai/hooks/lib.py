@@ -394,6 +394,7 @@ DEFAULT_RULE_FILES = [
     "AGENTS.md",
     "CLAUDE.md",
     ".claude/settings.json",
+    ".codex/hooks.json",
     ".teamai/hooks/",
 ]
 RULES_CONFIG = "rules.json"
@@ -467,7 +468,54 @@ def changed_rule_files(project_root):
 # ---- 작업 전 겹침 경고 (서버 dev.teamai.board.PathPatterns와 같은 규칙) ----
 
 WATCH_FILE = "overlap-watch.json"
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "apply_patch"}
+
+# ---- Codex 입력 모양 (docs/adr/0009-codex-hooks.md) ----
+CODEX_AGENT = "codex"
+PATCH_FILE_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.MULTILINE)
+
+
+def is_codex(data):
+    """hooks.json이 TEAMAI_AGENT=codex를 붙여 부른다. 없으면 Codex만 주는 turn_id·apply_patch로 알아본다."""
+    if single_line(os.environ.get("TEAMAI_AGENT")) == CODEX_AGENT:
+        return True
+    return isinstance(data, dict) and ("turn_id" in data or data.get("tool_name") == "apply_patch")
+
+
+def patch_paths(patch):
+    """apply_patch 본문(*** Update File: 경로 …)에서 건드린 파일 경로를 순서대로 꺼낸다."""
+    if not isinstance(patch, str):
+        return []
+    out = []
+    for m in PATCH_FILE_RE.finditer(patch):
+        p = m.group(1).strip()
+        if p and p not in out:
+            out.append(p)
+    return out[:50]
+
+
+def tool_command(tool_input):
+    """Bash 명령: Codex는 문자열, 옛 모양은 ["bash","-lc","…"] 배열일 수 있다."""
+    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if isinstance(cmd, list):
+        cmd = " ".join(str(x) for x in cmd)
+    return cmd if isinstance(cmd, str) else None
+
+
+def edit_targets(tool_name, tool_input, project_root):
+    """편집 도구가 건드리는 파일(저장소 기준 상대 경로). Claude Code는 file_path, Codex apply_patch는 패치 본문."""
+    if not isinstance(tool_input, dict):
+        return []
+    if tool_name == "apply_patch":
+        raw = patch_paths(tool_command(tool_input) or tool_input.get("input") or tool_input.get("patch"))
+    else:
+        raw = [tool_input.get("file_path") or tool_input.get("notebook_path")]
+    out = []
+    for p in raw:
+        rel = normalize_path(p, project_root)
+        if rel and rel not in out:
+            out.append(rel)
+    return out
 
 
 def pattern_normalize(raw):
@@ -593,13 +641,18 @@ def cmd_pre_edit(project_root):
         return 0
     session_id = single_line(data.get("session_id"))
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    rel = normalize_path(tool_input.get("file_path"), project_root)
-    if not session_id or not rel:
+    targets = edit_targets(data.get("tool_name"), tool_input, project_root)
+    if not session_id or not targets:
         return 0
     watch = _read_json(watch_path(project_root), None)
     if not isinstance(watch, list):
         return 0
-    hits = find_overlaps(watch, rel)
+    rel, hits = None, []
+    for candidate in targets:
+        hits = find_overlaps(watch, candidate)
+        if hits:
+            rel = candidate
+            break
     if not hits:
         return 0
     state_file = asked_path(project_root, session_id)
@@ -623,6 +676,13 @@ def cmd_pre_edit(project_root):
             lines.append(f"- {who}님의 카드 「{title}」" if title else f"- {who}님의 작업")
     reason = (f"[team-ai 겹침] {rel} 파일이 다른 팀원의 진행 중 작업과 겹쳐요.\n" + "\n".join(lines)
               + "\n계속하면 겹친 두 카드의 활동 기록에 남아요.")
+    if is_codex(data):
+        # Codex PreToolUse는 permissionDecision "ask"를 지원하지 않는다: 막지 않고 화면 경고와 모델 문맥으로만 알린다.
+        print(json.dumps({"systemMessage": reason, "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": reason,
+        }}, ensure_ascii=False, separators=(",", ":")))
+        return 0
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "ask",
@@ -719,6 +779,12 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     if not session_id:
         return 2
 
+    codex = is_codex(data)
+    if codex:
+        agent = CODEX_AGENT
+        # SessionStart를 못 받았어도(훅 신뢰 전 시작 등) 세션의 첫 이벤트를 git 기준점으로 삼는다. 이미 있으면 그대로 둔다.
+        save_git_baseline(project_root, session_id)
+
     payload = {
         "eventId": str(uuid.uuid4()),
         "event": event_name,
@@ -774,7 +840,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         if tool_name:
             payload["toolName"] = tool_name
         tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-        file_path = normalize_path(tool_input.get("file_path") or tool_input.get("notebook_path"), project_root)
+        targets = edit_targets(tool_name, tool_input, project_root)
+        file_path = targets[0] if targets else None
         if file_path:
             payload["filePath"] = file_path
             if event_name == "PostToolUse" and tool_name in EDIT_TOOLS:
@@ -782,7 +849,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
                 if continued:
                     payload["overlapContinuedCards"] = continued
         if tool_name == "Bash":
-            cmd = tool_input.get("command")
+            cmd = tool_command(tool_input)
             if isinstance(cmd, str) and TEST_CMD_RE.search(cmd):
                 masked_cmd = mask_and_truncate(cmd, 1000)
                 if masked_cmd:
@@ -814,6 +881,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print("1" if event_name in ("Stop", "SessionEnd") and "changedFiles" in payload else "0")
     print(urllib.parse.quote(session_id[:100], safe=""))
     print("1" if event_name in ("SessionStart", "UserPromptSubmit") else "0")
+    print(agent)
     return 0
 
 
@@ -867,10 +935,18 @@ UNCLOSED_SYSTEM_REMINDER_RE = re.compile(r"<system-reminder\b[^>]*>[\s\S]*$")
 EXIT_ONLY_INPUTS = {"exit", "/exit", "quit", "/quit", ":q"}
 
 
+CODEX_INJECTED_RE = re.compile(
+    r"<(environment_context|user_instructions|INSTRUCTIONS|turn_aborted|user_shell_command)\b[^>]*>[\s\S]*?</\1>"
+    r"|^# AGENTS\.md instructions for .*$",
+    re.MULTILINE,
+)
+
+
 def clean_transcript_text(text):
     if not isinstance(text, str) or not text:
         return ""
     cleaned = AUTO_INJECTED_TAG_RE.sub("", text)
+    cleaned = CODEX_INJECTED_RE.sub("", cleaned)
     cleaned = UNCLOSED_SYSTEM_REMINDER_RE.sub("", cleaned)
     return cleaned.strip()
 
@@ -899,7 +975,7 @@ def extract_content(content, role):
                     text_parts.append(cleaned)
             elif isinstance(block, dict):
                 btype = block.get("type")
-                if btype == "text" and isinstance(block.get("text"), str):
+                if btype in ("text", "input_text", "output_text") and isinstance(block.get("text"), str):
                     cleaned = clean_transcript_text(block["text"])
                     if cleaned and (role != "user" or is_meaningful_user_text(cleaned)):
                         text_parts.append(cleaned)
@@ -928,6 +1004,35 @@ def read_transcript(path):
         except Exception:
             continue
         if not isinstance(obj, dict):
+            continue
+        if obj.get("type") == "response_item" and isinstance(obj.get("payload"), dict):
+            # Codex 대화 기록(rollout JSONL): 메시지와 도구 호출만 읽는다. event_msg·turn_context는 겹치므로 건너뛴다.
+            item = obj["payload"]
+            if item.get("type") in ("function_call", "custom_tool_call", "local_shell_call"):
+                has_tool_use = True
+                name = item.get("name") or "shell"
+                args = item.get("arguments") if item.get("arguments") is not None else item.get("input", "")
+                target = ""
+                if isinstance(args, str):
+                    try:
+                        parsed = json.loads(args)
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, dict):
+                        target = tool_command(parsed) or parsed.get("file_path") or ""
+                    else:
+                        target = (patch_paths(args) or [args])[0]
+                entries.append(f"에이전트: [도구 {name}] {str(target)[:160]}".strip())
+                continue
+            if item.get("type") != "message" or item.get("role") not in ("user", "assistant"):
+                continue
+            role = item["role"]
+            parts, _ = extract_content(item.get("content"), role)
+            if role == "user" and parts:
+                has_real_prompt = True
+            if parts:
+                label = "팀원" if role == "user" else "에이전트"
+                entries.append(f"{label}: " + " ".join(parts)[:600])
             continue
         if (
             obj.get("isMeta") is True
@@ -1106,6 +1211,76 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
         print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
         return 0
 
+    summary = mask(text)
+    if not summary:
+        return 0
+    if len(summary) > 4000:
+        summary = summary[:3999] + "…"
+    print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+def codex_summary_schema():
+    """codex exec --output-schema용: OpenAI 엄격 모드라 모든 칸을 required로 두고 빈 값(""·[])을 허용한다.
+    길이·개수는 validate_structured가 자른다."""
+    lists = {name: {"type": "array", "items": {"type": "string"}} for name, _ in SUMMARY_LISTS}
+    props = {"headline": {"type": "string"}, "status": {"type": "string", "enum": list(SUMMARY_STATUSES)}, **lists}
+    return {"type": "object", "additionalProperties": False, "properties": props, "required": list(props)}
+
+
+def cmd_summarize_codex(codex_bin, transcript_path, project_root):
+    """팀원 본인의 codex exec로 정해진 칸 요약을 만든다. 빈 임시 폴더에서 돌려 저장소 훅·파일을 건드리지 않는다."""
+    import shutil
+    import tempfile
+
+    excerpt = read_transcript(transcript_path)
+    if not excerpt:
+        return 0
+    env = dict(os.environ)
+    env["TEAMAI_SUMMARY"] = "1"
+    work = tempfile.mkdtemp(prefix="teamai-codex-")
+    try:
+        schema_file = os.path.join(work, "schema.json")
+        out_file = os.path.join(work, "last.txt")
+        with open(schema_file, "w", encoding="utf-8") as f:
+            json.dump(codex_summary_schema(), f, ensure_ascii=False)
+        try:
+            proc = subprocess.run(
+                [
+                    codex_bin, "exec",
+                    "--ephemeral",
+                    "--skip-git-repo-check",
+                    "--sandbox", "read-only",
+                    "--color", "never",
+                    "-C", work,
+                    "--output-schema", schema_file,
+                    "-o", out_file,
+                    "--",
+                    summary_prompt(excerpt),
+                ],
+                cwd=work,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        except Exception:
+            return 0
+        if proc.returncode != 0:
+            return 0
+        try:
+            with open(out_file, "r", encoding="utf-8", errors="replace") as f:
+                last = f.read()
+        except OSError:
+            return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    structured, text = parse_summary_output(last)
+    if structured:
+        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
+        return 0
     summary = mask(text)
     if not summary:
         return 0
@@ -1318,6 +1493,8 @@ def main():
         return cmd_trim_outbox(sys.argv[2])
     if sub == "summarize" and len(sys.argv) >= 5:
         return cmd_summarize(sys.argv[2], sys.argv[3], sys.argv[4])
+    if sub == "summarize-codex" and len(sys.argv) >= 5:
+        return cmd_summarize_codex(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "urlencode" and len(sys.argv) >= 3:
         print(urllib.parse.quote(sys.argv[2], safe=""))
         return 0

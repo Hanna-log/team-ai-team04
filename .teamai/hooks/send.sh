@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code 훅 이벤트를 정제·마스킹하여 team-ai 서버로 전송한다.
+# Claude Code·Codex 훅 이벤트를 정제·마스킹하여 team-ai 서버로 전송한다.
 # 서버가 응답하지 않아도 작업을 막지 않고 .teamai/outbox.jsonl에 적재한 뒤 다음 훅에서 재전송한다.
 
 set -u
@@ -43,6 +43,7 @@ ENCODED_CARD_ID="$(printf '%s\n' "$PARSED" | sed -n '6p')"
 CHECK_OVERLAP="$(printf '%s\n' "$PARSED" | sed -n '7p')"
 ENCODED_SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '8p')"
 REFRESH_WATCH="$(printf '%s\n' "$PARSED" | sed -n '9p')"
+AGENT="$(printf '%s\n' "$PARSED" | sed -n '10p')"
 
 if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
@@ -166,7 +167,7 @@ case "$HTTP_CODE" in
     # 6) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "$SCRIPT_DIR/summarize.sh" \
-        "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" \
+        "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" "$AGENT" \
         </dev/null >/dev/null 2>&1 &
     fi
     ;;
