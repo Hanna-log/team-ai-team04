@@ -122,6 +122,16 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 3. 훅은 `TEAMAI_AGENT=antigravity`를 붙여 같은 `.teamai/hooks/send.sh`를 부르므로 기록은 에이전트 `antigravity`로 남고 화면에는 'Antigravity'로 보입니다.
 4. 카드로 시작하려면 `TEAMAI_CARD=<카드 ID> agy`처럼 실행합니다. 요약은 팀원 본인의 `agy -p --json-schema … --output-format json`을 빈 임시 폴더에서 돌려 만듭니다. 모델은 팀원 기본 설정을 따르고, 가벼운 모델로 요약하려면 `.teamai/local.json`에 `"summaryModel": "<모델 이름>"`(또는 `TEAMAI_AGY_MODEL`)을 넣습니다(`agy models`로 이름 확인). `agy`가 PATH에 없으면 `TEAMAI_AGY_BIN`으로 지정합니다.
 
+### IntelliJ 확장 설치 (AI를 쓰지 않는 팀원 포함)
+
+IntelliJ IDEA **2025.3 이상**에서 겹침 경고를 보고, 저장하지 않았거나 git 명령 없이 고치는 중인 파일 경로(내용은 보내지 않음)를 서버에 알립니다. 구조와 배포 방식은 [ADR 0011](docs/adr/0011-intellij-plugin.md)입니다.
+
+1. 확장 zip 만들기(저장소 맨 위에서): `./gradlew -p ide/intellij buildPlugin` → `ide/intellij/build/distributions/team-ai-intellij-0.1.0.zip`
+2. 팀원은 받은 zip을 **Settings → Plugins → 톱니(⚙) → Install Plugin from Disk…**로 고르고 IDE를 다시 시작합니다(마켓플레이스 없음).
+3. 따로 설정할 것은 없습니다. 프로젝트의 `.teamai/key`(위 3번의 기록 키)와 `.teamai/local.json`의 `serverUrl`을 그대로 읽고, 웹 주소가 다르면 `"webUrl"`을 넣습니다(기본: 서버가 `:8080`이면 `:5173`). 키가 없는 프로젝트에서는 아무것도 하지 않습니다.
+4. 보이는 것: 연 파일을 다른 팀원이 작업 중이면 코드 위 경고 띠(카드 범위로만 걸리면 "카드 범위에 포함"), 아래 상태 표시줄 `team-ai · 작업 중 N명 · 겹침 M`(누르면 웹 '지금 작업 중'). 보내는 것: 편집이 있을 때만 1분에 한 번 `HumanWork`(`sessionId: ide-editing`, 저장소 안·`.gitignore` 밖 파일 경로만). 서버는 이 기록을 겹침·작업 전 경고·지금 작업 중에만 쓰고 5분 동안 새 보고가 없으면 뺍니다(팀 기록 줄은 커밋만).
+5. 확인용 샌드박스 IDE: `./gradlew -p ide/intellij runIde`(이 컴퓨터의 IntelliJ 설정은 건드리지 않음), 검사: `./gradlew -p ide/intellij test verifyPlugin`.
+
 ### 에이전트별 지원 기능
 
 | 기능 | Claude Code | Codex | Antigravity |

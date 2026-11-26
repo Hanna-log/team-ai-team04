@@ -1,0 +1,2 @@
+// 서버 빌드와 따로 도는 IntelliJ 확장 빌드(ADR 0011). 저장소 맨 위에서 ./gradlew -p ide/intellij buildPlugin
+rootProject.name = 'team-ai-intellij'

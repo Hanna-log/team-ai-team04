@@ -1,0 +1,56 @@
+plugins {
+    id 'java'
+    id 'org.jetbrains.intellij.platform' version '2.10.4'
+}
+
+group = 'dev.teamai'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+    intellijPlatform {
+        defaultRepositories()
+    }
+}
+
+// 기본은 대상 최저 버전(2025.3)으로 컴파일·검사한다. -PlocalIde=/Applications/IntelliJ\ IDEA.app 이면 설치된 IDE를 쓴다.
+def localIde = providers.gradleProperty('localIde')
+
+dependencies {
+    intellijPlatform {
+        if (localIde.present) {
+            local(localIde.get())
+        } else {
+            intellijIdea('2025.3')
+        }
+        testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.Platform.INSTANCE)
+    }
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    testRuntimeOnly 'org.junit.vintage:junit-vintage-engine:5.11.4'
+}
+
+intellijPlatform {
+    pluginConfiguration {
+        ideaVersion {
+            sinceBuild = '253'
+            untilBuild = provider { null }
+        }
+    }
+    pluginVerification {
+        ides {
+            recommended()
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+}
