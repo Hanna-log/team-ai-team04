@@ -88,6 +88,20 @@ crontab -e
 - 풀기: `gpg --batch --pinentry-mode loopback --passphrase-file ~/.teamai-backup.key -d <파일> | gunzip | docker compose -f ~/team-ai/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d teamai`
 - 백업 파일을 서버 밖으로 옮기는 일은 아직 정하지 않았다.
 
+**감시(서버에서)**: `bash ~/team-ai/deploy/healthcheck.sh` — 상태 확인 주소(`https://<TEAMAI_HOST>/actuator/health`)가 UP이 아니거나 디스크 사용량이 80%를 넘으면 디스코드 웹훅으로 알린다. 같은 문제는 1시간에 한 번만 알리고, 풀리면 기록을 지워 다시 생길 때 바로 알린다. 웹훅 주소는 서버의 별도 파일에서 읽고 화면·로그에 내지 않는다. 스크립트는 cron을 직접 걸지 않으니 아래처럼 건다(5분마다):
+
+```bash
+mkdir -p ~/.config/teamai && chmod 700 ~/.config/teamai
+nano ~/.config/teamai/discord-webhook        # 웹훅 주소 한 줄
+chmod 600 ~/.config/teamai/discord-webhook
+crontab -e
+*/5 * * * * bash $HOME/team-ai/deploy/healthcheck.sh >> $HOME/team-ai-health.log 2>&1
+```
+
+- 바꿀 수 있는 값: `TEAMAI_HEALTH_URL`, `TEAMAI_WEBHOOK_FILE`, `TEAMAI_DISK_PATH`(기본 `/`), `TEAMAI_DISK_LIMIT`(기본 80). 시험: `bash deploy/tests/test_healthcheck.sh`.
+
+**확장 체크섬**: 배포 스크립트는 확장 zip과 함께 `<zip>.sha256`을 `deploy/downloads/`에 올린다. 받은 사람은 두 파일을 같은 폴더에 두고 `shasum -a 256 -c team-ai-intellij-<버전>.zip.sha256`(Linux는 `sha256sum -c`)으로 `OK`를 확인한 뒤 설치한다.
+
 로컬 시험(포트만 바꿈): `TEAMAI_HOST=localhost`, `TEAMAI_TLS=internal`, `TEAMAI_HTTP_PORT=8088`, `TEAMAI_HTTPS_PORT=8443`, `TEAMAI_PUBLIC_PORT_SUFFIX=:8443`를 담은 env 파일로 `docker compose -p teamai-localtest --env-file <파일> -f deploy/compose.prod.yaml up -d --build`. 배포 스크립트 시험: `bash deploy/tests/test_deploy.sh`.
 
 ---
@@ -287,6 +301,8 @@ bash .teamai/hooks/install-git-hooks.sh   # git config core.hooksPath .teamai/gi
 
 - **팀 키 (`tai_t_...`)**: 팀 생성 시 1회 발급. 팀원 추가, 기록 키 발급/재발급, 팀 세션 목록·상세 조회(원문 공유를 켠 원문 포함) 가능.
 - **기록 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 이전 키 즉시 폐기). 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회(원문 공유를 켠 원문 포함) 가능.
+- **팀 키 재발급**: 팀·키 관리 화면의 '팀 키 재발급'(`POST /api/teams/{teamId}/team-key`, 팀 키 전용). 옛 팀 키는 바로 401이 된다. PR 요약 Action의 `TEAMAI_TEAM_KEY` 시크릿도 새 키로 바꾼다.
+- **요청 수 상한**: 키 하나 분당 600건, IP 하나 분당 3,000건(k6 기준선의 약 2배, 근거는 [security/01](docs/tickets/security/01-pre-deploy-hardening.md)). 넘으면 `429`와 `Retry-After`를 돌려주고, 훅은 아웃박스에 쌓았다가 다음에 보낸다. 같은 IP에서 틀린 키가 1분 안에 10번 오면 그 IP를 10분 막는다(기록에는 IP·시각만, 키 값은 남기지 않음).
 - **키 해시 저장**: 서버 DB에는 원문 키를 저장하지 않고 SHA-256 해시와 식별용 접두사(`key_prefix`)만 저장합니다.
 - **원문 공유 및 팀 격리**: `sharePrompts`가 꺼져 있으면 원문을 전송·저장하지 않습니다. 팀원이 `sharePrompts: true`로 원문 공유를 켠 경우에만 프롬프트(AI의 답 제외)가 훅·서버 양쪽에서 비밀이 가려진 뒤 저장되며, `GET /api/sessions/{id}`에서 같은 팀의 팀원과 팀 키만 조회할 수 있고 다른 팀의 접근은 403으로 차단합니다.
 

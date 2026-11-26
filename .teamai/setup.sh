@@ -154,11 +154,13 @@ PLUGIN_ZIP="$(ls "$ROOT"/ide/intellij/build/distributions/team-ai-intellij-*.zip
 echo "IntelliJ 확장(2025.3 이상, AI를 안 써도 겹침 경고를 봐요):"
 if [ -n "$PLUGIN_URL" ]; then
   echo "  받는 곳: $PLUGIN_URL"
+  echo "  체크섬: $PLUGIN_URL.sha256 (zip과 같은 폴더에 받아 두고 확인해요)"
 elif [ -n "$PLUGIN_ZIP" ]; then
   echo "  파일: $PLUGIN_ZIP"
 else
-  echo "  팀장에게 team-ai-intellij-<버전>.zip을 받아 주세요."
+  echo "  팀장에게 team-ai-intellij-<버전>.zip과 .sha256 파일을 받아 주세요."
 fi
+echo "  설치 전 확인: shasum -a 256 -c <zip 이름>.sha256 (Linux는 sha256sum -c) → '<zip 이름>: OK'가 나와야 해요."
 echo "  Settings → Plugins → ⚙ → Install Plugin from Disk…로 zip을 고르고 IDE를 다시 시작해요. 따로 설정할 것은 없어요."
 echo
 echo "끝났어요. 다시 실행해도 안전해요."

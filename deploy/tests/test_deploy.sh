@@ -18,6 +18,7 @@ for p in .git node_modules web/node_modules server/build build .gradle .teamai/k
 done
 if ls "$repo"/ide/intellij/build/distributions/team-ai-intellij-*.zip > /dev/null 2>&1; then
   check "확장 zip이 downloads에" "ls '$dest'/deploy/downloads/team-ai-intellij-*.zip > /dev/null 2>&1"
+  check "확장 체크섬이 함께 올라가고 맞음" "(cd '$dest/deploy/downloads' && shasum -a 256 -c team-ai-intellij-*.zip.sha256 > /dev/null)"
 fi
 check ".env 생성" "[ -f '$dest/deploy/.env' ]"
 check ".env 권한 600" "[ \"\$(stat -f %Lp '$dest/deploy/.env' 2>/dev/null || stat -c %a '$dest/deploy/.env')\" = 600 ]"
