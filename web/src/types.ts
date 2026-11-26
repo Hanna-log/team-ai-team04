@@ -135,6 +135,15 @@ export interface SessionItem {
   structured?: StructuredSummary | null;
   cardId?: string | null;
   durationSeconds?: number;
+  /** 있으면 AI 세션이 아니라 팀원이 직접 한 커밋('직접 작업'). 옛 서버 응답에는 없다. */
+  commit?: HumanCommit | null;
+}
+
+/** 직접 작업 커밋: 짧은 해시, 커밋 메시지 첫 줄, 브랜치. */
+export interface HumanCommit {
+  hash: string;
+  message: string | null;
+  branch: string | null;
 }
 
 export type SummaryStatus = 'done' | 'in_progress' | 'blocked';
@@ -184,6 +193,7 @@ export interface CardAgentSession {
   testsPassed?: number;
   testsFailed?: number;
   durationSeconds?: number;
+  commit?: HumanCommit | null;
 }
 
 export interface CardAssignee {
@@ -227,6 +237,7 @@ export interface CardHandoffSession {
   lastEventAt: string;
   changedFiles: string[];
   structured?: StructuredSummary | null;
+  commit?: HumanCommit | null;
 }
 
 /** 이전 담당자에게서 이어받을 내용. 서버가 이미 저장된 요약·기록만 모은다. */

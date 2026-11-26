@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
-import { EyeOff } from 'lucide-react';
+import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
 import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
@@ -12,6 +12,62 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
+
+/** 팀 기록의 '직접 작업' 줄: AI 없이 팀원이 한 커밋. 펼치면 그 커밋이 바꾼 파일 목록이 보인다. */
+function HumanWorkRow({ item, cardTitle }: { item: SessionItem; cardTitle: string | null }) {
+  const [open, setOpen] = useState(false);
+  const commit = item.commit!;
+  const listId = `human-files-${item.id}`;
+  return (
+    <article
+      aria-label={`${item.memberName} 직접 작업`}
+      className="flex flex-col gap-2 rounded-md border border-dashed bg-card p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <strong>{item.memberName}</strong>
+          <Badge variant="outline">
+            <GitCommitHorizontal aria-hidden="true" />
+            {agentLabel('human')}
+          </Badge>
+          {commit.branch && <Mono className="text-xs">{commit.branch}</Mono>}
+        </div>
+        <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(item.lastEventAt)}</span>
+      </div>
+      <p>{commit.message || '(커밋 메시지 없음)'}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        <span className="font-mono">{commit.hash}</span>
+        <span>바뀐 파일 {item.changedFiles.length}개</span>
+        {cardTitle && <span>카드: {cardTitle}</span>}
+      </div>
+      {item.changedFiles.length > 0 && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="self-start"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+            {open ? '파일 접기' : '파일 보기'}
+          </Button>
+          {open && (
+            <ul id={listId} aria-label="바뀐 파일" className="flex flex-col gap-1">
+              {item.changedFiles.map((path) => (
+                <li key={path}>
+                  <Mono className="text-xs">{path}</Mono>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
 
 interface TeamTimelineTabProps {
   me: MeResponse;
@@ -67,7 +123,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
       setSessions(list);
       setSelectedSessionPk((current) => {
         if (current && (list.some((s) => s.id === current) || current === initialSessionPk)) return current;
-        return list.length > 0 ? list[0].id : null;
+        return list.find((s) => !s.commit)?.id ?? null;
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '세션 목록을 불러오지 못했습니다.');
@@ -144,6 +200,15 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
         <div className="grid items-start gap-4 lg:grid-cols-5">
           <section className="flex flex-col gap-2 lg:col-span-2" aria-label="세션 목록">
             {sessions.map((s) => {
+              if (s.commit) {
+                return (
+                  <HumanWorkRow
+                    key={s.id}
+                    item={s}
+                    cardTitle={s.cardId ? (cardTitles[s.cardId] ?? null) : null}
+                  />
+                );
+              }
               const isSelected = s.id === selectedSessionPk;
               return (
                 <button

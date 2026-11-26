@@ -57,6 +57,7 @@ const AGENT_LABELS: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   antigravity: 'Antigravity',
+  human: '직접 작업',
 };
 
 export function agentLabel(agent: string): string {

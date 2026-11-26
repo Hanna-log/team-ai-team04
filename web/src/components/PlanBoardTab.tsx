@@ -13,6 +13,7 @@ import {
   FolderTree,
   User,
   GitBranch,
+  GitCommitHorizontal,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
@@ -314,14 +315,32 @@ function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandof
                       {formatShortTime(s.lastEventAt)}
                     </time>{' '}
                     · {s.memberName}
+                    {s.commit ? ' · 직접 작업' : ''}
                   </span>
-                  <SessionSummary
-                    handoff
-                    className="text-xs"
-                    structured={s.structured}
-                    summary={s.summary}
-                    emptyText="(요약 없음)"
-                  />
+                  {s.commit ? (
+                    <span className="flex flex-col gap-0.5">
+                      <span>
+                        <Mono className="text-xs">{s.commit.hash}</Mono> {s.commit.message ?? '(메시지 없음)'}
+                      </span>
+                      {s.changedFiles.length > 0 && (
+                        <span className="flex flex-wrap gap-1">
+                          {s.changedFiles.map((f) => (
+                            <Mono key={f} className="text-xs">
+                              {f}
+                            </Mono>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <SessionSummary
+                      handoff
+                      className="text-xs"
+                      structured={s.structured}
+                      summary={s.summary}
+                      emptyText="(요약 없음)"
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -370,7 +389,8 @@ export function branchName(number: number, title: string): string {
 
 function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssign, onCopyCommand, onOpenSession }: BoardCardProps) {
   const linkedSessions = card.sessions ?? [];
-  const session = card.assignee?.session ?? linkedSessions.find((s) => s.active) ?? linkedSessions[0] ?? null;
+  const aiSessions = linkedSessions.filter((s) => !s.commit);
+  const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
   const startCommand = `TEAMAI_CARD=${card.id} claude`;
   const copied = copiedKey === card.id;
   const branch = card.number ? branchName(card.number, card.title) : null;
@@ -517,7 +537,31 @@ function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssig
         <div className="flex flex-col gap-1 border-t pt-2">
           <span className="text-xs font-medium text-muted-foreground">연결된 세션 ({linkedSessions.length})</span>
           <ul aria-label="연결된 세션" className="flex flex-col gap-1">
-            {linkedSessions.map((s) => (
+            {linkedSessions.map((s) =>
+              s.commit ? (
+                <li
+                  key={s.id}
+                  aria-label={`${s.memberName} 직접 작업`}
+                  className="flex flex-col gap-1 rounded-md border border-dashed bg-background p-2 text-xs"
+                >
+                  <span className="flex items-center justify-between gap-1.5">
+                    <Badge variant="outline">
+                      <GitCommitHorizontal aria-hidden="true" />
+                      직접 작업
+                    </Badge>
+                    <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                      {formatShortTime(s.lastEventAt)}
+                    </span>
+                  </span>
+                  <span>
+                    {s.memberName} · {s.commit.message ?? '(메시지 없음)'}
+                  </span>
+                  <span className="text-muted-foreground">
+                    <Mono className="text-xs">{s.commit.hash}</Mono>
+                    {s.commit.branch ? ` · ${s.commit.branch}` : ''} · 바뀐 파일 {s.changedFileCount ?? 0}개
+                  </span>
+                </li>
+              ) : (
               <li key={s.id} className="flex flex-col gap-1 rounded-md border bg-background p-2 text-xs">
                 <button
                   type="button"
@@ -547,7 +591,8 @@ function BoardCard({ card, prev, next, busy, copiedKey, onMove, members, onAssig
                   }}
                 />
               </li>
-            ))}
+              ),
+            )}
           </ul>
         </div>
       )}
