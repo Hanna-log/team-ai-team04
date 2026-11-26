@@ -1,0 +1,11 @@
+# 웹 + Caddy 이미지: Node로 web을 빌드하고 결과를 Caddy에 넣는다
+FROM node:20.19.5-bookworm-slim AS build
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN rm -rf node_modules/.vite dist && npm run build
+
+FROM caddy:2.10.2
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /web/dist /srv/web

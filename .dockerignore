@@ -1,0 +1,16 @@
+**/build
+**/node_modules
+**/.gradle
+web/dist
+.git
+.idea
+.teamai
+ide
+docs
+perf
+examples
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+deploy/downloads
+deploy/backups

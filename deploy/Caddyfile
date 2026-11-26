@@ -1,0 +1,77 @@
+# 주소는 .env의 TEAMAI_HOST 하나. 인증서 방식은 TEAMAI_TLS(auto | ip | internal).
+# HTTP(80)는 Caddy 자동 HTTPS가 HTTPS로 넘긴다(308).
+{
+	# 접근 로그에 Authorization·Cookie·Set-Cookie 값은 남기지 않는다(Caddy 기본, log_credentials를 켜지 않음).
+	servers {
+		max_header_size 64KB
+	}
+}
+
+(tls_auto) {
+	# 도메인: Caddy 자동 HTTPS(Let's Encrypt). localhost는 자동으로 내부 인증서.
+}
+
+(tls_ip) {
+	# IP 주소: Let's Encrypt shortlived 프로필(약 6일)로 IP 인증서. Caddy 2.10 이상.
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
+(tls_internal) {
+	tls internal
+}
+
+{$TEAMAI_HOST} {
+	import tls_{$TEAMAI_TLS:auto}
+	encode zstd gzip
+
+	request_body {
+		max_size 2MB
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age={$TEAMAI_HSTS_MAX_AGE:300}"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+	}
+
+	log {
+		output file /data/logs/access.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 336h
+		}
+		format json
+	}
+
+	handle /api/* {
+		reverse_proxy server:8080 {
+			header_down -Server
+		}
+	}
+	handle /v1/* {
+		reverse_proxy server:8080
+	}
+	handle /actuator/health {
+		reverse_proxy server:8080
+	}
+
+	handle_path /downloads/* {
+		root * /srv/downloads
+		file_server browse
+	}
+	redir /downloads /downloads/
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}

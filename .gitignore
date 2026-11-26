@@ -4,6 +4,9 @@ node_modules/
 build/
 .gradle/
 .env
+deploy/.env
+deploy/downloads/
+deploy/backups/
 web/dist/
 .teamai/key
 .teamai/local.json
