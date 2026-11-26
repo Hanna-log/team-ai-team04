@@ -64,6 +64,32 @@ k6 run perf/k6/ingest-smoke.js
 docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/k6/ingest-smoke.js
 ```
 
+### 6) 서버에 배포 (Docker Compose + Caddy)
+
+한 서버(예: 오라클 ARM64 Ubuntu)에 Postgres·서버·웹을 띄우고 Caddy가 HTTPS를 맡는다. 구조는 [ADR 0012](docs/adr/0012-compose-caddy-deploy.md).
+
+1. **주소 정하기**: 도메인(`team.example.xyz`), DuckDNS(`myteam.duckdns.org`), 또는 IP 그대로. 도메인·DuckDNS는 A 레코드를 서버 공인 IP로 맞춘다. IP면 Let's Encrypt 6일짜리 IP 인증서(shortlived)를 Caddy가 자동으로 받고 갱신한다.
+2. **오라클 콘솔에서 80·443 열기**: VCN 보안 목록(또는 NSG)에 TCP 80·443(HTTP/3을 쓰려면 UDP 443) 인바운드를 추가하고, 서버의 iptables에도 연다(`sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT` 후 `sudo netfilter-persistent save`). Postgres·서버 포트는 열지 않는다.
+3. **확장 zip 만들기(이 컴퓨터)**: `./gradlew -p ide/intellij buildPlugin` — 최신 `team-ai-intellij-*.zip`이 `https://<주소>/downloads/`에 올라간다.
+4. **배포**: `TEAMAI_HOST=<주소> bash deploy/deploy.sh <ssh 별칭>`
+   - 저장소를 서버 `~/team-ai`에 rsync로 올리고(키·local.json·빌드 결과 제외), 서버에 `deploy/.env`가 없으면 `.env.example`로 만들며 DB 비밀번호 두 개를 무작위로 채운다(출력 안 함). IP면 `TEAMAI_TLS=ip`.
+   - `docker compose -f deploy/compose.prod.yaml up -d --build` 뒤 `https://<주소>/actuator/health`가 UP인지 알려 준다. 업데이트 배포도 같은 명령이다.
+   - 설정을 바꾸려면 서버의 `~/team-ai/deploy/.env`를 고치고 다시 배포한다. 주소가 확정되면 `TEAMAI_HSTS_MAX_AGE=31536000`.
+5. **팀원 설정 명령**: 웹·서버 주소 모두 `https://<주소>` 하나 — `bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key <기록 키>`. 웹 빌드는 같은 주소를 쓰므로 `VITE_TEAMAI_SERVER_URL`이 필요 없다.
+
+**백업(서버에서)**: `bash ~/team-ai/deploy/backup.sh` — `pg_dump`를 gpg(AES256 대칭키)로 암호화해 `~/team-ai/deploy/backups/teamai-<날짜>.sql.gz.gpg`로 남기고 7일 지난 것은 지운다. cron(매일 03:30):
+
+```bash
+crontab -e
+30 3 * * * bash $HOME/team-ai/deploy/backup.sh >> $HOME/team-ai-backup.log 2>&1
+```
+
+- 키는 `~/.teamai-backup.key`(권한 600, `deploy/.env`와 따로)이고 처음 돌 때 만들어진다. **키를 서버 밖(비밀번호 관리자 등)에도 보관**한다. 키를 잃으면 백업을 풀 수 없고, 서버와 함께 잃으면 백업도 쓸 수 없다.
+- 풀기: `gpg --batch --pinentry-mode loopback --passphrase-file ~/.teamai-backup.key -d <파일> | gunzip | docker compose -f ~/team-ai/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d teamai`
+- 백업 파일을 서버 밖으로 옮기는 일은 아직 정하지 않았다.
+
+로컬 시험(포트만 바꿈): `TEAMAI_HOST=localhost`, `TEAMAI_TLS=internal`, `TEAMAI_HTTP_PORT=8088`, `TEAMAI_HTTPS_PORT=8443`, `TEAMAI_PUBLIC_PORT_SUFFIX=:8443`를 담은 env 파일로 `docker compose -p teamai-localtest --env-file <파일> -f deploy/compose.prod.yaml up -d --build`. 배포 스크립트 시험: `bash deploy/tests/test_deploy.sh`.
+
 ---
 
 ## 2. 설치 (팀장: 키트 넣기 → 팀원: 명령 하나)
