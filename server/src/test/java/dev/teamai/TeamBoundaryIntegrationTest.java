@@ -84,6 +84,12 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.PATCH, "/api/cards/" + bCard.id() + "/assignee", Map.of("assigneeId", bMember.id())),
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/cards/by-number/" + bCard.number() + "/pr-summary",
 						null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/github", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/github/issues/search", Map.of("query", "work")),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/github/issues",
+						Map.of("number", 1, "id", 1, "repositoryId", 1)),
+				new Call(HttpMethod.POST, "/api/cards/" + bCard.id() + "/github/refresh", null),
+				new Call(HttpMethod.DELETE, "/api/cards/" + bCard.id() + "/github", null),
 				// 댓글
 				new Call(HttpMethod.GET, "/api/cards/" + bCard.id() + "/thread", null),
 				new Call(HttpMethod.POST, "/api/cards/" + bCard.id() + "/comments", Map.of("body", "침입 댓글")),

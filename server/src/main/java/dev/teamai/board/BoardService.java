@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -200,14 +201,82 @@ public class BoardService {
 		return toViews(caller, teamId, List.of(card)).getFirst();
 	}
 
+	public GitHubIssue requireGitHubCard(Caller caller, UUID cardId) {
+		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
+		caller.requireTeam(card.getTeamId());
+		return card.getGitHubIssue();
+	}
+
+	@Transactional
+	public CardView connectGitHubIssue(Caller caller, UUID teamId, UUID cardId, GitHubIssue issue) {
+		caller.requireTeam(teamId);
+		cards.lockGitHubLinks(teamId);
+		WorkCard existing = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(
+				teamId, issue.repositoryId(), issue.number()).orElse(null);
+		if (existing != null) {
+			if (!existing.getGitHubIssue().sameIssue(issue) || (cardId != null && !existing.getId().equals(cardId))) {
+				throw githubConflict("이 이슈는 이미 다른 연결에 사용 중입니다.");
+			}
+			return toViews(caller, teamId, List.of(existing)).getFirst();
+		}
+		if (!issue.isOpen()) {
+			throw githubConflict("열린 GitHub 이슈만 연결할 수 있습니다.");
+		}
+		WorkCard card = cardId == null
+				? cards.save(new WorkCard(teamId, cards.nextNumber(teamId), "GitHub 이슈로 가져온 작업", null, null,
+						null, "", clock.instant()))
+				: lockCard(caller, cardId);
+		requireLocalCard(card);
+		card.linkGitHubIssue(issue);
+		return toViews(caller, teamId, List.of(card)).getFirst();
+	}
+
+	@Transactional
+	public CardView refreshGitHubIssue(Caller caller, UUID cardId, GitHubIssue expected, GitHubIssue issue) {
+		cards.lockGitHubLinks(caller.teamId());
+		WorkCard card = lockCard(caller, cardId);
+		GitHubIssue current = card.getGitHubIssue();
+		if (current == null || !current.sameIssue(expected) || !current.sameIssue(issue)) {
+			throw githubConflict("카드의 GitHub 이슈 연결이 바뀌었습니다.");
+		}
+		if (!issue.updatedAt().isBefore(current.updatedAt())) {
+			card.linkGitHubIssue(issue);
+		}
+		return toViews(caller, caller.teamId(), List.of(card)).getFirst();
+	}
+
+	@Transactional
+	public CardView disconnectGitHubIssue(Caller caller, UUID cardId) {
+		cards.lockGitHubLinks(caller.teamId());
+		WorkCard card = lockCard(caller, cardId);
+		card.linkGitHubIssue(null);
+		return toViews(caller, caller.teamId(), List.of(card)).getFirst();
+	}
+
+	private WorkCard lockCard(Caller caller, UUID cardId) {
+		return cards.findByIdAndTeamId(cardId, caller.teamId())
+			.orElseThrow(() -> cards.existsById(cardId) ? ApiException.forbidden("이 팀의 키가 아닙니다.")
+					: ApiException.notFound("카드를 찾을 수 없습니다."));
+	}
+
+	private static void requireLocalCard(WorkCard card) {
+		if (card.getGitHubIssue() != null) {
+			throw githubConflict("연결된 카드의 상태와 담당자는 GitHub에서 바꿔 주세요. 다른 이슈를 연결하려면 먼저 연결을 해제해 주세요.");
+		}
+	}
+
+	private static ApiException githubConflict(String message) {
+		return new ApiException(HttpStatus.CONFLICT, message);
+	}
+
 	/** 상태를 옮긴다. 진행 중 카드는 담당자 한 명이 있어야 한다. */
 	@Transactional
 	public CardView move(Caller caller, UUID cardId, CardStatus status) {
 		if (status == null) {
 			throw ApiException.badRequest("status가 필요합니다.");
 		}
-		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
-		caller.requireTeam(card.getTeamId());
+		WorkCard card = lockCard(caller, cardId);
+		requireLocalCard(card);
 		if (status == CardStatus.IN_PROGRESS && card.getAssigneeId() == null) {
 			throw ApiException.badRequest("진행 중으로 옮기려면 담당자가 필요합니다.");
 		}
@@ -223,8 +292,8 @@ public class BoardService {
 	/** 담당자를 바꾸고 활동 기록에 남긴다. {@code assigneeId}가 {@code null}이면 담당자를 비운다. */
 	@Transactional
 	public CardView reassign(Caller caller, UUID cardId, UUID assigneeId) {
-		WorkCard card = cards.findById(cardId).orElseThrow(() -> ApiException.notFound("카드를 찾을 수 없습니다."));
-		caller.requireTeam(card.getTeamId());
+		WorkCard card = lockCard(caller, cardId);
+		requireLocalCard(card);
 		if (assigneeId != null && memberMap(card.getTeamId()).get(assigneeId) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
@@ -250,6 +319,7 @@ public class BoardService {
 		MemberInfo assignee = card.getAssigneeId() == null ? null : memberMap(teamId).get(card.getAssigneeId());
 		List<SessionViews.Item> linked = sessions.listByCards(caller, teamId, List.of(card.getId()))
 			.getOrDefault(card.getId(), List.of());
+		// 연동 키는 저장소별 키가 아니므로 외부 이슈의 메타데이터는 이 경계로 보내지 않는다.
 		return PrSummaryMarkdown.render(card.getNumber(), card.getTitle(), assignee == null ? null : assignee.name(),
 				linked);
 	}
@@ -358,9 +428,13 @@ public class BoardService {
 			List<CardView.Activity> cardActivities = activitiesByCard.getOrDefault(c.getId(), List.of());
 			CardView.Handoff handoff = handoff(c, byCard.getOrDefault(c.getId(), List.of()), cardOverlaps,
 					cardActivities);
-			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), c.getTitle(), c.getDescription(), c.getStatus(), assignee,
-					c.getDueDate(), splitLines(c.getFileScope()), linked, cardOverlaps, cardActivities, handoff,
-					c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked));
+			GitHubIssue issue = c.getGitHubIssue();
+			String title = issue == null ? c.getTitle() : issue.title();
+			CardStatus status = issue == null ? c.getStatus() : issue.cardStatus();
+			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), title, c.getDescription(), status,
+					issue == null ? assignee : null, c.getDueDate(), splitLines(c.getFileScope()), linked,
+					cardOverlaps, cardActivities, handoff, c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked),
+					null, null, issue);
 		}).toList();
 	}
 

@@ -32,6 +32,54 @@ describe('계획판', () => {
     localStorage.clear();
   });
 
+  it('GitHub 이슈 URL로 찾은 열린 이슈를 기존 카드에 연결하고 연결을 해제한다', async () => {
+    const local: WorkCard = {
+      id: 'c-1', number: 17, teamId: 'team-1', title: '로컬 작업', description: '보존할 댓글과 작업 맥락',
+      status: 'TODO', assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '',
+    };
+    const issue = {
+      repositoryId: 501, id: 91, number: 12, title: 'GitHub 작업', state: 'open', assignees: ['octocat'],
+      url: 'https://github.com/example/project/issues/12', updatedAt: '2026-10-01T00:00:00Z',
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json([local]);
+      if (url === '/api/teams/team-1/github') {
+        return json({ repository: 'example/project', newIssueUrl: 'https://github.com/example/project/issues/new', ready: true });
+      }
+      if (url.endsWith('/github/issues/search')) return json([issue]);
+      if (url.endsWith('/github/issues')) return json({ ...local, title: issue.title, githubIssue: issue });
+      if (url.endsWith('/github/refresh')) return json({ error: 'GitHub 접근이 거부되었습니다.' }, 502);
+      if (url === '/api/cards/c-1/github') return json(local);
+      return json([]);
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'GitHub 이슈 가져오기' }));
+    expect((await screen.findByRole('link', { name: 'GitHub에서 새 이슈 만들기' })).getAttribute('href'))
+      .toBe('https://github.com/example/project/issues/new');
+    fireEvent.change(screen.getByLabelText('이슈 제목 검색 또는 GitHub 이슈 URL'), { target: { value: issue.url } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.change(await screen.findByLabelText('연결할 작업 카드'), { target: { value: local.id } });
+    fireEvent.click(screen.getByRole('button', { name: '기존 카드에 연결' }));
+
+    const linked = await screen.findByRole('article', { name: 'GitHub 작업' });
+    expect(within(linked).getByText('octocat')).toBeTruthy();
+    expect(within(linked).queryByRole('combobox')).toBeNull();
+    expect(within(linked).getByText('보존할 댓글과 작업 맥락')).toBeTruthy();
+    const connect = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues'));
+    expect(JSON.parse(String(connect?.[1]?.body))).toEqual({ repositoryId: 501, id: 91, number: 12, cardId: 'c-1' });
+
+    fireEvent.click(within(linked).getByRole('button', { name: '이슈 새로고침' }));
+    expect(await screen.findByText('GitHub 접근이 거부되었습니다.')).toBeTruthy();
+    fireEvent.click(within(linked).getByRole('button', { name: '연결 해제' }));
+    fireEvent.click(within(linked).getByRole('button', { name: '연결 해제 확인' }));
+    expect(within(await screen.findByRole('article', { name: '로컬 작업' })).getByRole('combobox')).toBeTruthy();
+  });
+
   it('카드를 만들고 진행 중으로 옮기면 담당자의 AI 세션이 보이고 다시 열어도 유지된다', async () => {
     let cards: WorkCard[] = [];
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

@@ -23,6 +23,7 @@ import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
+import { GitHubIssuePicker } from './GitHubIssuePicker';
 import { CardThreadPanel } from './CardThreadPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -141,6 +142,27 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
     }
   }
 
+  function upsertCard(updated: WorkCard) {
+    setCards((prev) => prev.some((card) => card.id === updated.id)
+      ? prev.map((card) => card.id === updated.id ? updated : card)
+      : [...prev, updated]);
+  }
+
+  async function handleGitHubChange(cardId: string, action: 'refresh' | 'disconnect') {
+    setBusyCardId(cardId);
+    setError(null);
+    try {
+      const updated = action === 'refresh'
+        ? await api.refreshGitHubIssue(cardId, accessKey)
+        : await api.disconnectGitHubIssue(cardId, accessKey);
+      upsertCard(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'GitHub 이슈 연결 정보를 변경하지 못했습니다.');
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
   async function handleCopyStartCommand(cardId: string, command: string) {
     try {
       await navigator.clipboard.writeText(command);
@@ -223,6 +245,9 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
         </CardContent>
       </Card>
 
+      <GitHubIssuePicker key={me.team.id} teamId={me.team.id} accessKey={accessKey} cards={cards}
+        onConnected={upsertCard} />
+
       {error && <ErrorAlert>{error}</ErrorAlert>}
 
       {loading ? (
@@ -246,8 +271,9 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
                   <BoardCard
                     key={card.id}
                     card={card}
-                    prev={COLUMNS[index - 1]?.api}
-                    next={COLUMNS[index + 1]?.api}
+                    prev={card.githubIssue ? undefined : COLUMNS[index - 1]?.api}
+                    next={card.githubIssue ? undefined : COLUMNS[index + 1]?.api}
+                    onGitHubChange={(action) => handleGitHubChange(card.id, action)}
                     busy={busyCardId === card.id}
                     copiedKey={copiedCardId}
                     onMove={(s) => handleMove(card, s)}
@@ -379,6 +405,7 @@ interface BoardCardProps {
   busy: boolean;
   copiedKey: string | null;
   onMove: (status: CardStatusApi) => void;
+  onGitHubChange: (action: 'refresh' | 'disconnect') => Promise<void>;
   members: MemberInfo[];
   onAssign: (assigneeId: string | null) => void;
   onCopyCommand: (cardId: string, command: string) => void;
@@ -408,6 +435,7 @@ function BoardCard({
   busy,
   copiedKey,
   onMove,
+  onGitHubChange,
   members,
   onAssign,
   onCopyCommand,
@@ -416,6 +444,8 @@ function BoardCard({
   canComment,
   focused,
 }: BoardCardProps) {
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const issue = card.githubIssue;
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
@@ -432,6 +462,32 @@ function BoardCard({
         {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
         {card.title}
       </h3>
+      {issue && (
+        <section aria-label="연결된 GitHub 이슈" className="flex flex-col gap-1 text-xs">
+          <a className="font-medium underline" href={issue.url} target="_blank" rel="noreferrer">
+            GitHub 이슈 #{issue.number} · {issue.state === 'open' ? '열림' : '닫힘'}
+          </a>
+          <span>상태와 담당자는 GitHub에서 바꾼 뒤 새로고침하세요.</span>
+          <div className="flex flex-wrap gap-1">
+            <Button type="button" size="xs" variant="outline" disabled={busy}
+              onClick={() => void onGitHubChange('refresh')}>이슈 새로고침</Button>
+            <Button type="button" size="xs" variant="ghost" disabled={busy}
+              onClick={() => setConfirmDisconnect(true)}>연결 해제</Button>
+          </div>
+          {busy && <span role="status">GitHub 연결을 처리하는 중입니다…</span>}
+          {confirmDisconnect && (
+            <div className="flex flex-col gap-1">
+              <p>연결을 해제하면 카드의 로컬 제목, 상태와 담당자로 돌아갑니다.</p>
+              <div className="flex gap-1">
+                <Button type="button" size="xs" disabled={busy}
+                  onClick={() => void onGitHubChange('disconnect')}>연결 해제 확인</Button>
+                <Button type="button" size="xs" variant="ghost" disabled={busy}
+                  onClick={() => setConfirmDisconnect(false)}>취소</Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
       {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
       {card.archCheck && <ArchCheckBadge check={card.archCheck} />}
       {overlaps.length > 0 && (
@@ -489,7 +545,7 @@ function BoardCard({
           <User aria-hidden="true" className="size-3" />
           <dt className="sr-only">담당자</dt>
           <dd className="min-w-0 flex-1">
-            <select
+            {issue ? (issue.assignees.join(', ') || 'GitHub 담당자 없음') : <select
               aria-label={`${card.title} 담당자`}
               value={card.assignee?.memberId ?? ''}
               disabled={busy}
@@ -504,7 +560,7 @@ function BoardCard({
                   {m.name}
                 </option>
               ))}
-            </select>
+            </select>}
           </dd>
         </div>
         {card.dueDate && (

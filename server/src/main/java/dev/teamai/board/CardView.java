@@ -27,14 +27,14 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
 		Handoff handoff, Instant createdAt,
 		Instant updatedAt, ArchCheckResult archCheck, List<CardThread.ContextComment> recentComments,
-		List<CardThread.ReviewTodo> reviewTodos) {
+		List<CardThread.ReviewTodo> reviewTodos, GitHubIssue githubIssue) {
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,
 			Assignee assignee, LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions,
 			List<Overlap> overlaps, List<Activity> activities, Handoff handoff, Instant createdAt, Instant updatedAt,
 			ArchCheckResult archCheck) {
 		this(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions, overlaps,
-				activities, handoff, createdAt, updatedAt, archCheck, null, null);
+				activities, handoff, createdAt, updatedAt, archCheck, null, null, null);
 	}
 
 	/**
@@ -43,7 +43,7 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	 */
 	public CardView withContext(List<CardThread.ContextComment> comments, List<CardThread.ReviewTodo> todos) {
 		return new CardView(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions,
-				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments, todos);
+				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments, todos, githubIssue);
 	}
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,

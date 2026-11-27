@@ -253,7 +253,25 @@ export interface CardHandoff {
   activities: CardActivity[];
 }
 
+export interface GitHubIssue {
+  repositoryId: number;
+  id: number;
+  number: number;
+  title: string;
+  state: 'open' | 'closed';
+  assignees: string[];
+  url: string;
+  updatedAt: string;
+}
+
+export interface GitHubIssueSettings {
+  repository: string | null;
+  newIssueUrl: string | null;
+  ready: boolean;
+}
+
 export interface WorkCard {
+  githubIssue?: GitHubIssue | null;
   id: string;
   teamId: string;
   /** 팀마다 1부터 늘어나는 짧은 카드 번호. 브랜치 이름 card-12-login으로 PR과 카드를 잇는다. */

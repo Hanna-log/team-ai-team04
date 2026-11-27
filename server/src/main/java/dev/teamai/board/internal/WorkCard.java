@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import dev.teamai.board.CardStatus;
+import dev.teamai.board.GitHubIssue;
 
 @Entity
 @Table(name = "work_card")
@@ -50,6 +52,17 @@ public class WorkCard {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
+
+	@Embedded
+	private GitHubIssueSnapshot githubIssue;
+
+	public GitHubIssue getGitHubIssue() {
+		return githubIssue == null ? null : githubIssue.view();
+	}
+
+	public void linkGitHubIssue(GitHubIssue issue) {
+		githubIssue = issue == null ? null : new GitHubIssueSnapshot(issue);
+	}
 
 	protected WorkCard() {
 	}

@@ -11,6 +11,8 @@ import type {
   EventView,
   IssuedKey,
   IntegrationKey,
+  GitHubIssue,
+  GitHubIssueSettings,
   MeResponse,
   MemberInfo,
   SessionDetail,
@@ -149,6 +151,33 @@ export const api = {
 
   getRecentEvents(memberKey: string, limit = 30): Promise<EventView[]> {
     return request<EventView[]>(`/v1/events/recent?limit=${limit}`, { method: 'GET' }, memberKey);
+  },
+
+  githubIssueSettings(teamId: string, key: string): Promise<GitHubIssueSettings> {
+    return request(`/api/teams/${teamId}/github`, {}, key);
+  },
+
+  searchGitHubIssues(teamId: string, query: string, key: string): Promise<GitHubIssue[]> {
+    return request(`/api/teams/${teamId}/github/issues/search`, {
+      method: 'POST',
+      body: JSON.stringify({ query }),
+    }, key);
+  },
+
+  connectGitHubIssue(teamId: string, issue: GitHubIssue, cardId: string | null, key: string): Promise<WorkCard> {
+    const { repositoryId, id, number } = issue;
+    return request(`/api/teams/${teamId}/github/issues`, {
+      method: 'POST',
+      body: JSON.stringify({ repositoryId, id, number, cardId }),
+    }, key);
+  },
+
+  refreshGitHubIssue(cardId: string, key: string): Promise<WorkCard> {
+    return request(`/api/cards/${cardId}/github/refresh`, { method: 'POST' }, key);
+  },
+
+  disconnectGitHubIssue(cardId: string, key: string): Promise<WorkCard> {
+    return request(`/api/cards/${cardId}/github`, { method: 'DELETE' }, key);
   },
 
   listCards(teamId: string, key: string): Promise<WorkCard[]> {
