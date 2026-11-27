@@ -1,18 +1,24 @@
 package dev.teamai.intellij.core;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** IntelliJ 없이 도는 판단 로직 시험. */
@@ -99,6 +105,93 @@ class CoreLogicTest {
 		List<String> sent = b.drain(NOW).orElseThrow();
 		b.retry(sent);
 		assertEquals(Optional.of(List.of("a")), b.drain(NOW.plusSeconds(1)));
+	}
+
+	@Test
+	void batcherKeepsOnlyTheMostRecentServerLimitInOneSnapshot() {
+		EditBatcher b = new EditBatcher();
+		for (int i = 0; i < 600; i++) {
+			b.edited("f" + String.format("%03d", i));
+		}
+		b.edited("f000"); // 오래된 경로를 다시 고치면 최근 것으로 남는다.
+		List<String> sent = b.drain(NOW).orElseThrow();
+		assertEquals(EditBatcher.MAX_FILES, sent.size());
+		assertTrue(sent.contains("f000"));
+		assertFalse(sent.contains("f001"));
+		assertFalse(sent.contains("f100"));
+		assertTrue(sent.contains("f101") && sent.contains("f599"));
+		assertTrue(b.drain(NOW.plusSeconds(60)).isEmpty(), "남은 경로를 다음 보고로 나눠 보내 스냅숏을 덮지 않는다");
+	}
+
+	@Test
+	void batcherSkipsPathsLongerThanServerLimit() {
+		EditBatcher b = new EditBatcher();
+		b.edited("a".repeat(EditBatcher.MAX_PATH_LENGTH + 1));
+		b.edited("a".repeat(EditBatcher.MAX_PATH_LENGTH));
+		assertEquals(1, b.drain(NOW).orElseThrow().size());
+	}
+
+	@Test
+	void permanentRejectionDropsBatchSoLaterEditsStillGo() {
+		EditBatcher b = new EditBatcher();
+		List<List<String>> sent = new ArrayList<>();
+		b.edited("bad");
+		b.flush(NOW, files -> {
+			sent.add(files);
+			throw new TeamAiClient.Rejected(400);
+		});
+		b.edited("next");
+		b.flush(NOW.plusSeconds(60), sent::add);
+		assertEquals(List.of(List.of("bad"), List.of("next")), sent);
+		assertTrue(b.drain(NOW.plusSeconds(200)).isEmpty());
+	}
+
+	@Test
+	void transientFailureRetriesWithNewerEditsWithinLimit() {
+		EditBatcher b = new EditBatcher();
+		List<List<String>> sent = new ArrayList<>();
+		for (int i = 0; i < EditBatcher.MAX_FILES; i++) {
+			b.edited("old" + String.format("%03d", i));
+		}
+		b.flush(NOW, files -> {
+			throw new IOException("연결 안 됨");
+		});
+		b.edited("new");
+		b.flush(NOW.plusSeconds(15), sent::add);
+		assertEquals(1, sent.size());
+		assertEquals(EditBatcher.MAX_FILES, sent.get(0).size());
+		assertTrue(sent.get(0).contains("new"));
+		assertFalse(sent.get(0).contains("old000"), "넘치면 되돌린 경로 중 가장 오래된 것부터 빠진다");
+	}
+
+	@Test
+	void clientTellsPermanentRejectionFromTransientFailure(@TempDir Path dir) throws Exception {
+		List<Integer> statuses = new ArrayList<>(List.of(400, 401, 503, 429, 202));
+		List<String> bodies = new ArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/v1/events", ex -> {
+			bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			ex.sendResponseHeaders(statuses.remove(0), -1);
+			ex.close();
+		});
+		server.start();
+		try {
+			Files.createDirectories(dir.resolve(".teamai"));
+			Files.writeString(dir.resolve(".teamai/key"), "tai_m_x\n");
+			Files.writeString(dir.resolve(".teamai/local.json"),
+					"{\"serverUrl\":\"http://127.0.0.1:" + server.getAddress().getPort() + "\"}");
+			TeamAiClient c = new TeamAiClient(TeamAiConfig.load(dir).orElseThrow());
+			List<String> files = List.of("src/A.java");
+			assertEquals(400, assertThrows(TeamAiClient.Rejected.class, () -> c.sendEditing(files, NOW)).status());
+			assertEquals(401, assertThrows(TeamAiClient.Rejected.class, () -> c.sendEditing(files, NOW)).status());
+			assertFalse(assertThrows(IOException.class, () -> c.sendEditing(files, NOW)) instanceof TeamAiClient.Rejected);
+			assertFalse(assertThrows(IOException.class, () -> c.sendEditing(files, NOW)) instanceof TeamAiClient.Rejected);
+			c.sendEditing(files, NOW);
+			assertEquals(5, bodies.size());
+		}
+		finally {
+			server.stop(0);
+		}
 	}
 
 	@Test

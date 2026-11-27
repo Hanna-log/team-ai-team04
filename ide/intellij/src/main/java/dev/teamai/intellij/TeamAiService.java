@@ -282,17 +282,12 @@ public final class TeamAiService implements Disposable {
 	}
 
 	private void flushQuietly() {
-		edits.drain(Instant.now()).ifPresent(files -> {
+		// 영구 거절(4xx)된 묶음은 버리고 일시 실패만 다시 보낸다(EditBatcher.flush).
+		edits.flush(Instant.now(), files -> {
 			// 보낼 때 한 번 더 무시 파일을 거른다(그 사이 .gitignore가 바뀌었을 수 있음).
 			List<String> keep = ReadAction.compute(() -> files.stream().filter(this::stillTracked).toList());
-			if (keep.isEmpty()) {
-				return;
-			}
-			try {
+			if (!keep.isEmpty()) {
 				client.sendEditing(keep, Instant.now());
-			}
-			catch (IOException | RuntimeException e) {
-				edits.retry(keep);
 			}
 		});
 	}

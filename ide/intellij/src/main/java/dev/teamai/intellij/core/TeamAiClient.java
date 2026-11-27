@@ -32,6 +32,26 @@ public final class TeamAiClient {
 	public record Me(String teamId, String memberId) {
 	}
 
+	/** 서버가 요청 자체를 거절했다(4xx). 같은 요청을 다시 보내도 같은 답이 온다. 408·425·429는 잠깐 실패로 본다. */
+	public static final class Rejected extends IOException {
+
+		private final int status;
+
+		public Rejected(int status) {
+			super("team-ai 서버가 거절함 " + status);
+			this.status = status;
+		}
+
+		public int status() {
+			return status;
+		}
+
+	}
+
+	static boolean permanent(int status) {
+		return status / 100 == 4 && status != 408 && status != 425 && status != 429;
+	}
+
 	public Me me() throws IOException {
 		JsonObject o = JsonParser.parseString(get("/api/me")).getAsJsonObject();
 		String member = o.has("member") && o.get("member").isJsonObject()
@@ -73,7 +93,8 @@ public final class TeamAiClient {
 		try {
 			HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 			if (res.statusCode() / 100 != 2) {
-				throw new IOException("team-ai 서버 응답 " + res.statusCode());
+				throw permanent(res.statusCode()) ? new Rejected(res.statusCode())
+						: new IOException("team-ai 서버 응답 " + res.statusCode());
 			}
 			return res.body();
 		}
