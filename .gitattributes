@@ -1,3 +1,8 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+# team-ai 키트: Windows(Git Bash)에서도 bash가 돌도록 줄 끝을 LF로 고정한다.
+.teamai/setup.sh text eol=lf
+.teamai/hooks/*.sh text eol=lf
+.teamai/hooks/*.py text eol=lf
+.teamai/githooks/* text eol=lf

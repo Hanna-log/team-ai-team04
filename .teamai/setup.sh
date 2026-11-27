@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
 # 팀원용: 이 저장소에서 team-ai를 쓰도록 한 번에 설정한다(다시 돌려도 안전).
 #   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
-# 하는 일: .teamai/key(권한 600), .teamai/local.json(serverUrl·webUrl, 다른 값은 유지), git 훅 켜기,
+#   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요). 결과를 팀장에게 보내도 돼요.
+# 하는 일: 필요한 도구(bash·파이썬 3·curl·git) 확인, .teamai/key(권한 600),
+#          .teamai/local.json(serverUrl·webUrl·python, 다른 값은 유지), git 훅 켜기,
 #          이 컴퓨터의 에이전트(claude·codex·agy) 안내, 서버 연결 확인, IntelliJ 확장 안내.
 # 키는 화면에 끝 4글자만 보인다. 사용자 전역 설정(~/.claude 등)은 건드리지 않는다.
-set -eu
+# Windows는 Git Bash에서 실행한다(python3 대신 python·py -3도 찾는다).
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "bash로 실행해 주세요: bash .teamai/setup.sh ... (Windows는 Git Bash에서)" >&2
+  exit 3
+fi
+set -Eeu
+
+STEP="시작"
+trap 'rc=$?; echo "✗ 설정이 \"$STEP\" 단계에서 멈췄어요(종료 코드 ${rc}). 이 화면을 팀장에게 보내 주세요(키는 끝 4글자만 보여요). 진단: bash .teamai/setup.sh --check" >&2' ERR
 
 SERVER=""
 WEB=""
 KEY=""
+MODE="setup"
 while [ $# -gt 0 ]; do
   case "$1" in
     --server) SERVER="${2:-}"; shift 2 ;;
@@ -17,26 +28,164 @@ while [ $# -gt 0 ]; do
     --web=*) WEB="${1#*=}"; shift ;;
     --key) KEY="${2:-}"; shift 2 ;;
     --key=*) KEY="${1#*=}"; shift ;;
+    --check) MODE="check"; shift ;;
     -h|--help)
       echo "사용법: bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>"
+      echo "        bash .teamai/setup.sh --check   (설정 진단)"
       exit 0 ;;
     *) echo "모르는 옵션이에요: $1" >&2; exit 2 ;;
   esac
 done
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-if [ -z "$ROOT" ]; then
-  echo "git 저장소 안에서 실행해 주세요." >&2
-  exit 2
-fi
-TEAMAI_DIR="$ROOT/.teamai"
-KEY_FILE="$TEAMAI_DIR/key"
-LOCAL_JSON="$TEAMAI_DIR/local.json"
-mkdir -p "$TEAMAI_DIR"
-
 tail4() { printf '%s' "$1" | tail -c 4; }
 
+is_windows() {
+  if [ -n "${TEAMAI_FORCE_WINDOWS:-}" ]; then return 0; fi
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*) return 0 ;;
+  esac
+  return 1
+}
+
+# 0) 필요한 도구: 없으면 무엇이 없고 어떻게 설치하는지 알려 주고 멈춘다.
+STEP="필요한 도구 확인"
+MISSING=""
+if ! command -v git >/dev/null 2>&1; then MISSING="$MISSING git"; fi
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -z "$ROOT" ] && [ -z "$MISSING" ]; then
+  echo "git 저장소 안에서 실행해 주세요(저장소 맨 위 폴더에서 bash .teamai/setup.sh ...)." >&2
+  exit 2
+fi
+TEAMAI_DIR="${ROOT:-.}/.teamai"
+KEY_FILE="$TEAMAI_DIR/key"
+LOCAL_JSON="$TEAMAI_DIR/local.json"
+PY_SH="$TEAMAI_DIR/hooks/py.sh"
+if [ -f "$PY_SH" ]; then
+  . "$PY_SH"
+else
+  echo "✗ .teamai/hooks/py.sh가 없어요. 팀장에게 키트를 다시 넣어 달라고 해 주세요(bash scripts/install-kit.sh)." >&2
+  exit 3
+fi
+HAVE_PY=0
+if teamai_find_python "${ROOT:-.}"; then HAVE_PY=1; else MISSING="$MISSING python3"; fi
+if ! command -v curl >/dev/null 2>&1; then MISSING="$MISSING curl"; fi
+
+if [ -n "$MISSING" ] && [ "$MODE" = "setup" ]; then
+  echo "✗ 필요한 도구가 없어 설정을 멈췄어요:$MISSING" >&2
+  case "$MISSING" in
+    *python3*)
+      echo "  - 파이썬 3: python3, python, py -3 중 실제로 돌아가는 것을 찾지 못했어요." >&2
+      if is_windows; then
+        echo "    Windows: https://www.python.org/downloads/ 에서 설치하고, 설치 첫 화면의 'Add python.exe to PATH'를 꼭 체크해요." >&2
+        echo "    설정 → 앱 → 고급 앱 설정 → 앱 실행 별칭에서 python.exe·python3.exe(앱 설치 관리자)를 꺼요(Microsoft Store 가짜 별칭)." >&2
+        echo "    설치 후 Git Bash를 새로 열고 'python --version'이 나오는지 확인해요." >&2
+      else
+        echo "    macOS: xcode-select --install 또는 brew install python / Linux: sudo apt install python3" >&2
+      fi
+      echo "    특정 파이썬을 쓰려면: TEAMAI_PYTHON=/경로/python bash .teamai/setup.sh ..." >&2 ;;
+  esac
+  case "$MISSING" in
+    *curl*) echo "  - curl: Windows는 Git for Windows(Git Bash)에 들어 있어요. macOS·Linux는 패키지 관리자로 설치해요." >&2 ;;
+  esac
+  case "$MISSING" in
+    *git*) echo "  - git: https://git-scm.com/downloads 에서 설치해요(Windows는 Git Bash가 함께 깔려요)." >&2 ;;
+  esac
+  if is_windows; then
+    echo "  Windows는 PowerShell·cmd가 아니라 Git Bash에서 실행해 주세요." >&2
+  fi
+  exit 3
+fi
+
+# Windows: 줄 끝(CRLF)과 실행 권한 확인. CRLF면 bash가 '\r' 때문에 훅을 못 돌린다.
+check_kit_files() {
+  CRLF_FILES=""
+  NOEXEC_FILES=""
+  for f in "$TEAMAI_DIR"/setup.sh "$TEAMAI_DIR"/hooks/*.sh "$TEAMAI_DIR"/githooks/*; do
+    [ -f "$f" ] || continue
+    if grep -q $'\r' "$f" 2>/dev/null; then CRLF_FILES="$CRLF_FILES ${f#"$ROOT"/}"; fi
+    case "$f" in
+      "$TEAMAI_DIR"/githooks/*|"$TEAMAI_DIR"/hooks/send.sh|"$TEAMAI_DIR"/hooks/git-hook.sh)
+        if [ ! -x "$f" ]; then NOEXEC_FILES="$NOEXEC_FILES ${f#"$ROOT"/}"; fi ;;
+    esac
+  done
+}
+
+if [ "$MODE" = "check" ]; then
+  trap - ERR
+  set +e
+  echo "team-ai 진단 ($(uname -s 2>/dev/null || echo '?'))"
+  KEYV=""
+  if [ -s "$KEY_FILE" ]; then KEYV="$(head -n1 "$KEY_FILE" | tr -d '[:space:]')"; fi
+  if [ -n "$KEYV" ]; then echo "  기록 키: …$(tail4 "$KEYV")"; else echo "  기록 키: 없음(.teamai/key)"; fi
+  HP="$(git -C "$ROOT" config --get core.hooksPath 2>/dev/null)"
+  echo "  git 훅 경로: ${HP:-(설정 안 됨: bash .teamai/setup.sh 를 다시 실행)}"
+  if [ "$HAVE_PY" = 1 ]; then echo "  파이썬: $TEAMAI_PY_DESC"; else echo "  파이썬: 없음(python3·python·py -3 모두 실패)"; fi
+  CURL_BIN="$(command -v curl 2>/dev/null)"
+  echo "  curl: ${CURL_BIN:-없음}"
+  SURL=""
+  WURL=""
+  if [ "$HAVE_PY" = 1 ] && [ -f "$LOCAL_JSON" ]; then
+    SURL="$(teamai_py -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("serverUrl") or "")' "$LOCAL_JSON" 2>/dev/null)"
+    WURL="$(teamai_py -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("webUrl") or "")' "$LOCAL_JSON" 2>/dev/null)"
+  fi
+  if [ -f "$LOCAL_JSON" ]; then
+    echo "  local.json: 서버 ${SURL:-(없음)}, 웹 ${WURL:-(없음)}"
+  else
+    echo "  local.json: 없음"
+  fi
+  if [ -n "$CURL_BIN" ] && [ -n "$SURL" ] && [ -n "$KEYV" ]; then
+    CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEYV" "$SURL/api/me" 2>/dev/null)"
+    case "$CODE" in
+      200) echo "  서버 연결: 성공(HTTP 200)" ;;
+      401|403) echo "  서버 연결: 서버는 닿았지만 키가 맞지 않아요(HTTP $CODE)" ;;
+      *) echo "  서버 연결: 실패(${CODE:-000})" ;;
+    esac
+  else
+    echo "  서버 연결: 확인 못 함(curl·서버 주소·키 중 없는 것이 있어요)"
+  fi
+  OB=0
+  if [ -f "$TEAMAI_DIR/outbox.jsonl" ]; then OB="$(grep -c . "$TEAMAI_DIR/outbox.jsonl" 2>/dev/null)"; fi
+  echo "  outbox 쌓인 이벤트: ${OB:-0}개"
+  if [ -n "${CLAUDECODE:-}" ]; then
+    echo "  AI 안에서 실행 중: 예(CLAUDECODE=${CLAUDECODE})"
+  else
+    echo "  AI 안에서 실행 중: 아니요"
+  fi
+  check_kit_files
+  echo "  CRLF 셸 파일: ${CRLF_FILES:- 없음}"
+  echo "  실행 권한 없는 훅: ${NOEXEC_FILES:- 없음}"
+  if [ "$HAVE_PY" = 1 ] && [ -n "$CURL_BIN" ] && [ -n "$SURL" ] && [ -n "$KEYV" ]; then
+    EV="$(teamai_py -c 'import json,uuid,datetime; print(json.dumps({"eventId":str(uuid.uuid4()),"event":"HumanWork","agent":"git","sessionId":"git-human-work","occurredAt":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z","changedFiles":[]}))' 2>/dev/null)"
+    TCODE="$(printf '%s' "$EV" | curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEYV" -H "Content-Type: application/json" -X POST --data-binary @- "$SURL/v1/events" 2>/dev/null)"
+    case "$TCODE" in
+      2*) echo "  시험 이벤트: 보냄(HTTP $TCODE)" ;;
+      *) echo "  시험 이벤트: 실패(${TCODE:-000})" ;;
+    esac
+  else
+    echo "  시험 이벤트: 보내지 못함(파이썬·curl·서버 주소·키 중 없는 것이 있어요)"
+  fi
+  echo "이 결과를 팀장에게 보내도 돼요(키는 끝 4글자만 보여요)."
+  exit 0
+fi
+
+mkdir -p "$TEAMAI_DIR"
+
+if is_windows; then
+  STEP="Windows 줄 끝·실행 권한 확인"
+  check_kit_files
+  if [ -n "$CRLF_FILES" ]; then
+    echo "✗ 키트 셸 파일의 줄 끝이 Windows식(CRLF)이라 훅이 돌지 않아요:$CRLF_FILES" >&2
+    echo "  고치기(저장소 맨 위에서): git config core.autocrlf false 후 sed -i 's/\\r\$//' <위 파일들>" >&2
+    echo "  팀장은 .gitattributes에 '.teamai/**/*.sh text eol=lf'가 있는지 확인해 주세요." >&2
+    exit 4
+  fi
+  if [ -n "$NOEXEC_FILES" ]; then
+    echo "! 실행 권한이 없는 훅이 있어요:$NOEXEC_FILES (git update-index --chmod=+x <파일>로 고쳐요)"
+  fi
+fi
+
 # 1) 기록 키
+STEP="기록 키 저장"
 if [ -z "$KEY" ]; then
   HAVE=""
   if [ -s "$KEY_FILE" ]; then HAVE="$(head -n1 "$KEY_FILE" | tr -d '[:space:]')"; fi
@@ -71,14 +220,16 @@ umask "$OLD_UMASK"
 chmod 600 "$KEY_FILE"
 echo "✓ 기록 키를 .teamai/key에 저장했어요(…$(tail4 "$KEY"), 권한 600)."
 
-# 2) local.json: 주어진 serverUrl·webUrl만 바꾸고 나머지는 그대로 둔다.
-python3 - "$LOCAL_JSON" "$SERVER" "$WEB" <<'PY'
+# 2) local.json: 주어진 serverUrl·webUrl과 찾은 python만 바꾸고 나머지는 그대로 둔다.
+STEP="local.json 쓰기"
+teamai_py - "$LOCAL_JSON" "$SERVER" "$WEB" "$TEAMAI_PY_DESC" <<'PY'
 import json, os, sys
-path, server, web = sys.argv[1:4]
+path, server, web, python = sys.argv[1:5]
 cfg = {}
 if os.path.isfile(path):
     try:
-        loaded = json.load(open(path, encoding="utf-8"))
+        with open(path, encoding="utf-8") as f:
+            loaded = json.load(f)
         if isinstance(loaded, dict):
             cfg = loaded
     except Exception:
@@ -88,16 +239,20 @@ if server:
     cfg["serverUrl"] = server.rstrip("/")
 if web:
     cfg["webUrl"] = web.rstrip("/")
+if python:
+    cfg["python"] = python
 cfg.setdefault("sharePrompts", False)
-with open(path, "w", encoding="utf-8") as f:
+with open(path, "w", encoding="utf-8", newline="\n") as f:
     json.dump(cfg, f, ensure_ascii=False, indent=2)
     f.write("\n")
 PY
-SERVER_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("serverUrl") or "http://localhost:8080")' "$LOCAL_JSON")"
-WEB_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("webUrl") or "")' "$LOCAL_JSON")"
+SERVER_URL="$(teamai_py -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("serverUrl") or "http://localhost:8080")' "$LOCAL_JSON")"
+WEB_URL="$(teamai_py -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("webUrl") or "")' "$LOCAL_JSON")"
 echo "✓ .teamai/local.json: 서버 $SERVER_URL${WEB_URL:+, 웹 $WEB_URL} (원문 공유 등 다른 값은 그대로)"
+echo "✓ 파이썬: $TEAMAI_PY_DESC (local.json python에 저장, 훅이 다시 찾지 않아요)"
 
 # 3) git 훅
+STEP="git 훅 켜기"
 if [ -x "$TEAMAI_DIR/hooks/install-git-hooks.sh" ] || [ -f "$TEAMAI_DIR/hooks/install-git-hooks.sh" ]; then
   (cd "$ROOT" && bash "$TEAMAI_DIR/hooks/install-git-hooks.sh" >/dev/null)
   echo "✓ git 훅을 켰어요(core.hooksPath=.teamai/githooks). 직접 커밋한 파일도 팀 기록에 남아요."
@@ -106,11 +261,12 @@ else
 fi
 
 # 4) 이 컴퓨터의 에이전트
+STEP="에이전트 안내"
 find_bin() { # $1 = 이름. TEAMAI_AGENTS_PATH가 있으면 그 경로에서만 찾는다(시험용).
   search="${TEAMAI_AGENTS_PATH-$PATH}"
   old_ifs="$IFS"; IFS=:
   for d in $search; do
-    if [ -n "$d" ] && [ -x "$d/$1" ]; then IFS="$old_ifs"; return 0; fi
+    if [ -n "$d" ] && { [ -x "$d/$1" ] || [ -x "$d/$1.exe" ] || [ -x "$d/$1.cmd" ]; }; then IFS="$old_ifs"; return 0; fi
   done
   IFS="$old_ifs"
   return 1
@@ -135,21 +291,19 @@ if [ "$FOUND" = 0 ]; then
 fi
 
 # 5) 서버 연결 확인(실패해도 설정은 남긴다)
+STEP="서버 연결 확인"
 echo
-if command -v curl >/dev/null 2>&1; then
-  CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me" 2>/dev/null || true)"
-  case "$CODE" in
-    200) echo "✓ 서버 연결 확인: $SERVER_URL 에 기록 키로 접속했어요." ;;
-    401|403) echo "✗ 서버는 닿았지만 기록 키가 맞지 않아요(HTTP $CODE). 웹에서 키를 다시 받아 이 명령을 다시 실행해 주세요. 설정은 남겨 뒀어요." ;;
-    *) echo "✗ 서버에 연결하지 못했어요($SERVER_URL, ${CODE:-000}). 설정은 남겨 뒀고, 그동안의 기록은 .teamai/outbox.jsonl에 쌓였다가 연결되면 보내요." ;;
-  esac
-else
-  echo "! curl이 없어 서버 연결을 확인하지 못했어요."
-fi
+CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me" 2>/dev/null || true)"
+case "$CODE" in
+  200) echo "✓ 서버 연결 확인: $SERVER_URL 에 기록 키로 접속했어요." ;;
+  401|403) echo "✗ 서버는 닿았지만 기록 키가 맞지 않아요(HTTP $CODE). 웹에서 키를 다시 받아 이 명령을 다시 실행해 주세요. 설정은 남겨 뒀어요." ;;
+  *) echo "✗ 서버에 연결하지 못했어요($SERVER_URL, ${CODE:-000}). 설정은 남겨 뒀고, 그동안의 기록은 .teamai/outbox.jsonl에 쌓였다가 연결되면 보내요." ;;
+esac
 
 # 6) IntelliJ 확장
+STEP="IntelliJ 확장 안내"
 echo
-PLUGIN_URL="${TEAMAI_PLUGIN_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("pluginUrl") or "")' "$LOCAL_JSON")}"
+PLUGIN_URL="${TEAMAI_PLUGIN_URL:-$(teamai_py -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("pluginUrl") or "")' "$LOCAL_JSON")}"
 if [ -z "$PLUGIN_URL" ] && [ -n "$SERVER" ]; then
   PLUGIN_URL="${SERVER%/}/downloads/team-ai-intellij-latest.zip"
 fi
@@ -159,13 +313,13 @@ if [ -n "$PLUGIN_URL" ]; then
   echo "  받는 곳: $PLUGIN_URL"
   echo "  체크섬: $PLUGIN_URL.sha256 (zip과 같은 폴더에 받아 두고 확인해요)"
   echo "  받기: curl -fLO $PLUGIN_URL && curl -fLO $PLUGIN_URL.sha256"
-  echo "  확인: shasum -a 256 -c ${PLUGIN_URL##*/}.sha256 (Linux는 sha256sum -c)"
+  echo "  확인: shasum -a 256 -c ${PLUGIN_URL##*/}.sha256 (Linux·Windows Git Bash는 sha256sum -c)"
 elif [ -n "$PLUGIN_ZIP" ]; then
   echo "  파일: $PLUGIN_ZIP"
 else
   echo "  팀장에게 team-ai-intellij-<버전>.zip과 .sha256 파일을 받아 주세요."
 fi
-echo "  설치 전 확인: shasum -a 256 -c <zip 이름>.sha256 (Linux는 sha256sum -c) → '<zip 이름>: OK'가 나와야 해요."
+echo "  설치 전 확인: shasum -a 256 -c <zip 이름>.sha256 (Linux·Windows Git Bash는 sha256sum -c) → '<zip 이름>: OK'가 나와야 해요."
 echo "  Settings → Plugins → ⚙ → Install Plugin from Disk…로 zip을 고르고 IDE를 다시 시작해요. 따로 설정할 것은 없어요."
 echo
-echo "끝났어요. 다시 실행해도 안전해요."
+echo "끝났어요. 다시 실행해도 안전해요. 문제가 있으면: bash .teamai/setup.sh --check"

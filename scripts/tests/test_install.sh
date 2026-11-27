@@ -134,6 +134,11 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200 if good else 401)
         self.end_headers()
         self.wfile.write(b"{}")
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        good = self.path == "/v1/events" and b'"HumanWork"' in body and self.headers.get("Authorization") == "Bearer tai_m_ANOTHERKEY000000000000000000QRST"
+        self.send_response(202 if good else 400)
+        self.end_headers()
     def log_message(self, *a):
         pass
 s = http.server.HTTPServer(("127.0.0.1", 0), H)
@@ -148,6 +153,81 @@ OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --serv
 check "연결 성공 안내" 'printf "%s" "$OUT" | grep -q "서버 연결 확인"'
 OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server "http://127.0.0.1:$PORT" --key tai_m_WRONG0000 2>&1)"
 check "키 틀림 안내" 'printf "%s" "$OUT" | grep -q "기록 키가 맞지 않아요"'
+
+# ---- 7. Windows처럼 python3가 없거나 가짜인 환경(PATH에서 python을 빼고 가짜를 둔다)
+REALPY="$(python3 -c 'import sys; print(sys.executable)')"
+SYS="$WORK/sys"; mkdir -p "$SYS"
+for d in /bin /usr/bin /usr/sbin /sbin; do
+  [ -d "$d" ] || continue
+  for f in "$d"/*; do
+    n="${f##*/}"
+    case "$n" in python*|py|pydoc*) continue ;; esac
+    [ -e "$SYS/$n" ] || ln -s "$f" "$SYS/$n" 2>/dev/null
+  done
+done
+mkbin() { mkdir -p "$WORK/$1"; printf '%s\n' "$3" > "$WORK/$1/$2"; chmod +x "$WORK/$1/$2"; }
+mkbin store python3 '#!/bin/sh
+echo "Python was not found; run without arguments to install from the Microsoft Store" >&2
+exit 9009'
+mkbin onlypython python "#!/bin/sh
+exec \"$REALPY\" \"\$@\""
+mkbin onlypy py "#!/bin/sh
+[ \"\$1\" = \"-3\" ] || exit 1
+shift
+exec \"$REALPY\" \"\$@\""
+mkbin py2 python '#!/bin/sh
+exit 1'
+pyof() { "$REALPY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('python',''))" "$1"; }
+
+W1="$(new_repo win1)"
+bash "$KIT/scripts/install-kit.sh" "$W1" >/dev/null 2>&1
+check "gitattributes eol=lf" 'grep -qxF ".teamai/hooks/*.sh text eol=lf" "$W1/.gitattributes"'
+OUT="$(cd "$W1" && PATH="$WORK/onlypython:$SYS" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"
+check "python3 없음 + python → 설정 끝까지" 'printf "%s" "$OUT" | grep -q "끝났어요" && [ "$(git -C "$W1" config core.hooksPath)" = ".teamai/githooks" ]'
+check "찾은 python을 local.json에 저장" '[ "$(pyof "$W1/.teamai/local.json")" = "$WORK/onlypython/python" ]'
+
+W2="$(new_repo win2)"
+bash "$KIT/scripts/install-kit.sh" "$W2" >/dev/null 2>&1
+OUT="$(cd "$W2" && PATH="$WORK/store:$WORK/onlypython:$SYS" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"
+check "python3가 가짜 별칭 → python으로 설정" 'printf "%s" "$OUT" | grep -q "끝났어요" && [ "$(pyof "$W2/.teamai/local.json")" = "$WORK/onlypython/python" ]'
+
+W3="$(new_repo win3)"
+bash "$KIT/scripts/install-kit.sh" "$W3" >/dev/null 2>&1
+OUT="$(cd "$W3" && PATH="$WORK/store:$WORK/py2:$WORK/onlypy:$SYS" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"
+check "py -3만 있음 → 설정" 'printf "%s" "$OUT" | grep -q "끝났어요" && [ "$(pyof "$W3/.teamai/local.json")" = "$WORK/onlypy/py -3" ]'
+
+W4="$(new_repo win4)"
+bash "$KIT/scripts/install-kit.sh" "$W4" >/dev/null 2>&1
+OUT="$(cd "$W4" && PATH="$WORK/store:$WORK/py2:$SYS" TEAMAI_FORCE_WINDOWS=1 TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"; RC=$?
+check "파이썬 없음 → 멈춤(종료 코드 3)" '[ "$RC" = 3 ] && printf "%s" "$OUT" | grep -q "필요한 도구가 없어 설정을 멈췄어요: python3"'
+check "파이썬 없음 → Windows 설치 안내" 'printf "%s" "$OUT" | grep -q "python.org" && printf "%s" "$OUT" | grep -q "Add python.exe to PATH" && printf "%s" "$OUT" | grep -q "앱 실행 별칭" && printf "%s" "$OUT" | grep -q "Git Bash"'
+check "파이썬 없음 → 아무것도 안 씀" '[ ! -e "$W4/.teamai/key" ] && [ ! -e "$W4/.teamai/local.json" ] && [ -z "$(git -C "$W4" config core.hooksPath)" ]'
+
+W5="$(new_repo win5)"
+bash "$KIT/scripts/install-kit.sh" "$W5" >/dev/null 2>&1
+printf 'echo hi\r\n' >> "$W5/.teamai/hooks/send.sh"
+OUT="$(cd "$W5" && TEAMAI_FORCE_WINDOWS=1 TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"; RC=$?
+check "CRLF 셸 파일 감지(Windows)" '[ "$RC" = 4 ] && printf "%s" "$OUT" | grep -q "CRLF" && printf "%s" "$OUT" | grep -q ".teamai/hooks/send.sh"'
+OUT="$(cd "$W5" && bash .teamai/setup.sh --check 2>&1)"
+check "--check도 CRLF 보여 줌" 'printf "%s" "$OUT" | grep -q "CRLF 셸 파일: .*send.sh"'
+
+# 중간 실패는 어느 단계인지 보인다(local.json 자리에 폴더 → 쓰기 실패)
+W6="$(new_repo win6)"
+bash "$KIT/scripts/install-kit.sh" "$W6" >/dev/null 2>&1
+mkdir -p "$W6/.teamai/local.json"
+OUT="$(cd "$W6" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"; RC=$?
+check "중간 실패 → 단계 표시" '[ "$RC" != 0 ] && printf "%s" "$OUT" | grep -q "\"local.json 쓰기\" 단계에서 멈췄어요"'
+
+# --check: 가짜 서버(성공), 키 끝 4글자만, CLAUDECODE, outbox 수, 시험 이벤트
+(cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server "http://127.0.0.1:$PORT" --key "$NEWKEY" >/dev/null 2>&1)
+printf '{"a":1}\n{"b":2}\n' > "$R1/.teamai/outbox.jsonl"
+OUT="$(cd "$R1" && PATH="$WORK/store:$WORK/onlypython:$SYS" CLAUDECODE=1 bash .teamai/setup.sh --check 2>&1)"
+check "--check 키 끝 4글자만" 'printf "%s" "$OUT" | grep -q "기록 키: …QRST" && ! printf "%s" "$OUT" | grep -q "ANOTHERKEY"'
+check "--check 훅·파이썬·curl·주소" 'printf "%s" "$OUT" | grep -q "git 훅 경로: .teamai/githooks" && printf "%s" "$OUT" | grep -q "파이썬: " && printf "%s" "$OUT" | grep -q "curl: /" && printf "%s" "$OUT" | grep -q "서버 http://127.0.0.1:$PORT"'
+check "--check 서버 연결·outbox·AI" 'printf "%s" "$OUT" | grep -q "서버 연결: 성공" && printf "%s" "$OUT" | grep -q "outbox 쌓인 이벤트: 2개" && printf "%s" "$OUT" | grep -q "AI 안에서 실행 중: 예"'
+check "--check 시험 이벤트" 'printf "%s" "$OUT" | grep -q "시험 이벤트: 보냄(HTTP 202)"'
+OUT="$(cd "$W4" && PATH="$WORK/store:$WORK/py2:$SYS" bash .teamai/setup.sh --check 2>&1)"; RC=$?
+check "--check 파이썬 없어도 진단" '[ "$RC" = 0 ] && printf "%s" "$OUT" | grep -q "파이썬: 없음" && printf "%s" "$OUT" | grep -q "기록 키: 없음"'
 
 echo "install: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
