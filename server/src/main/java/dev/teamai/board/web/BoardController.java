@@ -38,7 +38,11 @@ class BoardController {
 
 	private final CardThreadService threads;
 
-	BoardController(BoardService board, TeamService teams, CardThreadService threads) {
+	private final dev.teamai.board.ReviewService reviews;
+
+	BoardController(BoardService board, TeamService teams, CardThreadService threads,
+			dev.teamai.board.ReviewService reviews) {
+		this.reviews = reviews;
 		this.board = board;
 		this.teams = teams;
 		this.threads = threads;
@@ -122,12 +126,24 @@ class BoardController {
 		return board.overlapWatch(teams.resolve(auth));
 	}
 
-	/** PR 코멘트용 Markdown. GitHub Action이 브랜치 이름의 카드 번호로 부른다. 팀 키만 쓸 수 있고 키의 팀 카드만 찾는다. */
+	/**
+	 * PR 코멘트용 Markdown. GitHub Action이 브랜치 이름의 카드 번호로 부른다. 연동 키(권장)나 팀 키만 쓸 수 있고 키의 팀 카드만 찾는다.
+	 */
 	@GetMapping(value = "/v1/cards/{number}/pr-summary", produces = "text/markdown;charset=UTF-8")
 	String prSummary(@PathVariable int number,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		var caller = teams.resolve(auth);
+		var caller = teams.resolveIntegration(auth);
 		return board.prSummary(caller, caller.teamId(), number);
+	}
+
+	/**
+	 * PR 리뷰 받기(연동 키 전용). GitHub Action이 리뷰 제출·줄 의견 작성 때 보낸다. 브랜치에 맞는 카드가 없으면 저장하지 않고 200
+	 * ({@code ignored: true}).
+	 */
+	@PostMapping("/v1/reviews")
+	dev.teamai.board.ReviewService.Result review(@RequestBody dev.teamai.board.ReviewService.IncomingReview request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return reviews.receive(teams.resolveIntegration(auth), request);
 	}
 
 	/** 팀을 밝혀 부르는 같은 Markdown. 다른 팀의 키면 403. */

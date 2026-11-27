@@ -13,4 +13,11 @@ public record TeamInfo(UUID id, String name, Instant createdAt) {
 	public record IssuedKey(UUID memberId, String memberName, String key, Instant issuedAt) {
 	}
 
+	/**
+	 * 연동 키 상태. 원문({@code key})은 발급·재발급 응답에서만 채우고 그 밖에는 {@code null}.
+	 * @param active 쓸 수 있는 연동 키가 있으면 true.
+	 */
+	public record IntegrationKey(boolean active, String keyPrefix, Instant issuedAt, String key) {
+	}
+
 }

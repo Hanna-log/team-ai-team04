@@ -33,6 +33,13 @@ public final class Keys {
 		return SESSION_PREFIX + random(43);
 	}
 
+	/** 연동 키(GitHub Action용, ADR 0014). PR 요약 읽기와 리뷰 보내기만 된다. */
+	public static final String INTEGRATION_PREFIX = "tai_i_";
+
+	public static String newIntegrationKey() {
+		return INTEGRATION_PREFIX + random(32);
+	}
+
 	public static String newTeamKey() {
 		return TEAM_PREFIX + random(32);
 	}

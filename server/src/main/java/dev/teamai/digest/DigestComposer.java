@@ -33,7 +33,15 @@ public final class DigestComposer {
 	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
 			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps,
 			List<RuleViews.PendingChange> ruleChanges) {
-		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty() && ruleChanges.isEmpty()) {
+		return compose(teamName, date, sessions, moves, overlaps, ruleChanges, BoardDigest.ReviewCount.NONE);
+	}
+
+	/** {@code reviewCount}는 지난 24시간에 받은 PR 리뷰 수다. 있으면 '카드 이동' 뒤 'PR 리뷰' 한 줄이 들어간다. */
+	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
+			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps,
+			List<RuleViews.PendingChange> ruleChanges, BoardDigest.ReviewCount reviewCount) {
+		boolean anyReview = reviewCount != null && reviewCount.reviews() > 0;
+		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty() && ruleChanges.isEmpty() && !anyReview) {
 			return List.of();
 		}
 		List<String> lines = new ArrayList<>();
@@ -74,6 +82,11 @@ public final class DigestComposer {
 			lines.add("**카드 이동**");
 			moves.forEach(m -> lines
 				.add("- #" + m.number() + " " + m.title() + ": " + cardLabel(m.from()) + " → " + cardLabel(m.to())));
+		}
+		if (anyReview) {
+			lines.add("");
+			lines.add("**PR 리뷰**");
+			lines.add("- 받은 리뷰 " + reviewCount.reviews() + "개, 수정 요청 " + reviewCount.changesRequested() + "개");
 		}
 		if (!overlaps.isEmpty() || !headsUp.isEmpty() || !ruleChanges.isEmpty()) {
 			lines.add("");

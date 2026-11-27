@@ -244,7 +244,7 @@ public class BoardService {
 	 * PR 코멘트용 Markdown. 팀 키로만 읽고, 카드 번호는 키의 팀 안에서 찾는다. 이미 저장된 요약·테스트 기록만 쓰고 프롬프트 원문은 넣지 않는다.
 	 */
 	public String prSummary(Caller caller, UUID teamId, int number) {
-		caller.requireTeamKey(teamId);
+		caller.requireTeamOrIntegrationKey(teamId);
 		WorkCard card = cards.findByTeamIdAndNumber(teamId, number)
 			.orElseThrow(() -> ApiException.notFound("카드 #" + number + "를 찾을 수 없습니다."));
 		MemberInfo assignee = card.getAssigneeId() == null ? null : memberMap(teamId).get(card.getAssigneeId());

@@ -26,13 +26,42 @@ public record CardThread(UUID cardId, int cardNumber, List<Item> items) {
 
 	public static final String COMMENT = "COMMENT";
 
+	public static final String REVIEW = "REVIEW";
+
 	/**
 	 * 대화 한 줄. {@code kind}에 맞는 칸 하나만 채운다.
-	 * @param memberName 그 일을 한 팀원(세션 주인, 댓글 쓴 사람, 옮긴 사람). 팀 키로 했으면 {@code null}.
+	 * @param memberName 그 일을 한 팀원(세션 주인, 댓글 쓴 사람, 옮긴 사람). 팀 키로 했으면 {@code null}. 리뷰면 GitHub 로그인.
 	 */
 	public record Item(String kind, Instant at, String memberName, CardView.AgentSession session,
 			CardView.Overlap overlap, CheckNote archCheck, CardView.Activity activity, StatusMove statusMove,
-			Comment comment) {
+			Comment comment, Review review) {
+
+		public Item(String kind, Instant at, String memberName, CardView.AgentSession session,
+				CardView.Overlap overlap, CheckNote archCheck, CardView.Activity activity, StatusMove statusMove,
+				Comment comment) {
+			this(kind, at, memberName, session, overlap, archCheck, activity, statusMove, comment, null);
+		}
+	}
+
+	/**
+	 * GitHub PR 리뷰 하나(팀원 또는 봇).
+	 * @param state APPROVED, CHANGES_REQUESTED, COMMENTED
+	 * @param body 비밀을 가린 본문(최대 4000자). 없으면 {@code null}.
+	 */
+	public record Review(int prNumber, String prUrl, String author, boolean bot, String state, String body,
+			Instant submittedAt, List<ReviewLine> comments) {
+	}
+
+	/** 줄 단위 의견. */
+	public record ReviewLine(String path, Integer line, String body, Instant createdAt) {
+	}
+
+	/**
+	 * 다음 AI 세션의 '고칠 것' 한 항목. 훅이 숨은 지시 검사와 2500자 자르기를 한다.
+	 * @param kind CHANGES_REQUESTED(리뷰 본문) 또는 LINE(줄 단위 의견)
+	 */
+	public record ReviewTodo(String kind, Integer prNumber, String author, boolean bot, String path, Integer line,
+			String body, Instant at) {
 	}
 
 	/** 세션 끝 검사 결과(요약 글은 넣지 않는다). */

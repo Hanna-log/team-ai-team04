@@ -53,12 +53,16 @@ public class DigestService {
 
 	private final Clock clock;
 
+	private final dev.teamai.board.ReviewService reviews;
+
 	private final List<String> allowedPrefixes;
 
 	DigestService(DigestSettingRepository settings, TeamService teams, SessionService sessions, BoardService board,
 			RulesService rules, DiscordWebhook webhook, TransactionTemplate tx, Optional<Clock> clock,
+			dev.teamai.board.ReviewService reviews,
 			@Value("${teamai.digest.webhook-prefixes:https://discord.com/api/webhooks/,https://discordapp.com/api/webhooks/}") String prefixes) {
 		this.settings = settings;
+		this.reviews = reviews;
 		this.teams = teams;
 		this.sessions = sessions;
 		this.board = board;
@@ -158,7 +162,8 @@ public class DigestService {
 	List<String> compose(UUID teamId, Instant now) {
 		Instant since = now.minus(WINDOW);
 		return DigestComposer.compose(teams.team(teamId).name(), today(now), sessions.activeSince(teamId, since),
-				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since), rules.pending(teamId));
+				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since), rules.pending(teamId),
+				reviews.reviewCountSince(teamId, since));
 	}
 
 	private static LocalDate today(Instant now) {

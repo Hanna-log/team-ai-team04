@@ -68,6 +68,9 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members", Map.of("name", "침입", "agent", "codex")),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members/" + bMember.id() + "/keys", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/team-key", null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/integration-key", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/integration-key", null),
+				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/integration-key", null),
 				// 조회: 세션·기록
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/sessions", null),
 				new Call(HttpMethod.GET, "/api/sessions/" + bSessionRowId, null),
@@ -102,11 +105,23 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/rules/versions/" + UUID.randomUUID() + "/approve",
 						null));
 
-		for (String key : List.of(a.teamKey(), aMemberKey)) {
+		String aIntegrationKey = call(HttpMethod.POST, "/api/teams/" + a.id() + "/integration-key", a.teamKey(), null,
+				TeamInfo.IntegrationKey.class)
+			.key();
+		for (String key : List.of(a.teamKey(), aMemberKey, aIntegrationKey)) {
 			for (Call c : otherTeamApis) {
 				assertThat(status(c, key)).as("%s %s", c.method(), c.path()).isIn(403, 404);
 			}
 		}
+		// 가팀 연동 키로 나팀 브랜치 리뷰를 보내도 가팀 카드만 찾으므로 저장되지 않는다(가팀엔 카드가 없다).
+		Map<?, ?> ignored = call(HttpMethod.POST, "/v1/reviews", aIntegrationKey,
+				Map.of("prNumber", 1, "branch", "card-" + bCard.number() + "-x", "reviewId", 777001L, "author", "intruder",
+						"state", "changes_requested", "body", "침입 리뷰"),
+				Map.class);
+		assertThat(ignored.get("ignored")).isEqualTo(true);
+		assertThat(status(new Call(HttpMethod.GET, "/v1/cards/" + bCard.number() + "/pr-summary", null),
+				aIntegrationKey))
+			.isEqualTo(404);
 		// 훅용 겹침 조회: 다른 팀 세션이면 404, 아직 없는 세션이면 빈 목록이다(훅이 세션 시작 전에도 부르기 때문).
 		assertThat(status(new Call(HttpMethod.GET, "/v1/sessions/" + bSession + "/overlaps", null), aMemberKey))
 			.isEqualTo(404);

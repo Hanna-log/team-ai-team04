@@ -18,4 +18,11 @@ public final class BoardDigest {
 			List<String> files, boolean humanWork, Instant at) {
 	}
 
+	/** 지난 기간에 받은 PR 리뷰 수와 그중 수정 요청 수. */
+	public record ReviewCount(int reviews, int changesRequested) {
+
+		public static final ReviewCount NONE = new ReviewCount(0, 0);
+
+	}
+
 }

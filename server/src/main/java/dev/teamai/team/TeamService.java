@@ -103,6 +103,49 @@ public class TeamService {
 		return new TeamInfo.Created(team.getId(), team.getName(), team.getCreatedAt(), teamKey);
 	}
 
+	/** 연동 키 발급·재발급(팀 키 전용, ADR 0014). 옛 연동 키는 바로 401이 되고, 새 원문은 이 응답에서 한 번만 보인다. */
+	@Transactional
+	public TeamInfo.IntegrationKey issueIntegrationKey(Caller caller, UUID teamId) {
+		caller.requireTeamKey(teamId);
+		Team team = requireTeamExists(teamId);
+		String raw = Keys.newIntegrationKey();
+		Instant now = clock.instant();
+		team.changeIntegrationKey(Keys.hash(raw), Keys.prefix(raw), now);
+		teams.saveAndFlush(team);
+		return new TeamInfo.IntegrationKey(true, Keys.prefix(raw), now, raw);
+	}
+
+	/** 연동 키 폐기(팀 키 전용). 없어도 조용히 끝난다. */
+	@Transactional
+	public void revokeIntegrationKey(Caller caller, UUID teamId) {
+		caller.requireTeamKey(teamId);
+		Team team = requireTeamExists(teamId);
+		team.changeIntegrationKey(null, null, null);
+		teams.saveAndFlush(team);
+	}
+
+	/** 연동 키 상태(원문 없음, 팀 키 전용). */
+	public TeamInfo.IntegrationKey integrationKey(Caller caller, UUID teamId) {
+		caller.requireTeamKey(teamId);
+		Team team = requireTeamExists(teamId);
+		return new TeamInfo.IntegrationKey(team.getIntegrationKeyPrefix() != null, team.getIntegrationKeyPrefix(),
+				team.getIntegrationKeyCreatedAt(), null);
+	}
+
+	/**
+	 * 연동 키를 받는 두 곳(PR 요약 읽기, 리뷰 보내기)만 쓴다. 연동 키면 {@link Caller.Kind#INTEGRATION}, 아니면 {@link #resolve}와 같다.
+	 */
+	@Transactional
+	public Caller resolveIntegration(String authorizationHeader) {
+		String raw = bearer(authorizationHeader);
+		if (raw.startsWith(Keys.INTEGRATION_PREFIX)) {
+			return teams.findByIntegrationKeyHash(Keys.hash(raw))
+				.map(t -> new Caller(Caller.Kind.INTEGRATION, t.getId(), null, null))
+				.orElseThrow(ApiException::unauthorized);
+		}
+		return resolve(authorizationHeader);
+	}
+
 	public TeamInfo team(UUID teamId) {
 		Team team = requireTeamExists(teamId);
 		return new TeamInfo(team.getId(), team.getName(), team.getCreatedAt());
@@ -194,6 +237,11 @@ public class TeamService {
 	}
 
 	private Caller resolveKey(String raw) {
+		if (raw.startsWith(Keys.INTEGRATION_PREFIX)) {
+			// 연동 키는 PR 요약·리뷰 두 곳(resolveIntegration)에서만 받는다. 맞는 키면 403, 틀리면 401.
+			teams.findByIntegrationKeyHash(Keys.hash(raw)).orElseThrow(ApiException::unauthorized);
+			throw ApiException.forbidden("연동 키로는 PR 요약 읽기와 리뷰 보내기만 할 수 있습니다.");
+		}
 		if (raw.startsWith(Keys.TEAM_PREFIX)) {
 			return teams.findByTeamKeyHash(Keys.hash(raw))
 				.map(t -> new Caller(Caller.Kind.TEAM, t.getId(), null, null))

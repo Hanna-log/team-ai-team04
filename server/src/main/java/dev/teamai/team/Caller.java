@@ -15,8 +15,30 @@ public record Caller(Kind kind, UUID teamId, UUID memberId, String memberName) {
 
 	public enum Kind {
 
-		TEAM, MEMBER
+		TEAM, MEMBER,
+		/** 연동 키(GitHub Action용). {@link TeamService#resolveIntegration}으로만 나온다(ADR 0014). */
+		INTEGRATION
 
+	}
+
+	public boolean isIntegration() {
+		return kind == Kind.INTEGRATION;
+	}
+
+	/** 팀 키 또는 연동 키(PR 요약 읽기). */
+	public Caller requireTeamOrIntegrationKey(UUID teamId) {
+		requireTeam(teamId);
+		if (kind == Kind.MEMBER) {
+			throw ApiException.forbidden("팀 키나 연동 키가 필요한 작업입니다.");
+		}
+		return this;
+	}
+
+	public Caller requireIntegrationKey() {
+		if (!isIntegration()) {
+			throw ApiException.forbidden("연동 키가 필요한 작업입니다.");
+		}
+		return this;
 	}
 
 	public boolean isMember() {

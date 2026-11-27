@@ -26,20 +26,24 @@ import dev.teamai.session.StructuredSummary;
 public record CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status, Assignee assignee,
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
 		Handoff handoff, Instant createdAt,
-		Instant updatedAt, ArchCheckResult archCheck, List<CardThread.ContextComment> recentComments) {
+		Instant updatedAt, ArchCheckResult archCheck, List<CardThread.ContextComment> recentComments,
+		List<CardThread.ReviewTodo> reviewTodos) {
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,
 			Assignee assignee, LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions,
 			List<Overlap> overlaps, List<Activity> activities, Handoff handoff, Instant createdAt, Instant updatedAt,
 			ArchCheckResult archCheck) {
 		this(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions, overlaps,
-				activities, handoff, createdAt, updatedAt, archCheck, null);
+				activities, handoff, createdAt, updatedAt, archCheck, null, null);
 	}
 
-	/** 다른 항목만 바꾼 사본: 기록 키로 한 카드를 읽을 때 다음 AI 세션에 넣을 댓글을 붙인다. */
-	public CardView withRecentComments(List<CardThread.ContextComment> comments) {
+	/**
+	 * 다른 항목만 바꾼 사본: 기록 키로 한 카드를 읽을 때 다음 AI 세션에 넣을 댓글과 PR 리뷰 '고칠 것'({@code reviewTodos}: 그 팀원의 이
+	 * 카드 마지막 끝난 세션 이후 수정 요청·줄 단위 의견)을 붙인다.
+	 */
+	public CardView withContext(List<CardThread.ContextComment> comments, List<CardThread.ReviewTodo> todos) {
 		return new CardView(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions,
-				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments);
+				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments, todos);
 	}
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,

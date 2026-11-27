@@ -54,4 +54,28 @@ public class Team {
 		return createdAt;
 	}
 
+	@Column(name = "integration_key_hash")
+	private String integrationKeyHash;
+
+	@Column(name = "integration_key_prefix")
+	private String integrationKeyPrefix;
+
+	@Column(name = "integration_key_created_at")
+	private Instant integrationKeyCreatedAt;
+
+	public String getIntegrationKeyPrefix() {
+		return integrationKeyPrefix;
+	}
+
+	public Instant getIntegrationKeyCreatedAt() {
+		return integrationKeyCreatedAt;
+	}
+
+	/** 연동 키를 바꾸거나({@code hash} 있음) 폐기한다({@code null}). */
+	public void changeIntegrationKey(String hash, String prefix, Instant createdAt) {
+		this.integrationKeyHash = hash;
+		this.integrationKeyPrefix = prefix;
+		this.integrationKeyCreatedAt = createdAt;
+	}
+
 }

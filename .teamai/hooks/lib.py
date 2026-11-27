@@ -1589,6 +1589,50 @@ def comments_section(raw):
     return reference_block("카드 대화(최근 댓글)", "comments", lines)
 
 
+REVIEW_TODOS_LIMIT = 2500
+
+
+def review_todos_section(raw):
+    """PR 리뷰의 아직 반영 안 한 수정 요청과 줄 단위 의견(서버가 그 팀원의 이 카드 마지막 세션 이후 것만 고름, 오래된 것 먼저)을
+    '고칠 것'으로 참고 자료 경계 안에 넣는다. 리뷰 본문도 남이 쓴 글이라 숨은 지시 검사를 하고, 전체 REVIEW_TODOS_LIMIT자 안으로 자른다
+    (오래된 것부터 넣고 넘치면 뒤를 뺀다. 하나가 넘치면 그 항목을 자른다)."""
+    todos = [t for t in (raw or []) if isinstance(t, dict) and isinstance(t.get("body"), str) and t["body"].strip()][:30]
+    if not todos:
+        return ""
+    blocked = False
+    lines = []
+    used = 0
+    for t in todos:
+        body = t["body"].strip()
+        if has_hidden_instruction(body):
+            blocked = True
+            continue
+        who = escape_card_tag(single_line(t.get("author")))[:50] or "(알 수 없음)"
+        if t.get("bot") is True:
+            who += "(봇)"
+        path = escape_card_tag(single_line(t.get("path")))[:200]
+        line_no = t.get("line") if isinstance(t.get("line"), int) else None
+        where = f" {path}" + (f":{line_no}" if line_no else "") if path else ""
+        kind = "수정 요청" if t.get("kind") == "CHANGES_REQUESTED" else "줄 의견"
+        pr = t.get("prNumber") if isinstance(t.get("prNumber"), int) else None
+        head = f"- [{kind}{f' PR #{pr}' if pr else ''}{where}] {who}: "
+        line = head + escape_card_tag(body).replace("\n", "\n  ")
+        room = REVIEW_TODOS_LIMIT - used
+        if room <= len(head):
+            break
+        if len(line) > room:
+            if lines:
+                break
+            line = line[: room - 1] + "…"
+        lines.append(line)
+        used += len(line)
+    if blocked:
+        lines.append("검사에 걸려 뺀 리뷰 의견이 있어요")
+    if not lines:
+        return ""
+    return reference_block("고칠 것(PR 리뷰 수정 요청·줄 단위 의견)", "review-todos", lines)
+
+
 def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
     빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
@@ -1671,6 +1715,9 @@ def cmd_card_context(project_root):
     comments = comments_section(card.get("recentComments"))
     if comments:
         sections.append(comments)
+    todos = review_todos_section(card.get("reviewTodos"))
+    if todos:
+        sections.append(todos)
 
     if project_root:
         standards_path = os.path.join(project_root, ".teamai", "standards.md")

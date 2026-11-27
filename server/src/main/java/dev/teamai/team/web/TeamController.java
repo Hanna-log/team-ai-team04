@@ -97,6 +97,29 @@ class TeamController {
 		return teams.reissueTeamKey(teamId);
 	}
 
+	/** 연동 키 상태(팀 키 전용, 원문 없음). */
+	@GetMapping("/api/teams/{teamId}/integration-key")
+	TeamInfo.IntegrationKey integrationKey(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.integrationKey(teams.resolve(auth), teamId);
+	}
+
+	/** 연동 키 발급·재발급(팀 키 전용). 원문은 이 응답에서 한 번만 보인다. 옛 연동 키는 바로 401. */
+	@PostMapping("/api/teams/{teamId}/integration-key")
+	@ResponseStatus(HttpStatus.CREATED)
+	TeamInfo.IntegrationKey issueIntegrationKey(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.issueIntegrationKey(teams.resolve(auth), teamId);
+	}
+
+	/** 연동 키 폐기(팀 키 전용). */
+	@org.springframework.web.bind.annotation.DeleteMapping("/api/teams/{teamId}/integration-key")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void revokeIntegrationKey(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.revokeIntegrationKey(teams.resolve(auth), teamId);
+	}
+
 	@PostMapping("/api/teams/{teamId}/members/{memberId}/keys")
 	@ResponseStatus(HttpStatus.CREATED)
 	TeamInfo.IssuedKey issueKey(@PathVariable UUID teamId, @PathVariable UUID memberId,

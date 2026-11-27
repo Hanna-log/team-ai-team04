@@ -55,10 +55,13 @@ public class CardThreadService {
 
 	private final Clock clock;
 
+	private final ReviewService reviews;
+
 	CardThreadService(BoardService board, WorkCardRepository cards, CardActivityRepository activities,
 			CardCommentRepository comments, TeamService teams, ApplicationEventPublisher events,
-			dev.teamai.session.SessionService sessions, Optional<Clock> clock) {
+			dev.teamai.session.SessionService sessions, ReviewService reviews, Optional<Clock> clock) {
 		this.board = board;
+		this.reviews = reviews;
 		this.sessions = sessions;
 		this.cards = cards;
 		this.activities = activities;
@@ -98,6 +101,10 @@ public class CardThreadService {
 			CardThread.Comment view = view(caller, c, members);
 			items.add(new CardThread.Item(CardThread.COMMENT, c.getCreatedAt(), view.memberName(), null, null, null,
 					null, null, view));
+		}
+		for (CardThread.Review r : reviews.forCard(cardId)) {
+			items.add(new CardThread.Item(CardThread.REVIEW, r.submittedAt(), r.author(), null, null, null, null, null,
+					null, r));
 		}
 		items.sort(Comparator.comparing(CardThread.Item::at, Comparator.nullsFirst(Comparator.naturalOrder())));
 		return new CardThread(card.id(), card.number(), items);
@@ -215,7 +222,8 @@ public class CardThreadService {
 			.filter(java.util.Objects::nonNull)
 			.max(Comparator.naturalOrder())
 			.orElse(null);
-		return card.withRecentComments(recentForContext(cardId, since, members(card.teamId())));
+		return card.withContext(recentForContext(cardId, since, members(card.teamId())),
+				reviews.todosForContext(cardId, since));
 	}
 
 	/** 다음 AI 세션에 넣을 댓글: {@code since} 이후(없으면 최근) 최대 10개, 오래된 것 먼저. */

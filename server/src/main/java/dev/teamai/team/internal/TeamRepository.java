@@ -9,4 +9,6 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
 
 	Optional<Team> findByTeamKeyHash(String teamKeyHash);
 
+	Optional<Team> findByIntegrationKeyHash(String integrationKeyHash);
+
 }
