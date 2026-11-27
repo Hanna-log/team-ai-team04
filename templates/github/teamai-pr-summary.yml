@@ -59,11 +59,7 @@ jobs:
 
           # 표시 문자열이 든 코멘트 id를 찾는다(없으면 빈 값). 입력은 GitHub 코멘트 목록 JSON.
           teamai_find_comment() {
-            python3 -c 'import json,sys
-m=sys.argv[1]
-for c in json.load(sys.stdin):
-    if m in (c.get("body") or ""):
-        print(c["id"]); break' "$MARKER"
+            jq -r --arg m "$MARKER" '.[] | select((.body // "") | contains($m)) | .id' | head -n1
           }
 
           teamai_main() {

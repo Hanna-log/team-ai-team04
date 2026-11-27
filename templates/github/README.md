@@ -46,6 +46,7 @@
 ```sh
 bash templates/github/tests/test_pr_summary.sh
 bash templates/github/tests/test_review_sync.sh
+bash templates/github/tests/test_yaml_valid.sh   # 모든 .yml이 YAML로 읽히고 on·jobs가 있는지(ruby -ryaml, actionlint 있으면 같이)
 TEAMAI_OFFLINE=1 bash templates/github/tests/test_workflow_pins.sh
 ```
 
