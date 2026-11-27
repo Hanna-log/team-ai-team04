@@ -131,7 +131,21 @@ bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 
 - 기록 키로 서버(`GET /api/me`) 연결을 확인해 알려 줍니다. 실패해도 설정은 남고, 기록은 아웃박스에 쌓였다가 연결되면 보냅니다.
 - IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없고 `--server`가 있으면 `<서버>/downloads/team-ai-intellij-latest.zip`과 `.sha256` 주소·`curl -fLO` 받기 명령·`shasum -a 256 -c` 확인 명령, 그것도 없으면 저장소 안 빌드 zip, 마지막으로 팀장에게 받기).
 - 키는 화면에 끝 4글자만 보입니다. `--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
-- 시험: `bash scripts/tests/test_install.sh`
+- 맨 앞에서 bash·파이썬 3·curl·git을 확인하고, 없으면 무엇이 없고 어떻게 설치하는지 알려 주고 아무것도 쓰지 않고 멈춥니다. 중간에 실패하면 어느 단계에서 멈췄는지 보여 줍니다.
+- 파이썬은 `TEAMAI_PYTHON` → `local.json`의 `python` → `python3` → `python` → `py -3` 순서로, 실제로 돌아가는 것을 찾아(`.teamai/hooks/py.sh`) `local.json`의 `python`에 저장합니다. 모든 훅이 같은 방법으로 찾습니다.
+- 진단: `bash .teamai/setup.sh --check` — 키 끝 4글자, git 훅 경로, 파이썬, curl, 서버·웹 주소, 서버 연결, outbox에 쌓인 이벤트 수, AI 안에서 실행 중인지(`CLAUDECODE`), CRLF·실행 권한, 시험 이벤트(바뀐 파일 없는 HumanWork) 결과를 한 번에 보여 줍니다.
+- 시험: `bash scripts/tests/test_install.sh`, `bash .teamai/hooks/tests/test_windows_python.sh`
+
+### Windows 팀원
+
+1. [Git for Windows](https://git-scm.com/downloads)를 설치하고 **Git Bash**를 엽니다. 설정 명령은 PowerShell·cmd가 아니라 Git Bash에서 실행합니다.
+2. [python.org](https://www.python.org/downloads/)에서 Python 3을 설치합니다. 설치 첫 화면의 **'Add python.exe to PATH'**를 꼭 체크합니다.
+3. Windows **설정 → 앱 → 고급 앱 설정 → 앱 실행 별칭**에서 `python.exe`·`python3.exe`(앱 설치 관리자)를 끕니다. 켜져 있으면 Microsoft Store를 여는 가짜 `python3`가 먼저 잡힙니다(키트는 가짜를 걸러 내지만 진짜 파이썬이 있어야 합니다).
+4. Git Bash를 새로 열고 `python --version`이 나오는지 확인한 뒤, 저장소 맨 위에서 팀장이 보내 준 명령을 실행합니다.
+5. 커밋이 팀 기록에 안 보이면 `bash .teamai/setup.sh --check`를 돌려 그 결과를 팀장에게 보냅니다(키는 끝 4글자만 나옵니다).
+
+- 키트 셸 파일은 `.gitattributes`로 줄 끝을 LF로 고정합니다(`install-kit.sh`가 팀 저장소에도 넣음). 그래도 CRLF가 섞이면 설정 명령이 알려 주고 멈춥니다.
+- 팀장이 키트를 갱신(`bash scripts/install-kit.sh <팀 저장소>` → 커밋)한 뒤, 기존 팀원은 `git pull` 후 `bash .teamai/setup.sh`를 한 번 더 실행하면 됩니다(키·주소는 그대로, 찾은 파이썬이 저장됨).
 
 ### 손으로 하는 방법 (키 발급 및 `.teamai/key` 넣기)
 

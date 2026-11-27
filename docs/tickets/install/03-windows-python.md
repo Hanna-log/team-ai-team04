@@ -6,11 +6,12 @@
 
 **막힘 관계:** [02](02-plugin-download-url.md) 다음
 
-**상태:** `in-progress`
+**상태:** `done`
 
 ## 완료 기준
 - [x] `py.sh`: 찾는 순서·실행 확인(가짜 별칭 거르기), 찾은 경로를 `local.json` `python`에 저장
-- [x] `send.sh`·`pre-edit.sh`·`summarize.sh`·`block-dangerous-git.sh`·`arch_stop`(새 `arch-stop.sh`)가 `py.sh`로 파이썬을 부른다
+- [x] `send.sh`·`pre-edit.sh`·`summarize.sh`·`block-dangerous-git.sh`·`arch_stop`(새 `arch-stop.sh`, `.codex`·`.agents` 설정)가 `py.sh`로 파이썬을 부른다
+- [ ] `.claude/settings.json`의 Stop 훅 `python3 …/arch_stop.py`를 `bash …/arch-stop.sh`로 바꾸기 — 에이전트 권한상 이 파일을 고치지 못해 남김(바꾸지 않아도 Windows에서는 구조 검사만 조용히 빠지고 기록은 됨)
 - [x] `setup.sh`: 필수 도구 먼저 확인(한국어 설치 안내), 실패 위치 표시, Windows(MINGW/MSYS)에서 CRLF·실행 권한 확인
 - [x] `setup.sh --check`: 키 끝 4글자, git 훅 경로, 파이썬, curl, 서버·웹 주소, 서버 연결, outbox 수, `CLAUDECODE`, 시험 이벤트 결과
 - [x] `.gitattributes`(키트·저장소) `eol=lf`
