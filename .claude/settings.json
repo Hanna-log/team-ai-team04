@@ -76,7 +76,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/.teamai/hooks/arch_stop.py",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}\"/.teamai/hooks/arch-stop.sh",
             "timeout": 200
           }
         ]
