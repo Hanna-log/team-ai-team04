@@ -71,6 +71,45 @@ describe('CardThreadPanel', () => {
     expect(rows[1]).toHaveTextContent('JWT 대신 세션');
   });
 
+  it('PR 리뷰 항목: 누가·상태·본문 앞부분·줄 의견 펼치기·PR 링크, 수정 요청은 눈에 띄게', async () => {
+    const reviews = [
+      {
+        ...base,
+        kind: 'REVIEW',
+        at: '2026-11-26T05:00:00Z',
+        memberName: 'seoyeon',
+        review: {
+          prNumber: 5, prUrl: 'https://github.com/o/r/pull/5', author: 'seoyeon', bot: false, state: 'CHANGES_REQUESTED',
+          body: '토큰 검사를 다시 봐 주세요 ' + '가'.repeat(300), submittedAt: '2026-11-26T05:00:00Z',
+          comments: [{ path: 'src/A.java', line: 12, body: 'null 검사 필요', createdAt: '2026-11-26T05:00:00Z' }],
+        },
+      },
+      {
+        ...base,
+        kind: 'REVIEW',
+        at: '2026-11-26T06:00:00Z',
+        memberName: 'coderabbitai[bot]',
+        review: {
+          prNumber: 5, prUrl: null, author: 'coderabbitai[bot]', bot: true, state: 'APPROVED', body: null,
+          submittedAt: '2026-11-26T06:00:00Z', comments: [],
+        },
+      },
+    ] as CardThreadItem[];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ cardId: 'k', cardNumber: 1, items: reviews }));
+    render(<CardThreadPanel cardId="k" accessKey="tai_t_x" canWrite={false} members={members} defaultOpen />);
+    const changes = await screen.findByRole('listitem', { name: 'seoyeon의 리뷰 수정 요청' });
+    expect(changes.className).toContain('border-signal-check-failed');
+    expect(changes).toHaveTextContent('토큰 검사를 다시 봐 주세요');
+    expect(changes).toHaveTextContent('…');
+    expect(within(changes).getByRole('link', { name: 'PR #5' })).toHaveAttribute('href', 'https://github.com/o/r/pull/5');
+    expect(changes).not.toHaveTextContent('null 검사 필요');
+    fireEvent.click(within(changes).getByRole('button', { name: /줄 단위 의견 1개/ }));
+    expect(changes).toHaveTextContent('src/A.java:12');
+    expect(changes).toHaveTextContent('null 검사 필요');
+    const bot = screen.getByRole('listitem', { name: 'coderabbitai[bot]의 리뷰 승인' });
+    expect(bot).toHaveTextContent('봇');
+  });
+
   it('댓글 쓰기·고치기·지우기를 부른다', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);

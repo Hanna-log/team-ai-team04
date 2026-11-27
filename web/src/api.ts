@@ -10,6 +10,7 @@ import type {
   AgentType,
   EventView,
   IssuedKey,
+  IntegrationKey,
   MeResponse,
   MemberInfo,
   SessionDetail,
@@ -118,6 +119,20 @@ export const api = {
   /** 팀 키 다시 발급. 옛 팀 키는 바로 쓸 수 없게 된다. */
   reissueTeamKey(teamId: string, teamKey: string): Promise<TeamCreated> {
     return request<TeamCreated>(`/api/teams/${teamId}/team-key`, { method: 'POST' }, teamKey);
+  },
+
+  /** 연동 키(GitHub Action용) 상태. 원문은 없다. */
+  getIntegrationKey(teamId: string, teamKey: string): Promise<IntegrationKey> {
+    return request<IntegrationKey>(`/api/teams/${teamId}/integration-key`, { method: 'GET' }, teamKey);
+  },
+
+  /** 연동 키 발급·재발급. 원문은 이 응답에서 한 번만 온다. 옛 연동 키는 바로 쓸 수 없게 된다. */
+  issueIntegrationKey(teamId: string, teamKey: string): Promise<IntegrationKey> {
+    return request<IntegrationKey>(`/api/teams/${teamId}/integration-key`, { method: 'POST' }, teamKey);
+  },
+
+  revokeIntegrationKey(teamId: string, teamKey: string): Promise<void> {
+    return request<void>(`/api/teams/${teamId}/integration-key`, { method: 'DELETE' }, teamKey);
   },
 
   listSessions(teamId: string, key: string, memberId?: string | null, limit = 50): Promise<SessionItem[]> {

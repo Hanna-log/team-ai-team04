@@ -383,7 +383,30 @@ export type CardThreadKind =
   | 'ASSIGNEE_CHANGED'
   | 'STATUS_CHANGED'
   | 'OVERLAP_CONTINUED'
-  | 'COMMENT';
+  | 'COMMENT'
+  | 'REVIEW';
+
+export type ReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED';
+
+/** GitHub PR 리뷰(팀원 또는 봇). */
+export interface CardReview {
+  prNumber: number;
+  prUrl: string | null;
+  author: string;
+  bot: boolean;
+  state: ReviewState;
+  body: string | null;
+  submittedAt: string;
+  comments: { path: string | null; line: number | null; body: string; createdAt: string }[];
+}
+
+/** 연동 키(GitHub Action용) 상태. `key`는 발급 응답에서만 온다. */
+export interface IntegrationKey {
+  active: boolean;
+  keyPrefix: string | null;
+  issuedAt: string | null;
+  key: string | null;
+}
 
 export interface CardThreadItem {
   kind: CardThreadKind;
@@ -395,6 +418,7 @@ export interface CardThreadItem {
   activity: CardActivity | null;
   statusMove: { from: CardStatusApi; to: CardStatusApi } | null;
   comment: CardComment | null;
+  review?: CardReview | null;
 }
 
 /** 카드 대화: 자동 항목과 댓글을 시간순(오래된 것 먼저)으로. */

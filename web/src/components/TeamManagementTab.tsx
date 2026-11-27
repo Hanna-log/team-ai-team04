@@ -4,6 +4,7 @@ import { agentLabel, formatShortTime } from '../format';
 import type { AgentType, IssuedKey, MeResponse, MemberInfo } from '../types';
 import { PrivacyNotice } from './PrivacyNotice';
 import { DigestSettingsCard } from './DigestSettingsCard';
+import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
 import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
 import { currentSetupCommand } from '../setupCommand';
@@ -372,6 +373,8 @@ export function TeamManagementTab({
           </CardContent>
         </Card>
       )}
+
+      {isTeamAdmin && <IntegrationKeyCard teamId={me.team.id} teamKey={accessKey} />}
 
       {isTeamAdmin && <AlertSettingsCard teamId={me.team.id} teamKey={accessKey} />}
 

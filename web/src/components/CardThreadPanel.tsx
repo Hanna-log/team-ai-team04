@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   ArrowRightLeft,
   Bot,
+  Check,
   ChevronDown,
+  GitPullRequestArrow,
   ChevronRight,
   GitCommitHorizontal,
   MessageSquare,
@@ -13,7 +15,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { formatShortTime } from '../format';
-import type { CardComment, CardStatusApi, CardThreadItem, MemberInfo } from '../types';
+import type { CardComment, CardReview, CardStatusApi, CardThreadItem, MemberInfo } from '../types';
 import { CARD_STATUS_STYLES } from './StatusBadge';
 import { ErrorAlert, Mono } from './common';
 import { SessionSummary } from './SessionSummary';
@@ -260,6 +262,75 @@ function AutoItem({ item }: { item: CardThreadItem }) {
   );
 }
 
+const REVIEW_LABEL: Record<CardReview['state'], string> = {
+  APPROVED: '승인',
+  CHANGES_REQUESTED: '수정 요청',
+  COMMENTED: '의견',
+};
+
+export const REVIEW_EXCERPT = 200;
+
+/** PR 리뷰: 누가(봇 표시), 승인/수정 요청/의견, 본문 앞부분, 줄 단위 의견(펼치기), PR 링크. 수정 요청은 눈에 띄게. */
+function ReviewItem({ review }: { review: CardReview }) {
+  const [open, setOpen] = useState(false);
+  const changes = review.state === 'CHANGES_REQUESTED';
+  const body = review.body ?? '';
+  const excerpt = body.length > REVIEW_EXCERPT ? `${body.slice(0, REVIEW_EXCERPT - 1)}…` : body;
+  return (
+    <li
+      aria-label={`${review.author}의 리뷰 ${REVIEW_LABEL[review.state]}`}
+      className={`flex flex-col gap-1 rounded-md border p-2 ${changes ? 'border-signal-check-failed bg-signal-check-failed/5' : 'bg-background'}`}
+    >
+      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {changes ? (
+          <GitPullRequestArrow aria-hidden="true" className="size-3.5 text-signal-check-failed" />
+        ) : review.state === 'APPROVED' ? (
+          <Check aria-hidden="true" className="size-3.5 text-signal-check-passed" />
+        ) : (
+          <GitPullRequestArrow aria-hidden="true" className="size-3.5" />
+        )}
+        <span className="font-medium text-foreground">{review.author}</span>
+        {review.bot && <span className="rounded-sm border px-1 text-[0.65rem]">봇</span>}
+        <span className={changes ? 'font-semibold text-signal-check-failed' : ''}>{REVIEW_LABEL[review.state]}</span>
+        ·
+        <time dateTime={review.submittedAt} className="font-mono">
+          {formatShortTime(review.submittedAt)}
+        </time>
+        ·
+        {review.prUrl ? (
+          <a href={review.prUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline-offset-2 hover:underline">
+            PR #{review.prNumber}
+          </a>
+        ) : (
+          <span className="font-mono">PR #{review.prNumber}</span>
+        )}
+      </span>
+      {excerpt && <p className="text-sm whitespace-pre-wrap break-words">{excerpt}</p>}
+      {review.comments.length > 0 && (
+        <>
+          <Button type="button" size="xs" variant="ghost" className="self-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+            줄 단위 의견 {review.comments.length}개
+          </Button>
+          {open && (
+            <ul className="flex flex-col gap-1 pl-2" aria-label="줄 단위 의견">
+              {review.comments.map((c, i) => (
+                <li key={i} className="text-xs">
+                  <Mono className="text-xs">
+                    {c.path ?? '(파일 없음)'}
+                    {c.line ? `:${c.line}` : ''}
+                  </Mono>{' '}
+                  <span className="whitespace-pre-wrap break-words">{c.body}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
+
 interface CommentItemProps {
   comment: CardComment;
   members: MemberInfo[];
@@ -392,6 +463,8 @@ export function CardThreadPanel({ cardId, accessKey, canWrite, members, defaultO
                     onEdit={(body) => run(() => api.editComment(item.comment!.id, body, accessKey))}
                     onDelete={() => void run(() => api.deleteComment(item.comment!.id, accessKey))}
                   />
+                ) : item.kind === 'REVIEW' && item.review ? (
+                  <ReviewItem key={`review-${item.at}-${i}`} review={item.review} />
                 ) : (
                   <AutoItem key={`${item.kind}-${item.at}-${i}`} item={item} />
                 ),
