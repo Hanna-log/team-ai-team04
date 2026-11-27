@@ -11,8 +11,20 @@ export default defineConfig(({ mode }) => {
     target: apiTarget,
     changeOrigin: true,
     configure: (proxy) => {
-      proxy.on('proxyReq', (proxyReq) => {
-        proxyReq.removeHeader('origin');
+      // 서버는 쿠키로 들어온 쓰기 요청의 Origin을 확인한다(CSRF 막기, ADR 0013).
+      // 개발 서버 자기 주소에서 온 요청만 서버 주소 Origin으로 바꿔 넘기고, 다른 주소에서 온 Origin은 그대로 둬서 서버가 막게 한다.
+      proxy.on('proxyReq', (proxyReq, req) => {
+        const origin = req.headers.origin;
+        if (!origin) return;
+        let originHost = '';
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          return;
+        }
+        if (originHost === req.headers.host) {
+          proxyReq.setHeader('origin', new URL(apiTarget).origin);
+        }
       });
     },
   };

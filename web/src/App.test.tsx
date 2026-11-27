@@ -9,9 +9,107 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** 가짜 서버의 세션 쿠키 상태. POST /api/session 뒤에만 쿠키로 들어온 요청이 통과한다. */
+let loggedIn = false;
+const loginBodies: string[] = [];
+
+function sessionGate(url: string, init?: RequestInit): Response | null {
+  const method = init?.method ?? 'GET';
+  if (url === '/api/session' && method === 'POST') {
+    const key = JSON.parse(String(init?.body)).key as string;
+    loginBodies.push(key);
+    if (!key.startsWith('tai_')) return jsonResponse({ status: 401, error: '키가 올바르지 않습니다.' }, 401);
+    loggedIn = true;
+    return new Response(null, { status: 204 });
+  }
+  if (url === '/api/session' && method === 'DELETE') {
+    loggedIn = false;
+    return new Response(null, { status: 204 });
+  }
+  if (!loggedIn && url !== '/api/teams') {
+    return jsonResponse({ status: 401, error: '키가 필요합니다.' }, 401);
+  }
+  return null;
+}
+
 describe('team-ai 웹 화면', () => {
   beforeEach(() => {
     localStorage.clear();
+    loggedIn = false;
+    loginBodies.length = 0;
+  });
+
+  it('키로 접속하면 세션으로 들어가고 키는 localStorage에도 Authorization에도 남기지 않는다', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'TEAM', team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' }, member: null });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('팀 키 또는 기록 키'), {
+      target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    await screen.findByText('캡스톤 1팀');
+
+    expect(loginBodies).toEqual(['tai_t_TESTTEAMKEY12345678901234567890']);
+    for (let i = 0; i < localStorage.length; i++) {
+      expect(localStorage.getItem(localStorage.key(i) as string)).not.toContain('tai_t_');
+    }
+    for (const [, init] of fetchSpy.mock.calls) {
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+    }
+
+    // 키 변경(로그아웃)은 DELETE /api/session을 부르고 키 입력 화면으로 돌아간다.
+    fireEvent.click(screen.getByRole('button', { name: /키 변경\(로그아웃\)/ }));
+    await screen.findByLabelText('팀 키 또는 기록 키');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/session', expect.objectContaining({ method: 'DELETE' }));
+    expect(loggedIn).toBe(false);
+  });
+
+  it('새로고침하면 쿠키로 다시 들어온다', async () => {
+    loggedIn = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'TEAM', team: { id: 'team-1', name: '쿠키팀', createdAt: '2026-11-24T02:00:00Z' }, member: null });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    await screen.findByText('쿠키팀');
+    expect(loginBodies).toEqual([]);
+  });
+
+  it('예전 버전이 localStorage에 남긴 키는 한 번만 세션으로 바꾸고 바로 지운다', async () => {
+    localStorage.setItem('teamai_access_key', 'tai_m_LEGACYKEY12345678901234567890');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'TEAM', team: { id: 'team-1', name: '옮긴팀', createdAt: '2026-11-24T02:00:00Z' }, member: null });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    expect(localStorage.getItem('teamai_access_key')).toBeNull();
+    await screen.findByText('옮긴팀');
+    expect(loginBodies).toEqual(['tai_m_LEGACYKEY12345678901234567890']);
+
+    cleanup();
+    render(<App />);
+    await screen.findByText('옮긴팀');
+    expect(loginBodies).toHaveLength(1);
   });
 
   afterEach(() => {
@@ -20,8 +118,10 @@ describe('team-ai 웹 화면', () => {
   });
 
   it('첫 화면에서 기록·공유 안내를 보여주고 새 팀을 만들면 팀 키를 표시한다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       if (url === '/api/teams') {
         return jsonResponse(
           {
@@ -37,6 +137,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
 
     expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
     expect(screen.getByText(/원문은 기본으로 보내지 않습니다/)).toBeInTheDocument();
@@ -50,8 +151,10 @@ describe('team-ai 웹 화면', () => {
     });
   });
 
-  it('접속 방식 탭을 전환하면 팀 이름 입력칸은 비밀번호 입력칸과 다른 새 DOM 요소로 생성된다', () => {
+  it('접속 방식 탭을 전환하면 팀 이름 입력칸은 비밀번호 입력칸과 다른 새 DOM 요소로 생성된다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => sessionGate(String(input), init) ?? jsonResponse([]));
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
 
     const passwordInput = screen.getByLabelText('팀 키 또는 기록 키');
     expect(passwordInput).toHaveAttribute('type', 'password');
@@ -67,6 +170,8 @@ describe('team-ai 웹 화면', () => {
     const members: Array<Record<string, unknown>> = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       const method = init?.method ?? 'GET';
       if (url === '/api/me') {
         return jsonResponse({
@@ -107,6 +212,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
@@ -142,6 +248,8 @@ describe('team-ai 웹 화면', () => {
   it('팀 키로 접속하면 팀 키를 다시 발급하고 새 키를 한 번 보여준다', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       const method = init?.method ?? 'GET';
       if (url === '/api/me') {
         return jsonResponse({
@@ -161,6 +269,7 @@ describe('team-ai 웹 화면', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
@@ -176,8 +285,10 @@ describe('team-ai 웹 화면', () => {
   });
 
   it('원문 공유를 켠 팀원 세션 상세에서는 다른 팀원에게도 누가 공유한 원문인지 함께 표시한다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       if (url === '/api/me') {
         return jsonResponse({
           kind: 'MEMBER',
@@ -269,6 +380,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
@@ -281,8 +393,10 @@ describe('team-ai 웹 화면', () => {
   });
 
   it('원문 공유를 켰지만 아직 프롬프트가 없는 세션에서는 원문 미공유 배너를 표시하지 않는다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       if (url === '/api/me') {
         return jsonResponse({
           kind: 'MEMBER',
@@ -373,6 +487,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_MINSU_12345678901234567890123456' },
     });
@@ -389,8 +504,10 @@ describe('team-ai 웹 화면', () => {
   });
 
   it('기록 키로 접속 시 원문 공유가 꺼진 세션에는 안내 문구를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
       if (url === '/api/me') {
         return jsonResponse({
           kind: 'MEMBER',
@@ -513,6 +630,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    await screen.findByLabelText('팀 키 또는 기록 키');
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
     });

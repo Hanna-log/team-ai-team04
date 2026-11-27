@@ -15,7 +15,8 @@ import { EmptyState } from './components/common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
-const STORAGE_KEY = 'teamai_access_key';
+/** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
+const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
 type Tab = 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team';
 
@@ -36,8 +37,20 @@ function linkedTab(): Tab | null {
   return t && LINKABLE_TABS.includes(t) ? t : null;
 }
 
+/** 예전 버전이 localStorage에 남긴 키를 꺼내고 바로 지운다(한 번만 세션으로 바꾼다). */
+function takeLegacyKey(): string | null {
+  try {
+    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    return legacy && legacy.trim() ? legacy : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
-  const [accessKey, setAccessKey] = useState<string>(() => localStorage.getItem(STORAGE_KEY) || '');
+  // 키는 브라우저 어디에도 두지 않는다. 화면의 API 호출은 세션 쿠키로 들어간다(ADR 0013).
+  const accessKey = '';
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
   // IntelliJ 확장(`?tab=now`)과 디스코드 알림 링크(`?tab=board`·`?tab=rules`)가 화면을 바로 연다.
@@ -45,47 +58,60 @@ export function App() {
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
   const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
   const [rulePath, setRulePath] = useState<string | null>(null);
-  const [booting, setBooting] = useState<boolean>(() => Boolean(localStorage.getItem(STORAGE_KEY)));
+  const [booting, setBooting] = useState<boolean>(true);
   const [connectError, setConnectError] = useState<string | null>(null);
 
-  const loadSession = useCallback(async (key: string) => {
-    const profile = await api.getMe(key);
-    const memberList = await api.listMembers(profile.team.id, key);
-    localStorage.setItem(STORAGE_KEY, key);
-    setAccessKey(key);
+  /** 세션 쿠키로 내 정보와 팀원 목록을 읽는다. */
+  const enter = useCallback(async () => {
+    const profile = await api.getMe('');
+    const memberList = await api.listMembers(profile.team.id, '');
     setMe(profile);
     setMembers(memberList);
     setConnectError(null);
     setTab(profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : linkedTab() ?? 'timeline');
   }, []);
 
+  /** 키를 넣어 로그인한다. 키는 서버에 한 번 보내고 저장하지 않는다. */
+  const loadSession = useCallback(
+    async (key: string) => {
+      await api.login(key);
+      await enter();
+    },
+    [enter],
+  );
+
   useEffect(() => {
-    if (!accessKey) {
-      setBooting(false);
-      return;
-    }
     let cancelled = false;
-    loadSession(accessKey)
-      .catch((err) => {
+    const legacy = takeLegacyKey();
+    (async () => {
+      let legacyError: string | null = null;
+      if (legacy) {
+        try {
+          await api.login(legacy);
+        } catch (err) {
+          legacyError = err instanceof ApiError ? err.message : '저장된 키가 유효하지 않습니다.';
+        }
+      }
+      try {
+        await enter();
+      } catch (err) {
         if (cancelled) return;
-        localStorage.removeItem(STORAGE_KEY);
-        setAccessKey('');
         setMe(null);
-        setConnectError(err instanceof ApiError ? err.message : '저장된 키가 유효하지 않습니다.');
-      })
-      .finally(() => {
-        if (!cancelled) setBooting(false);
-      });
+        // 쿠키가 없거나 끝난 세션(401)이면 조용히 키 입력 화면을 보인다.
+        if (legacyError) setConnectError(legacyError);
+        else if (err instanceof ApiError && err.status !== 401) setConnectError(err.message);
+      }
+    })().finally(() => {
+      if (!cancelled) setBooting(false);
+    });
     return () => {
       cancelled = true;
     };
-    // 최초 마운트 시 localStorage에 저장된 키만 검증한다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [enter]);
 
   // 승인 대기 규칙 변경: 화면을 옮길 때마다 다시 읽는다(실패하면 띠를 숨긴다).
   useEffect(() => {
-    if (!me || !accessKey) return;
+    if (!me) return;
     let cancelled = false;
     api
       .getRules(me.team.id, accessKey)
@@ -101,14 +127,17 @@ export function App() {
   }, [me, accessKey, tab]);
 
   const refreshMembers = useCallback(async () => {
-    if (!me || !accessKey) return;
+    if (!me) return;
     const list = await api.listMembers(me.team.id, accessKey);
     setMembers(list);
   }, [me, accessKey]);
 
-  function handleDisconnect() {
-    localStorage.removeItem(STORAGE_KEY);
-    setAccessKey('');
+  async function handleDisconnect() {
+    try {
+      await api.logout();
+    } catch {
+      // 서버에 닿지 않아도 화면은 키 입력으로 돌아간다(쿠키는 다음 로그인 때 바뀐다).
+    }
     setMe(null);
     setMembers([]);
     setConnectError(null);
@@ -163,7 +192,7 @@ export function App() {
       footer={
         <Button type="button" variant="ghost" size="sm" onClick={handleDisconnect}>
           <LogOut aria-hidden="true" />
-          키 변경
+          키 변경(로그아웃)
         </Button>
       }
     >

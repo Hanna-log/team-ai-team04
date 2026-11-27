@@ -30,6 +30,9 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 웹 화면은 같은 주소의 세션 쿠키로 인증한다(키는 브라우저에 두지 않음). accessKey를 주면 Bearer 헤더를 붙인다(빈 값이면 쿠키만).
+ */
 async function request<T>(path: string, options: RequestInit = {}, accessKey?: string): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
@@ -41,7 +44,7 @@ async function request<T>(path: string, options: RequestInit = {}, accessKey?: s
 
   let response: Response;
   try {
-    response = await fetch(path, { ...options, headers });
+    response = await fetch(path, { credentials: 'same-origin', ...options, headers });
   } catch {
     throw new ApiError(0, '서버에 연결할 수 없습니다. 서버 실행 상태를 확인해 주세요.');
   }
@@ -68,6 +71,16 @@ async function request<T>(path: string, options: RequestInit = {}, accessKey?: s
 }
 
 export const api = {
+  /** 웹 로그인: 키를 한 번 보내고, 서버가 키가 아닌 세션 토큰을 httpOnly 쿠키로 내려 준다(ADR 0013). */
+  login(key: string): Promise<null> {
+    return request<null>('/api/session', { method: 'POST', body: JSON.stringify({ key: key.trim() }) });
+  },
+
+  /** 로그아웃: 서버 세션과 쿠키를 지운다. */
+  logout(): Promise<null> {
+    return request<null>('/api/session', { method: 'DELETE' });
+  },
+
   createTeam(name: string): Promise<TeamCreated> {
     return request<TeamCreated>('/api/teams', {
       method: 'POST',

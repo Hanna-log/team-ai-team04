@@ -19,14 +19,14 @@ interface ConnectionCheckTabProps {
 
 export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
   const [memberKeyInput, setMemberKeyInput] = useState('');
-  const [activeMemberKey, setActiveMemberKey] = useState<string>(me.kind === 'MEMBER' ? accessKey : '');
+  // null: 아직 확인할 키 없음. 빈 문자열: 기록 키 세션 쿠키로 확인.
+  const [activeMemberKey, setActiveMemberKey] = useState<string | null>(me.kind === 'MEMBER' ? accessKey : null);
   const [events, setEvents] = useState<EventView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkedOnce, setCheckedOnce] = useState(false);
 
   const loadRecent = useCallback(async (keyToUse: string) => {
-    if (!keyToUse.trim()) return;
     setLoading(true);
     setError(null);
     try {
@@ -71,7 +71,7 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
           기록 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
           표시됩니다.
         </CardDescription>
-        {activeMemberKey && (
+        {activeMemberKey !== null && (
           <CardAction>
             <Button type="button" variant="outline" disabled={loading} onClick={() => loadRecent(activeMemberKey)}>
               {loading ? '불러오는 중…' : '새로고침'}
