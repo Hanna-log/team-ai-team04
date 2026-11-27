@@ -96,6 +96,17 @@ check "없는 claude 안내 안 함" '! printf "%s" "$OUT" | grep -q "Claude Cod
 check "연결 실패 안내" 'printf "%s" "$OUT" | grep -q "서버에 연결하지 못했어요"'
 check "연결 실패해도 설정 남음" '[ -f "$R1/.teamai/key" ] && [ -f "$R1/.teamai/local.json" ]'
 check "확장 받는 곳" 'printf "%s" "$OUT" | grep -q "https://example.com/team-ai.zip"'
+check "TEAMAI_PLUGIN_URL이 서버 주소보다 먼저" '! printf "%s" "$OUT" | grep -q "127.0.0.1:9/downloads/"'
+OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$FAKEBIN" bash .teamai/setup.sh --server http://127.0.0.1:9/ --key "$KEY" 2>&1)"
+check "서버 내려받기 주소" 'printf "%s" "$OUT" | grep -q "받는 곳: http://127.0.0.1:9/downloads/team-ai-intellij-latest.zip$"'
+check "체크섬 주소" 'printf "%s" "$OUT" | grep -q "http://127.0.0.1:9/downloads/team-ai-intellij-latest.zip.sha256"'
+check "curl 받기 명령" 'printf "%s" "$OUT" | grep -q "curl -fLO http://127.0.0.1:9/downloads/team-ai-intellij-latest.zip"'
+check "체크섬 확인 명령" 'printf "%s" "$OUT" | grep -q "shasum -a 256 -c team-ai-intellij-latest.zip.sha256"'
+check "팀장에게 받기 안내 안 함" '! printf "%s" "$OUT" | grep -q "팀장에게"'
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['pluginUrl']='https://files.example.com/p.zip'; json.dump(c, open(p,'w'))" "$R1/.teamai/local.json"
+OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$FAKEBIN" bash .teamai/setup.sh --server http://127.0.0.1:9 --key "$KEY" 2>&1)"
+check "local.json pluginUrl이 먼저" 'printf "%s" "$OUT" | grep -q "받는 곳: https://files.example.com/p.zip" && ! printf "%s" "$OUT" | grep -q "/downloads/"'
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.pop('pluginUrl'); json.dump(c, open(p,'w'))" "$R1/.teamai/local.json"
 
 # ---- 5. 에이전트가 없을 때, --key 없이(묻기), 다시 돌리기
 mkdir -p "$WORK/nobin"

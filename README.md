@@ -100,7 +100,7 @@ crontab -e
 
 - 바꿀 수 있는 값: `TEAMAI_HEALTH_URL`, `TEAMAI_WEBHOOK_FILE`, `TEAMAI_DISK_PATH`(기본 `/`), `TEAMAI_DISK_LIMIT`(기본 80). 시험: `bash deploy/tests/test_healthcheck.sh`.
 
-**확장 체크섬**: 배포 스크립트는 확장 zip과 함께 `<zip>.sha256`을 `deploy/downloads/`에 올린다. 받은 사람은 두 파일을 같은 폴더에 두고 `shasum -a 256 -c team-ai-intellij-<버전>.zip.sha256`(Linux는 `sha256sum -c`)으로 `OK`를 확인한 뒤 설치한다.
+**확장 체크섬**: 배포 스크립트는 확장 zip과 함께 `<zip>.sha256`을 `deploy/downloads/`에 올린다. 받은 사람은 두 파일을 같은 폴더에 두고 `shasum -a 256 -c team-ai-intellij-<버전>.zip.sha256`(Linux는 `sha256sum -c`)으로 `OK`를 확인한 뒤 설치한다. 같은 내용을 버전 없는 이름 `team-ai-intellij-latest.zip`·`team-ai-intellij-latest.zip.sha256`(체크섬 안의 이름도 latest)으로도 올리므로 `https://<주소>/downloads/team-ai-intellij-latest.zip`은 늘 최신이다.
 
 로컬 시험(포트만 바꿈): `TEAMAI_HOST=localhost`, `TEAMAI_TLS=internal`, `TEAMAI_HTTP_PORT=8088`, `TEAMAI_HTTPS_PORT=8443`, `TEAMAI_PUBLIC_PORT_SUFFIX=:8443`를 담은 env 파일로 `docker compose -p teamai-localtest --env-file <파일> -f deploy/compose.prod.yaml up -d --build`. 배포 스크립트 시험: `bash deploy/tests/test_deploy.sh`.
 
@@ -129,7 +129,7 @@ bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 
 - `.teamai/key`(권한 600)와 `.teamai/local.json`(`serverUrl`·`webUrl`, 원문 공유 등 다른 값은 그대로)을 만들고 git 훅(`core.hooksPath=.teamai/githooks`)을 켭니다.
 - 이 컴퓨터의 `claude`·`codex`·`agy`를 찾아 할 일을 알려 줍니다(Codex는 처음 한 번 `/hooks`에서 신뢰). AI를 하나도 안 쓰면 git 훅과 IntelliJ 확장만 있으면 됩니다.
 - 기록 키로 서버(`GET /api/me`) 연결을 확인해 알려 줍니다. 실패해도 설정은 남고, 기록은 아웃박스에 쌓였다가 연결되면 보냅니다.
-- IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없으면 저장소 안 빌드 zip, 그것도 없으면 팀장에게 받기).
+- IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없고 `--server`가 있으면 `<서버>/downloads/team-ai-intellij-latest.zip`과 `.sha256` 주소·`curl -fLO` 받기 명령·`shasum -a 256 -c` 확인 명령, 그것도 없으면 저장소 안 빌드 zip, 마지막으로 팀장에게 받기).
 - 키는 화면에 끝 4글자만 보입니다. `--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
 - 시험: `bash scripts/tests/test_install.sh`
 
@@ -198,7 +198,7 @@ bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 
 IntelliJ IDEA **2025.3 이상**에서 겹침 경고를 보고, 저장하지 않았거나 git 명령 없이 고치는 중인 파일 경로(내용은 보내지 않음)를 서버에 알립니다. 구조와 배포 방식은 [ADR 0011](docs/adr/0011-intellij-plugin.md)입니다.
 
 1. 확장 zip 만들기(저장소 맨 위에서): `./gradlew -p ide/intellij buildPlugin` → `ide/intellij/build/distributions/team-ai-intellij-0.2.0.zip`
-2. 팀원은 받은 zip을 **Settings → Plugins → 톱니(⚙) → Install Plugin from Disk…**로 고르고 IDE를 다시 시작합니다(마켓플레이스 없음).
+2. 팀원은 `curl -fLO https://<주소>/downloads/team-ai-intellij-latest.zip && curl -fLO https://<주소>/downloads/team-ai-intellij-latest.zip.sha256`로 받고 `shasum -a 256 -c team-ai-intellij-latest.zip.sha256`으로 확인한 zip을 **Settings → Plugins → 톱니(⚙) → Install Plugin from Disk…**로 고르고 IDE를 다시 시작합니다(마켓플레이스 없음).
 3. 따로 설정할 것은 없습니다. 프로젝트의 `.teamai/key`(위 3번의 기록 키)와 `.teamai/local.json`의 `serverUrl`을 그대로 읽고, 웹 주소가 서버와 다르면 `"webUrl"`(예: `"webUrl": "http://localhost:5174"`)을 꼭 넣습니다. 경고 띠의 '지금 작업 중 보기'와 상태 표시줄이 이 주소의 `/?tab=now`를 엽니다(없으면 서버 주소, 서버가 `:8080`이면 `:5173`). 키가 없는 프로젝트에서는 아무것도 하지 않습니다.
 4. 보이는 것: 연 파일을 다른 팀원이 작업 중이면 코드 위 경고 띠(카드 범위로만 걸리면 "카드 범위에 포함"), 아래 상태 표시줄 `team-ai · 작업 중 N명 · 겹침 M`(누르면 웹 '지금 작업 중'). 0.2.0부터: 다른 팀원이 작업 중인 파일을 처음 고치면 오른쪽 아래 풍선 알림이 파일마다 한 번 뜨고('지금 작업 중 보기', '이 프로젝트에서 다시 묻지 않기'), 프로젝트 트리의 파일 이름 옆에 `김예준 · AI`·`팀원B · 직접`·`김예준 외 1명`처럼 지금 작업 중인 사람이 보입니다(카드 예정 범위는 트리에 표시하지 않고, 나와 겹치는 파일은 주황색). 보내는 것: 편집이 있을 때만 1분에 한 번 `HumanWork`(`sessionId: ide-editing`, 저장소 안·`.gitignore` 밖 파일 경로만). 서버는 이 기록을 겹침·작업 전 경고·지금 작업 중에만 쓰고 5분 동안 새 보고가 없으면 뺍니다(팀 기록 줄은 커밋만).
 5. 확인용 샌드박스 IDE: `./gradlew -p ide/intellij runIde`(이 컴퓨터의 IntelliJ 설정은 건드리지 않음), 검사: `./gradlew -p ide/intellij test verifyPlugin`.

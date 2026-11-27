@@ -150,11 +150,16 @@ fi
 # 6) IntelliJ 확장
 echo
 PLUGIN_URL="${TEAMAI_PLUGIN_URL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("pluginUrl") or "")' "$LOCAL_JSON")}"
-PLUGIN_ZIP="$(ls "$ROOT"/ide/intellij/build/distributions/team-ai-intellij-*.zip 2>/dev/null | tail -n1 || true)"
+if [ -z "$PLUGIN_URL" ] && [ -n "$SERVER" ]; then
+  PLUGIN_URL="${SERVER%/}/downloads/team-ai-intellij-latest.zip"
+fi
+PLUGIN_ZIP="$(ls "$ROOT"/ide/intellij/build/distributions/team-ai-intellij-*.zip 2>/dev/null | grep -v -- '-latest\.zip$' | tail -n1 || true)"
 echo "IntelliJ 확장(2025.3 이상, AI를 안 써도 겹침 경고를 봐요):"
 if [ -n "$PLUGIN_URL" ]; then
   echo "  받는 곳: $PLUGIN_URL"
   echo "  체크섬: $PLUGIN_URL.sha256 (zip과 같은 폴더에 받아 두고 확인해요)"
+  echo "  받기: curl -fLO $PLUGIN_URL && curl -fLO $PLUGIN_URL.sha256"
+  echo "  확인: shasum -a 256 -c ${PLUGIN_URL##*/}.sha256 (Linux는 sha256sum -c)"
 elif [ -n "$PLUGIN_ZIP" ]; then
   echo "  파일: $PLUGIN_ZIP"
 else

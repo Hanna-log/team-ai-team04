@@ -24,13 +24,18 @@ echo "1/4 저장소 올리기 → $dest"
 rsync -az --delete "${excludes[@]}" "$repo/" "$dest/"
 
 echo "2/4 IntelliJ 확장 zip 올리기"
-zip="$(ls -t "$repo"/ide/intellij/build/distributions/team-ai-intellij-*.zip 2>/dev/null | head -1 || true)"
+zip="$(ls -t "$repo"/ide/intellij/build/distributions/team-ai-intellij-*.zip 2>/dev/null | grep -v -- '-latest\.zip$' | head -1 || true)"
 if [ -n "$zip" ]; then
   # 받는 사람이 `shasum -a 256 -c <zip>.sha256`로 확인할 수 있게 파일 이름만 적은 체크섬을 함께 올린다.
   sum_file="$zip.sha256"
   ( cd "$(dirname "$zip")" && shasum -a 256 "$(basename "$zip")" > "$(basename "$sum_file")" )
-  rsync -az "$zip" "$sum_file" "$dest/deploy/downloads/"
-  echo "  $(basename "$zip") + $(basename "$sum_file")"
+  # 버전 없는 고정 이름(latest)도 함께 올려 설정 명령이 늘 같은 주소를 안내할 수 있게 한다.
+  # 체크섬 파일 안의 이름도 latest로 맞춰야 `shasum -c`가 통과한다.
+  dist="$(dirname "$zip")"
+  cp "$zip" "$dist/team-ai-intellij-latest.zip"
+  ( cd "$dist" && shasum -a 256 team-ai-intellij-latest.zip > team-ai-intellij-latest.zip.sha256 )
+  rsync -az "$zip" "$sum_file" "$dist/team-ai-intellij-latest.zip" "$dist/team-ai-intellij-latest.zip.sha256" "$dest/deploy/downloads/"
+  echo "  $(basename "$zip") + $(basename "$sum_file") + team-ai-intellij-latest.zip(.sha256)"
 else
   echo "  확장 zip이 없어요(./gradlew -p ide/intellij buildPlugin으로 먼저 만드세요). 건너뜀."
 fi
