@@ -65,7 +65,7 @@
           },
           {
             "type": "command",
-            "command": "TEAMAI_AGENT=codex python3 \"$(git rev-parse --show-toplevel)/.teamai/hooks/arch_stop.py\"",
+            "command": "TEAMAI_AGENT=codex bash \"$(git rev-parse --show-toplevel)/.teamai/hooks/arch-stop.sh\"",
             "timeout": 200
           }
         ]

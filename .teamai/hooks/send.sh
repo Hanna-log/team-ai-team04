@@ -28,11 +28,13 @@ if [ -z "$KEY" ]; then
   exit 0
 fi
 
-if ! command -v python3 >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || [ ! -f "$LIB_PY" ]; then
+if ! command -v curl >/dev/null 2>&1 || [ ! -f "$LIB_PY" ] || [ ! -f "$SCRIPT_DIR/py.sh" ]; then
   exit 0
 fi
+. "$SCRIPT_DIR/py.sh"
+teamai_find_python "$PROJECT_ROOT" || exit 0
 
-PARSED="$(python3 "$LIB_PY" parse "$EVENT_ARG" "$PROJECT_ROOT" "$LOCAL_CFG" 2>/dev/null)" || exit 0
+PARSED="$(teamai_py "$LIB_PY" parse "$EVENT_ARG" "$PROJECT_ROOT" "$LOCAL_CFG" 2>/dev/null)" || exit 0
 
 SERVER_URL="$(printf '%s\n' "$PARSED" | sed -n '1p')"
 SHOULD_SUMMARIZE="$(printf '%s\n' "$PARSED" | sed -n '2p')"
@@ -85,7 +87,7 @@ FLUSH_FAILED=0
 if [ -s "$OUTBOX" ]; then
   if acquire_lock; then
     if [ -s "$OUTBOX" ]; then
-      BATCH_JSON="$(python3 "$LIB_PY" read-outbox "$OUTBOX" 2>/dev/null || true)"
+      BATCH_JSON="$(teamai_py "$LIB_PY" read-outbox "$OUTBOX" 2>/dev/null || true)"
       if [ -n "$BATCH_JSON" ]; then
         BATCH_STATUS="$(printf '%s' "$BATCH_JSON" | curl -sS -m 3 -o /dev/null -w '%{http_code}' \
           -H "Authorization: Bearer $KEY" \
@@ -94,7 +96,7 @@ if [ -s "$OUTBOX" ]; then
           "$SERVER_URL/v1/events/batch" 2>/dev/null)" || BATCH_STATUS="000"
         case "$BATCH_STATUS" in
           2*)
-            python3 "$LIB_PY" trim-outbox "$OUTBOX" 2>/dev/null || true
+            teamai_py "$LIB_PY" trim-outbox "$OUTBOX" 2>/dev/null || true
             ;;
           *)
             # 서버가 여전히 응답하지 않으면 현재 이벤트도 outbox에 쌓고 바로 종료한다.
@@ -142,7 +144,7 @@ case "$HTTP_CODE" in
       fi
       if [ -n "$CARD_JSON" ]; then
         printf '%s' "$CARD_JSON" | TEAMAI_RULES_ATTENTION="$TEAMAI_RULES_ATTENTION" \
-          python3 "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
+          teamai_py "$LIB_PY" card-context "$PROJECT_ROOT" 2>/dev/null || true
       fi
     fi
     # 4) Stop 또는 SessionEnd에서 바뀐 파일을 보냈으면 겹침을 짧은 제한 시간으로 읽어 화면 알림만 띄운다(막지 않음).
@@ -151,7 +153,7 @@ case "$HTTP_CODE" in
         -H "Authorization: Bearer $KEY" \
         "$SERVER_URL/v1/sessions/$ENCODED_SESSION_ID/overlaps" 2>/dev/null || true)"
       if [ -n "$OVERLAP_JSON" ]; then
-        printf '%s' "$OVERLAP_JSON" | python3 "$LIB_PY" overlap-warning 2>/dev/null || true
+        printf '%s' "$OVERLAP_JSON" | teamai_py "$LIB_PY" overlap-warning 2>/dev/null || true
       fi
     fi
     # 5) SessionStart·UserPromptSubmit이면 작업 전 겹침 검사 목록을 받아 둔다(실패하면 이전 목록을 그대로 쓴다).
@@ -161,7 +163,7 @@ case "$HTTP_CODE" in
           -H "Authorization: Bearer $KEY" \
           "$SERVER_URL/v1/overlap-watch" 2>/dev/null || true)"
         if [ -n "$WATCH_JSON" ]; then
-          printf '%s' "$WATCH_JSON" | python3 "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
+          printf '%s' "$WATCH_JSON" | teamai_py "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
         fi ) </dev/null >/dev/null 2>&1 &
     fi
     # 6) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.

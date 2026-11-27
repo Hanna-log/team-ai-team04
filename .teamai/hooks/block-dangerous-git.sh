@@ -4,7 +4,12 @@
 
 set -u
 
-exec python3 -c '
+# 파이썬은 py.sh로 찾는다(Windows의 python·py -3 포함). 못 찾으면 예전처럼 막지 않고 지나간다.
+_BDG_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$_BDG_DIR/py.sh" 2>/dev/null || exit 0
+teamai_find_python "${CLAUDE_PROJECT_DIR:-$_BDG_DIR/../..}" || exit 0
+
+exec "${TEAMAI_PY[@]}" -c '
 import json
 import re
 import shlex

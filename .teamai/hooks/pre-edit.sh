@@ -12,9 +12,11 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 DEFAULT_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$DEFAULT_ROOT}"
 
-if [ ! -f "$PROJECT_ROOT/.teamai/overlap-watch.json" ] || ! command -v python3 >/dev/null 2>&1; then
+if [ ! -f "$PROJECT_ROOT/.teamai/overlap-watch.json" ] || [ ! -f "$SCRIPT_DIR/py.sh" ]; then
   exit 0
 fi
+. "$SCRIPT_DIR/py.sh"
+teamai_find_python "$PROJECT_ROOT" || exit 0
 
-python3 "$SCRIPT_DIR/lib.py" pre-edit "$PROJECT_ROOT" 2>/dev/null || true
+teamai_py "$SCRIPT_DIR/lib.py" pre-edit "$PROJECT_ROOT" 2>/dev/null || true
 exit 0
