@@ -1,5 +1,6 @@
 package dev.teamai.session.internal;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,6 +27,9 @@ public class SessionFile {
 
 	@Column(name = "last_changed_at", nullable = false)
 	private Instant lastChangedAt;
+
+	@Column(name = "last_changed_order", nullable = false, precision = 26, scale = 9)
+	private BigDecimal lastChangedOrder;
 
 	protected SessionFile() {
 	}

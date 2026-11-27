@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import dev.teamai.board.WorkingNowView;
 import dev.teamai.ingest.EventService;
 import dev.teamai.ingest.EventView;
 import dev.teamai.ingest.IncomingEvent;
@@ -315,6 +317,96 @@ class TeamAiIntegrationTest {
 		assertThat(detail.files()).hasSize(1);
 		assertThat(detail.files().getFirst().path()).isEqualTo("web/src/App.tsx");
 		assertThat(detail.files().getFirst().changeCount()).isEqualTo(2);
+	}
+
+	@Test
+	void lateLifecycleEventsAndSnapshotsStayInTimelineWithoutOverwritingNewerValues() {
+		TeamInfo.Created team = createTeam("지연 이벤트 팀");
+		MemberInfo member = addMember(team.id(), team.teamKey(), "도윤", "claude-code");
+		String key = issueKey(team.id(), member.id(), team.teamKey()).key();
+		String session = "late-" + UUID.randomUUID();
+		Instant start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
+
+		sendEvent(key, lifecycleEvent(session, "SessionStart", start.plusSeconds(1), null));
+		sendEvent(key, lifecycleEvent(session, "Stop", start.plusSeconds(2), List.of("first.txt")));
+		UUID pk = listSessions(key, team.id(), member.id()).getFirst().id();
+		assertThat(sessionDetail(key, pk).session().closed()).isFalse();
+		assertThat(sessionDetail(key, pk).session().changedFiles()).containsExactly("first.txt");
+
+		sendEvent(key, lifecycleEvent(session, "SessionEnd", start.plusSeconds(5), null));
+		assertThat(sessionDetail(key, pk).session().changedFiles()).containsExactly("first.txt");
+		sendEvent(key, lifecycleEvent(session, "Stop", start.plusSeconds(4), List.of()));
+		sendEvent(key, lifecycleEvent(session, "SessionStart", start, null));
+		assertThat(sessionDetail(key, pk).session().closed()).isTrue();
+		sendEvent(key, lifecycleEvent(session, "SessionEnd", start.plusSeconds(3), List.of("stale.txt")));
+		SessionViews.Detail closed = sessionDetail(key, pk);
+		assertThat(closed.session().closed()).isTrue();
+		assertThat(closed.session().changedFiles()).isEmpty();
+		assertThat(closed.session().endedAt()).isEqualTo(start.plusSeconds(5));
+		assertThat(closed.events()).extracting(EventView::event)
+			.containsExactly("SessionStart", "SessionStart", "Stop", "SessionEnd", "Stop", "SessionEnd");
+
+		sendEvent(key, lifecycleEvent(session, "SessionStart", start.plusSeconds(7), null));
+		sendEvent(key, lifecycleEvent(session, "SessionEnd", start.plusSeconds(6), List.of("reopened.txt")));
+		SessionViews.Detail reopened = sessionDetail(key, pk);
+		assertThat(reopened.session().closed()).isFalse();
+		assertThat(reopened.session().changedFiles()).containsExactly("reopened.txt");
+		assertThat(reopened.session().lastEventAt()).isEqualTo(start.plusSeconds(7));
+	}
+
+	@Test
+	void equalTimeEndWinsOverStartAndStopInEitherDeliveryOrder() {
+		TeamInfo.Created team = createTeam("동시 이벤트 팀");
+		MemberInfo member = addMember(team.id(), team.teamKey(), "도윤", "claude-code");
+		String key = issueKey(team.id(), member.id(), team.teamKey()).key();
+		Instant at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(1);
+
+		for (boolean endFirst : List.of(false, true)) {
+			String session = "tie-" + endFirst;
+			IncomingEvent start = lifecycleEvent(session, "SessionStart", at, null);
+			IncomingEvent stop = lifecycleEvent(session, "Stop", at, List.of("stop.txt"));
+			IncomingEvent end = lifecycleEvent(session, "SessionEnd", at, List.of("end.txt"));
+			assertThat(sendBatch(key, endFirst ? List.of(end, stop, start) : List.of(start, stop, end)).accepted())
+				.isEqualTo(3);
+		}
+
+		assertThat(listSessions(key, team.id(), member.id())).hasSize(2).allSatisfy(item -> {
+			assertThat(item.closed()).isTrue();
+			assertThat(item.changedFiles()).containsExactly("end.txt");
+			assertThat(sessionDetail(key, item.id()).events()).extracting(EventView::event)
+				.containsExactlyInAnyOrder("SessionStart", "Stop", "SessionEnd");
+		});
+	}
+
+	@Test
+	void snapshotKeepsNewerEditsAndCurrentWorkSurvivesLateEnd() {
+		TeamInfo.Created team = createTeam("현재 작업 팀");
+		MemberInfo member = addMember(team.id(), team.teamKey(), "도윤", "claude-code");
+		String key = issueKey(team.id(), member.id(), team.teamKey()).key();
+		String session = "current-" + UUID.randomUUID();
+		Instant at = Instant.now().plusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
+		sendEvent(key, lifecycleEvent(session, "SessionStart", at.plusNanos(300), null));
+		sendEvent(key, new IncomingEvent(UUID.randomUUID().toString(), "PostToolUse", "claude-code", session,
+				at.plusNanos(200), "Edit", "newer.txt", null, null, null, null, null, null));
+		sendEvent(key, lifecycleEvent(session, "SessionEnd", at.plusNanos(100), List.of()));
+		sendEvent(key, new IncomingEvent(UUID.randomUUID().toString(), "PostToolUse", "claude-code", session,
+				at, "Edit", "older.txt", null, null, null, null, null, null));
+
+		SessionViews.Item item = listSessions(key, team.id(), member.id()).getFirst();
+		assertThat(item.closed()).isFalse();
+		assertThat(item.changedFiles()).containsExactly("newer.txt");
+		assertThat(item.toolCount()).isEqualTo(2);
+		WorkingNowView current = http.get().uri("/api/teams/{id}/working-now", team.id())
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key).retrieve().body(WorkingNowView.class);
+		assertThat(current.entries()).singleElement().satisfies(entry -> {
+			assertThat(entry.kind()).isEqualTo(WorkingNowView.AI_SESSION);
+			assertThat(entry.files()).extracting(WorkingNowView.FileItem::path).containsExactly("newer.txt");
+		});
+	}
+
+	private static IncomingEvent lifecycleEvent(String session, String type, Instant occurredAt, List<String> files) {
+		return new IncomingEvent(UUID.randomUUID().toString(), type, "claude-code", session, occurredAt,
+				null, null, null, null, null, null, null, files);
 	}
 
 	@Test

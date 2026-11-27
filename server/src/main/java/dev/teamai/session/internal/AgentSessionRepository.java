@@ -1,5 +1,6 @@
 package dev.teamai.session.internal;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -53,32 +54,42 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 
 	@Modifying
 	@Query(value = """
-			insert into session_file (id, session_pk, path, change_count, last_changed_at)
-			values (:id, :sessionPk, :path, 1, :at)
+			insert into session_file (id, session_pk, path, change_count, last_changed_at, last_changed_order)
+			values (:id, :sessionPk, :path, 1, :at, :order)
 			on conflict (session_pk, path) do update
 			set change_count = session_file.change_count + 1,
-			    last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at)
+			    last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at),
+			    last_changed_order = greatest(session_file.last_changed_order, excluded.last_changed_order)
 			""", nativeQuery = true)
 	int upsertFile(@Param("id") UUID id, @Param("sessionPk") UUID sessionPk, @Param("path") String path,
-			@Param("at") Instant at);
+			@Param("at") Instant at, @Param("order") BigDecimal order);
 
 	@Modifying
 	@Query(value = """
-			insert into session_file (id, session_pk, path, change_count, last_changed_at)
-			values (:id, :sessionPk, :path, 1, :at)
+			insert into session_file (id, session_pk, path, change_count, last_changed_at, last_changed_order)
+			values (:id, :sessionPk, :path, 1, :at, :order)
 			on conflict (session_pk, path) do update
-			set last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at)
+			set last_changed_at = greatest(session_file.last_changed_at, excluded.last_changed_at),
+			    last_changed_order = greatest(session_file.last_changed_order, excluded.last_changed_order)
 			""", nativeQuery = true)
 	int upsertGitFile(@Param("id") UUID id, @Param("sessionPk") UUID sessionPk, @Param("path") String path,
-			@Param("at") Instant at);
+			@Param("at") Instant at, @Param("order") BigDecimal order);
 
 	@Modifying
-	@Query("delete from SessionFile f where f.sessionPk = :sessionPk")
-	int deleteFilesBySessionPk(@Param("sessionPk") UUID sessionPk);
+	@Query("update SessionFile f set f.changeCount = f.changeCount + 1 where f.sessionPk = :sessionPk and f.path = :path")
+	int countEditOfRetainedFile(@Param("sessionPk") UUID sessionPk, @Param("path") String path);
 
 	@Modifying
-	@Query("delete from SessionFile f where f.sessionPk = :sessionPk and f.path not in :paths")
-	int deleteFilesNotIn(@Param("sessionPk") UUID sessionPk, @Param("paths") Collection<String> paths);
+	@Query("delete from SessionFile f where f.sessionPk = :sessionPk and f.lastChangedOrder <= :order")
+	int deleteFilesThrough(@Param("sessionPk") UUID sessionPk, @Param("order") BigDecimal order);
+
+	@Modifying
+	@Query("""
+			delete from SessionFile f
+			where f.sessionPk = :sessionPk and f.lastChangedOrder <= :order and f.path not in :paths
+			""")
+	int deleteFilesNotInThrough(@Param("sessionPk") UUID sessionPk, @Param("paths") Collection<String> paths,
+			@Param("order") BigDecimal order);
 
 	@Query("select f from SessionFile f where f.sessionPk in :sessionPks order by f.lastChangedAt desc")
 	List<SessionFile> findFiles(@Param("sessionPks") Collection<UUID> sessionPks);

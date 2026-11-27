@@ -15,6 +15,8 @@ import dev.teamai.session.SessionCardLinkRequested;
 import dev.teamai.session.SessionFilesSettled;
 import dev.teamai.session.SessionOverlapContinued;
 
+import static dev.teamai.session.internal.AgentSession.occurrence;
+
 /**
  * ingest 모듈이 발행한 이벤트를 받아 세션으로 묶는다. 이벤트 저장과 같은 트랜잭션에서 동기로 처리해서, 응답이 나간 시점에는
  * 세션 조회에도 바로 반영돼 있다.
@@ -71,20 +73,25 @@ class SessionProjector {
 			publisher.publishEvent(new SessionCardLinkRequested(session.getId(), e.teamId(), e.cardId()));
 		}
 		if (e.changesFile()) {
-			sessions.upsertFile(UUID.randomUUID(), session.getId(), e.filePath(), e.occurredAt());
-		}
-		if (e.changedFiles() != null) {
-			if (e.changedFiles().isEmpty()) {
-				sessions.deleteFilesBySessionPk(session.getId());
+			if (session.editFollowsSnapshot(e.occurredAt())) {
+				sessions.upsertFile(UUID.randomUUID(), session.getId(), e.filePath(), e.occurredAt(),
+						occurrence(e.occurredAt()));
 			}
 			else {
-				sessions.deleteFilesNotIn(session.getId(), e.changedFiles());
-				for (String path : e.changedFiles()) {
-					sessions.upsertGitFile(UUID.randomUUID(), session.getId(), path, e.occurredAt());
-				}
+				sessions.countEditOfRetainedFile(session.getId(), e.filePath());
 			}
 		}
-		if (e.changedFiles() != null) {
+		if (e.changedFiles() != null && session.acceptFileSnapshot(e)) {
+			if (e.changedFiles().isEmpty()) {
+				sessions.deleteFilesThrough(session.getId(), occurrence(e.occurredAt()));
+			}
+			else {
+				sessions.deleteFilesNotInThrough(session.getId(), e.changedFiles(), occurrence(e.occurredAt()));
+				for (String path : e.changedFiles()) {
+					sessions.upsertGitFile(UUID.randomUUID(), session.getId(), path, e.occurredAt(),
+							occurrence(e.occurredAt()));
+				}
+			}
 			publisher.publishEvent(new SessionFilesSettled(session.getId(), e.teamId(), e.memberId(), e.sessionId(),
 					session.getCardId(), List.copyOf(e.changedFiles())));
 		}
@@ -119,7 +126,7 @@ class SessionProjector {
 			.orElseThrow(() -> new IllegalStateException("직접 작업 기록을 만들지 못했습니다: " + sessionId));
 		row.recordCommit(c.hash(), c.message(), c.branch(), e.occurredAt());
 		for (String path : files) {
-			sessions.upsertGitFile(UUID.randomUUID(), row.getId(), path, e.occurredAt());
+			sessions.upsertGitFile(UUID.randomUUID(), row.getId(), path, e.occurredAt(), occurrence(e.occurredAt()));
 		}
 		publisher.publishEvent(new HumanCommitRecorded(row.getId(), e.teamId(), e.memberId(), c.branch(),
 				List.copyOf(files)));

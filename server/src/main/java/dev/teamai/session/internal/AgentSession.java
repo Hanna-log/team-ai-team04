@@ -1,5 +1,6 @@
 package dev.teamai.session.internal;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,10 +9,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import dev.teamai.ingest.AgentEventRecorded;
 
 /** 팀원 한 명의 에이전트 세션 하나. 이벤트가 들어올 때마다 갱신된다. */
 @Entity
+@DynamicUpdate
 @Table(name = "agent_session")
 public class AgentSession {
 
@@ -38,6 +42,18 @@ public class AgentSession {
 
 	@Column(nullable = false)
 	private boolean closed;
+
+	@Column(name = "lifecycle_at", precision = 26, scale = 9)
+	private BigDecimal lifecycleAt;
+
+	@Column(name = "file_snapshot_at", precision = 26, scale = 9)
+	private BigDecimal fileSnapshotAt;
+
+	@Column(name = "file_snapshot_is_end")
+	private Boolean fileSnapshotIsEnd;
+
+	@Column(name = "file_snapshot_event_id")
+	private UUID fileSnapshotEventId;
 
 	@Column(name = "last_event_at", nullable = false)
 	private Instant lastEventAt;
@@ -171,14 +187,14 @@ public class AgentSession {
 			lastEventAt = at;
 		}
 		switch (e.eventType()) {
-			case AgentEventRecorded.SESSION_START -> closed = false;
+			case AgentEventRecorded.SESSION_START -> applyLifecycle(at, false);
 			case AgentEventRecorded.USER_PROMPT_SUBMIT -> promptCount++;
 			case AgentEventRecorded.POST_TOOL_USE, AgentEventRecorded.POST_TOOL_USE_FAILURE -> toolCount++;
 			case AgentEventRecorded.STOP -> endedAt = later(endedAt, at);
 			case AgentEventRecorded.ARCH_CHECK -> applyArchCheck(e.archCheck(), at);
 			case AgentEventRecorded.SESSION_END -> {
 				endedAt = later(endedAt, at);
-				closed = true;
+				applyLifecycle(at, true);
 			}
 			default -> {
 			}
@@ -189,6 +205,47 @@ public class AgentSession {
 		else if ("failed".equals(e.testResult())) {
 			testsFailed++;
 		}
+	}
+
+	private void applyLifecycle(Instant at, boolean end) {
+		BigDecimal order = occurrence(at);
+		if (lifecycleAt == null || order.compareTo(lifecycleAt) > 0 || (order.compareTo(lifecycleAt) == 0 && end)) {
+			lifecycleAt = order;
+			closed = end;
+		}
+	}
+
+	/** Stop/End의 파일 목록은 닫힘 상태와 독립적으로 갱신한다. */
+	boolean acceptFileSnapshot(AgentEventRecorded event) {
+		BigDecimal order = occurrence(event.occurredAt());
+		boolean end = AgentEventRecorded.SESSION_END.equals(event.eventType());
+		if (fileSnapshotAt != null) {
+			int timeOrder = order.compareTo(fileSnapshotAt);
+			if (timeOrder < 0 || (timeOrder == 0 && !winsSnapshotTie(event.eventPk(), end))) {
+				return false;
+			}
+		}
+		fileSnapshotAt = order;
+		fileSnapshotIsEnd = end;
+		fileSnapshotEventId = event.eventPk();
+		return true;
+	}
+
+	private boolean winsSnapshotTie(UUID eventId, boolean end) {
+		if (fileSnapshotEventId == null) {
+			return false;
+		}
+		// 발생 시각이 같으면 SessionEnd, 같은 종류에서는 저장된 이벤트 UUID 순으로 결정한다.
+		return end != fileSnapshotIsEnd ? end : eventId.compareTo(fileSnapshotEventId) > 0;
+	}
+
+	boolean editFollowsSnapshot(Instant at) {
+		return fileSnapshotEventId == null || occurrence(at).compareTo(fileSnapshotAt) > 0;
+	}
+
+	/** 시간대나 DB의 타임스탬프 반올림에 관계없이 수신한 발생 시각을 정렬한다. */
+	static BigDecimal occurrence(Instant at) {
+		return BigDecimal.valueOf(at.getEpochSecond()).add(BigDecimal.valueOf(at.getNano(), 9));
 	}
 
 	/** 자유 문장 요약만 저장한다. 정해진 칸은 비운다. */
