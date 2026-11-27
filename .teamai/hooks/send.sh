@@ -16,7 +16,6 @@ PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$DEFAULT_ROOT}"
 TEAMAI_DIR="$PROJECT_ROOT/.teamai"
 LOCAL_CFG="$TEAMAI_DIR/local.json"
 OUTBOX="$TEAMAI_DIR/outbox.jsonl"
-OUTBOX_LOCK="$TEAMAI_DIR/.outbox.lock"
 LIB_PY="$SCRIPT_DIR/lib.py"
 
 # 기록 키 읽기: TEAMAI_KEY 환경 변수 우선, 없으면 .teamai/key 파일 사용
@@ -51,78 +50,9 @@ if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
 fi
 
-acquire_lock() {
-  mkdir -p "$TEAMAI_DIR" 2>/dev/null || return 1
-  local attempt=0
-  while ! mkdir "$OUTBOX_LOCK" 2>/dev/null; do
-    attempt=$((attempt + 1))
-    if [ "$attempt" -ge 10 ]; then
-      if [ -n "$(find "$OUTBOX_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-        rmdir "$OUTBOX_LOCK" 2>/dev/null || true
-      else
-        return 1
-      fi
-    fi
-    sleep 0.05
-  done
-  return 0
-}
-
-release_lock() {
-  rmdir "$OUTBOX_LOCK" 2>/dev/null || true
-}
-
-queue_event() {
-  mkdir -p "$TEAMAI_DIR" 2>/dev/null || true
-  if acquire_lock; then
-    printf '%s\n' "$PAYLOAD_JSON" >> "$OUTBOX" 2>/dev/null || true
-    release_lock
-  else
-    printf '%s\n' "$PAYLOAD_JSON" >> "$OUTBOX" 2>/dev/null || true
-  fi
-}
-
-# 1) outbox에 밀린 이벤트가 있으면 먼저 일괄 재전송한다.
-FLUSH_FAILED=0
-if [ -s "$OUTBOX" ]; then
-  if acquire_lock; then
-    if [ -s "$OUTBOX" ]; then
-      BATCH_JSON="$(teamai_py "$LIB_PY" read-outbox "$OUTBOX" 2>/dev/null || true)"
-      if [ -n "$BATCH_JSON" ]; then
-        BATCH_STATUS="$(printf '%s' "$BATCH_JSON" | curl -sS -m 3 -o /dev/null -w '%{http_code}' \
-          -H "Authorization: Bearer $KEY" \
-          -H "Content-Type: application/json" \
-          -X POST --data-binary @- \
-          "$SERVER_URL/v1/events/batch" 2>/dev/null)" || BATCH_STATUS="000"
-        case "$BATCH_STATUS" in
-          2*)
-            teamai_py "$LIB_PY" trim-outbox "$OUTBOX" 2>/dev/null || true
-            ;;
-          *)
-            # 서버가 여전히 응답하지 않으면 현재 이벤트도 outbox에 쌓고 바로 종료한다.
-            printf '%s\n' "$PAYLOAD_JSON" >> "$OUTBOX" 2>/dev/null || true
-            FLUSH_FAILED=1
-            ;;
-        esac
-      fi
-    fi
-    release_lock
-  fi
-fi
-
-if [ "$FLUSH_FAILED" = "1" ]; then
-  exit 0
-fi
-
-# 2) 현재 이벤트를 POST /v1/events로 전송한다.
-HTTP_CODE="$(printf '%s' "$PAYLOAD_JSON" | curl -sS -m 3 -o /dev/null -w '%{http_code}' \
-  -H "Authorization: Bearer $KEY" \
-  -H "Content-Type: application/json" \
-  -X POST --data-binary @- \
-  "$SERVER_URL/v1/events" 2>/dev/null)" || HTTP_CODE="000"
-
-case "$HTTP_CODE" in
-  2*)
+# 먼저 아웃박스에 기록해 전송 도중 훅이 종료되어도 같은 ID로 재전송한다.
+if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
+    teamai_py "$LIB_PY" deliver-outbox "$OUTBOX" "$SERVER_URL" 2>/dev/null; then
     # 3) TEAMAI_CARD로 시작한 SessionStart이면 짧은 제한 시간 안에 카드와 공용 규칙 문맥을 내보낸다.
     if [ -n "$ENCODED_CARD_ID" ]; then
       # 공용 규칙 주의(승인 대기·숨은 지시 의심) 건수를 카드와 동시에 읽는다. 늦거나 실패하면 비워 두고 그냥 시작한다.
@@ -172,13 +102,6 @@ case "$HTTP_CODE" in
         "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" "$AGENT" \
         </dev/null >/dev/null 2>&1 &
     fi
-    ;;
-  000|429|5*)
-    queue_event
-    ;;
-  *)
-    # 401/403/400 등 클라이언트 오류는 무한 재전송을 피하고 조용히 종료한다.
-    ;;
-esac
+fi
 
 exit 0

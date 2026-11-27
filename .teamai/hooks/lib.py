@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """team-ai 훅 공용 헬퍼(표준 라이브러리 전용: macOS/Linux 추가 설치 없음)."""
 
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import io
 import json
@@ -10,6 +12,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import uuid
@@ -157,6 +160,7 @@ INTERNAL_TEAMAI_FILES = {
 INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
     ".teamai/.outbox.lock/",
+    ".teamai/outbox.jsonl.",
     ".teamai/overlap-asked/",
     ".teamai/arch-state/",
     ".teamai/agy-prompt/",
@@ -1060,47 +1064,146 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     return 0
 
 
-def cmd_read_outbox(path):
-    lines = []
-    with open(path, "r", encoding="utf-8") as f:
-        for line in f:
-            s = line.strip()
-            if not s:
-                continue
-            try:
-                lines.append(json.loads(s))
-            except Exception:
-                continue
-            if len(lines) >= 500:
-                break
-    if lines:
-        print(json.dumps(lines, ensure_ascii=False, separators=(",", ":")))
-    return 0
-
-
-def cmd_trim_outbox(path):
-    with open(path, "r", encoding="utf-8") as f:
-        remaining = []
-        skipped = 0
-        for line in f:
-            s = line.strip()
-            if not s:
-                continue
-            if skipped < 500:
-                skipped += 1
-                continue
-            remaining.append(s)
-    if remaining:
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write("\n".join(remaining) + "\n")
-        os.replace(tmp, path)
-    else:
+@contextlib.contextmanager
+def outbox_lock(path, nonblocking=False):
+    # 잠금 파일은 교체하거나 지우지 않는다. 프로세스 종료 시 커널이 잠금을 해제한다.
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        mode = fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0)
         try:
-            os.remove(path)
-        except OSError:
-            pass
-    return 0
+            fcntl.flock(fd, mode)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(fd)
+
+
+def read_outbox(path):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return []
+    with os.fdopen(fd, "rb") as queue:
+        return queue.readlines()
+
+
+def replace_outbox(path, lines):
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".tmp.",
+                               dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "wb") as queue:
+            for line in lines:
+                queue.write(line if line.endswith(b"\n") else line + b"\n")
+            queue.flush()
+            os.fsync(queue.fileno())
+        os.replace(tmp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+
+
+def post_outbox(url, endpoint, body, timeout=3):
+    sent = subprocess.run(
+        ["curl", "-sS", "-m", f"{timeout:.3f}", "-w", "\n%{http_code}",
+         "-H", "Authorization: Bearer " + os.environ["TEAMAI_KEY"],
+         "-H", "Content-Type: application/json", "-X", "POST", "--data-binary", "@-",
+         url + endpoint],
+        input=body, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    response, _, code = sent.stdout.rpartition(b"\n")
+    return (code, response) if sent.returncode == 0 else (b"000", b"")
+
+
+def retryable_outbox_status(status):
+    return status in (b"000", b"429") or status.startswith(b"5")
+
+
+def deliver_outbox_batch(url, batch, consumed, rejected):
+    if not batch:
+        return True
+    body = b"[" + b",".join(line.strip() for _, line in batch) + b"]"
+    status, response = post_outbox(url, "/v1/events/batch", body)
+    if retryable_outbox_status(status):
+        return False
+    if status.startswith(b"2"):
+        try:
+            result = json.loads(response)
+        except ValueError:
+            result = None
+        if not isinstance(result, dict) or not result.get("rejected"):
+            consumed.update(index for index, _ in batch)
+            return True
+
+    # 배치 응답에는 거절된 ID가 없다. 단건으로 확인하고 시간 한도에 이르면 나머지는 남긴다.
+    deadline = time.monotonic() + 3
+    for index, line in batch:
+        timeout = deadline - time.monotonic()
+        if timeout < 0.001:
+            return False
+        status, _ = post_outbox(url, "/v1/events", line, timeout)
+        if retryable_outbox_status(status):
+            return False
+        consumed.add(index)
+        if not status.startswith(b"2"):
+            rejected.append(line)
+    return True
+
+
+def cmd_deliver_outbox(path, url):
+    current = sys.stdin.buffer.read()
+    write_lock = path + ".write.lock"
+    with outbox_lock(write_lock):
+        replace_outbox(path, [*read_outbox(path), current])
+    with outbox_lock(path + ".drain.lock", nonblocking=True) as drain:
+        if not drain:
+            return 1
+        with outbox_lock(write_lock):
+            snapshot = read_outbox(path)
+        try:
+            current_index = snapshot.index(current)
+        except ValueError:
+            # 다른 훅이 이 이벤트를 이미 처리했다.
+            return 1
+
+        batch = []
+        consumed = set()
+        rejected = []
+        for index, line in enumerate(snapshot[:current_index]):
+            try:
+                valid = isinstance(json.loads(line.decode("utf-8")), dict)
+            except ValueError:
+                valid = False
+            if not valid:
+                consumed.add(index)
+                if line.strip():
+                    rejected.append(line)
+                continue
+            batch.append((index, line))
+            if len(batch) == 500:
+                break
+
+        status = b"000"
+        if deliver_outbox_batch(url, batch, consumed, rejected):
+            status, _ = post_outbox(url, "/v1/events", current)
+            if not retryable_outbox_status(status):
+                consumed.add(current_index)
+                if not status.startswith(b"2"):
+                    rejected.append(current)
+
+        if consumed:
+            with outbox_lock(write_lock):
+                if rejected:
+                    failed_path = path + ".rejected"
+                    saved = read_outbox(failed_path)
+                    # 격리를 먼저 기록한다. 그 뒤 종료되더라도 같은 줄을 또 격리하지 않는다.
+                    replace_outbox(failed_path, dict.fromkeys([*saved, *rejected]))
+                # 전송 잠금이 유지되는 동안 다른 훅은 뒤에 추가만 할 수 있다.
+                remaining = read_outbox(path)
+                replace_outbox(path, (line for index, line in enumerate(remaining)
+                                      if index not in consumed))
+        return 0 if status.startswith(b"2") else 1
 
 
 AUTO_INJECTED_TAG_RE = re.compile(
@@ -1844,10 +1947,8 @@ def main():
         return cmd_overlap_warning()
     if sub == "card-context" and len(sys.argv) >= 3:
         return cmd_card_context(sys.argv[2])
-    if sub == "read-outbox" and len(sys.argv) >= 3:
-        return cmd_read_outbox(sys.argv[2])
-    if sub == "trim-outbox" and len(sys.argv) >= 3:
-        return cmd_trim_outbox(sys.argv[2])
+    if sub == "deliver-outbox" and len(sys.argv) == 4:
+        return cmd_deliver_outbox(sys.argv[2], sys.argv[3])
     if sub == "summarize" and len(sys.argv) >= 5:
         return cmd_summarize(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "summarize-agy" and len(sys.argv) >= 5:
