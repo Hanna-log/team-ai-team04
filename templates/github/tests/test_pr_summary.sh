@@ -27,4 +27,14 @@ check "기존 코멘트 없음" "$(printf '[{"id":1,"body":"x"}]' | teamai_find_
 BRANCH=main TEAMAI_URL= TEAMAI_TEAM_KEY= REPO=x PR_NUMBER=1 GITHUB_TOKEN=x
 check "번호 없으면 조용히 끝" "$(teamai_main; echo "rc=$?")" "브랜치 이름에 카드 번호가 없어 건너뜁니다: main
 rc=0"
+
+TEAMAI_INTEGRATION_KEY=tai_i_new TEAMAI_TEAM_KEY=tai_t_old
+check "연동 키가 먼저" "$(teamai_key 2>/dev/null)" "tai_i_new"
+TEAMAI_INTEGRATION_KEY=
+check "옛 팀 키도 받음" "$(teamai_key 2>/dev/null)" "tai_t_old"
+check "옛 팀 키면 경고" "$(teamai_key 2>&1 >/dev/null | grep -c '::warning::TEAMAI_TEAM_KEY')" "1"
+TEAMAI_TEAM_KEY=
+BRANCH=card-3-x
+check "키 없으면 경고만" "$(teamai_main; echo "rc=$?")" "::warning::TEAMAI_URL 또는 TEAMAI_INTEGRATION_KEY 시크릿이 없어 건너뜁니다.
+rc=0"
 exit $fail

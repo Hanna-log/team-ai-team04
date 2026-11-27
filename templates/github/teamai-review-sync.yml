@@ -1,0 +1,75 @@
+# team-ai: PR 리뷰(팀원, CodeRabbit 같은 봇)를 그 카드의 대화와 작성자의 다음 AI 세션 '고칠 것'으로 보낸다.
+# 설치: 이 파일을 저장소의 .github/workflows/teamai-review-sync.yml로 복사하고
+#       저장소 시크릿 TEAMAI_URL(서버 주소)과 TEAMAI_INTEGRATION_KEY(연동 키 tai_i_...)를 넣는다.
+#       팀 키(tai_t_...)는 GitHub에 넣지 않는다. 연동 키로는 PR 요약 읽기와 리뷰 보내기만 된다.
+# 포크에서 온 PR은 GitHub이 시크릿을 주지 않아 경고만 남기고 끝난다.
+# 브랜치 이름에 card-<번호>가 없거나 그 카드가 없으면 서버가 저장하지 않는다.
+# 보안: 포크 코드에 시크릿을 주는 '_target' 계열 이벤트는 쓰지 않고, 이벤트 내용(본문·브랜치 이름)은 셸에 끼우지 않고 이벤트 파일에서 python으로 읽는다.
+name: team-ai 리뷰 보내기
+
+on:
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 리뷰를 team-ai 카드로 보내기
+        env:
+          TEAMAI_URL: ${{ secrets.TEAMAI_URL }}
+          TEAMAI_INTEGRATION_KEY: ${{ secrets.TEAMAI_INTEGRATION_KEY }}
+        shell: bash
+        run: |
+          # --- teamai-script start ---
+          set -euo pipefail
+
+          # GitHub 이벤트 JSON(파일)을 team-ai POST /v1/reviews 본문으로 바꾼다. 이벤트 이름은 GITHUB_EVENT_NAME.
+          teamai_review_payload() {
+            python3 - "$1" "$2" <<'PY'
+          import json, sys
+          name, path = sys.argv[1], sys.argv[2]
+          with open(path, encoding="utf-8") as f:
+              ev = json.load(f)
+          pr = ev.get("pull_request") or {}
+          head = pr.get("head") or {}
+          if name == "pull_request_review":
+              r = ev.get("review") or {}
+              user = r.get("user") or {}
+              out = {"reviewId": r.get("id"), "state": (r.get("state") or "commented").lower(),
+                     "body": r.get("body"), "submittedAt": r.get("submitted_at"),
+                     "author": user.get("login"), "authorType": user.get("type"), "comments": []}
+          elif name == "pull_request_review_comment":
+              c = ev.get("comment") or {}
+              user = c.get("user") or {}
+              out = {"reviewId": c.get("pull_request_review_id"), "state": "commented", "body": None,
+                     "submittedAt": c.get("created_at"), "author": user.get("login"), "authorType": user.get("type"),
+                     "comments": [{"id": c.get("id"), "path": c.get("path"), "line": c.get("line") or c.get("original_line"),
+                                   "body": c.get("body"), "createdAt": c.get("created_at")}]}
+          else:
+              sys.exit(0)
+          out.update({"prNumber": pr.get("number"), "prUrl": pr.get("html_url"), "branch": head.get("ref")})
+          print(json.dumps(out, ensure_ascii=False))
+          PY
+          }
+
+          teamai_main() {
+            if [ -z "${TEAMAI_URL:-}" ] || [ -z "${TEAMAI_INTEGRATION_KEY:-}" ]; then
+              echo "::warning::TEAMAI_URL 또는 TEAMAI_INTEGRATION_KEY 시크릿이 없어 건너뜁니다(포크 PR이면 시크릿이 없어요)."; return 0; fi
+            local payload
+            payload="$(mktemp)"
+            teamai_review_payload "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" >"$payload"
+            if [ ! -s "$payload" ]; then echo "리뷰 이벤트가 아니라 건너뜁니다."; return 0; fi
+            if ! curl -fsS --max-time 20 -X POST -H "Authorization: Bearer $TEAMAI_INTEGRATION_KEY" \
+              -H "Content-Type: application/json" --data-binary "@$payload" "${TEAMAI_URL%/}/v1/reviews" >/dev/null; then
+              echo "::warning::team-ai 서버에 리뷰를 보내지 못했습니다."; return 0; fi
+            echo "리뷰를 team-ai로 보냈습니다."
+          }
+
+          if [ -z "${TEAMAI_SOURCE_ONLY:-}" ]; then teamai_main; fi
+          # --- teamai-script end ---

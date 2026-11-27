@@ -1,6 +1,7 @@
 # team-ai: PR에 작업 카드와 AI 세션 요약 코멘트를 붙인다.
 # 설치: 이 파일을 저장소의 .github/workflows/teamai-pr-summary.yml로 복사하고
-#       저장소 시크릿 TEAMAI_URL(서버 주소)과 TEAMAI_TEAM_KEY(팀 키 tai_t_...)를 넣는다.
+#       저장소 시크릿 TEAMAI_URL(서버 주소)과 TEAMAI_INTEGRATION_KEY(연동 키 tai_i_...)를 넣는다.
+#       팀 키(tai_t_...)는 GitHub에 넣지 않는다. 옛 TEAMAI_TEAM_KEY 시크릿도 당분간 받지만 경고를 남긴다.
 # 브랜치 이름에 card-<번호>가 없으면(예: main, fix-typo) 아무것도 하지 않고 끝난다.
 name: team-ai PR 요약
 
@@ -19,6 +20,7 @@ jobs:
       - name: 카드 세션 요약 코멘트 붙이기
         env:
           TEAMAI_URL: ${{ secrets.TEAMAI_URL }}
+          TEAMAI_INTEGRATION_KEY: ${{ secrets.TEAMAI_INTEGRATION_KEY }}
           TEAMAI_TEAM_KEY: ${{ secrets.TEAMAI_TEAM_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: ${{ github.head_ref }}
@@ -41,8 +43,17 @@ jobs:
           }
 
           # 서버에서 카드 #번호의 요약 Markdown을 받는다. 실패하면 빈 값.
+          # 쓸 키: 연동 키가 먼저, 없으면 옛 팀 키(경고). 둘 다 없으면 빈 값.
+          teamai_key() {
+            if [ -n "${TEAMAI_INTEGRATION_KEY:-}" ]; then printf '%s' "$TEAMAI_INTEGRATION_KEY"; return 0; fi
+            if [ -n "${TEAMAI_TEAM_KEY:-}" ]; then
+              echo "::warning::TEAMAI_TEAM_KEY(팀 키)는 GitHub에 두면 위험해요. 팀 화면에서 연동 키를 발급해 TEAMAI_INTEGRATION_KEY로 바꾸고 TEAMAI_TEAM_KEY 시크릿은 지워 주세요." >&2
+              printf '%s' "$TEAMAI_TEAM_KEY"
+            fi
+          }
+
           teamai_fetch_summary() {
-            curl -fsS --max-time 20 -H "Authorization: Bearer $TEAMAI_TEAM_KEY" \
+            curl -fsS --max-time 20 -H "Authorization: Bearer $KEY" \
               "${TEAMAI_URL%/}/v1/cards/$1/pr-summary" || true
           }
 
@@ -59,8 +70,9 @@ for c in json.load(sys.stdin):
             local number body md payload existing api
             number="$(teamai_card_number "$BRANCH")"
             if [ -z "$number" ]; then echo "브랜치 이름에 카드 번호가 없어 건너뜁니다: $BRANCH"; return 0; fi
-            if [ -z "${TEAMAI_URL:-}" ] || [ -z "${TEAMAI_TEAM_KEY:-}" ]; then
-              echo "::warning::TEAMAI_URL 또는 TEAMAI_TEAM_KEY 시크릿이 없어 건너뜁니다."; return 0; fi
+            KEY="$(teamai_key)"
+            if [ -z "${TEAMAI_URL:-}" ] || [ -z "$KEY" ]; then
+              echo "::warning::TEAMAI_URL 또는 TEAMAI_INTEGRATION_KEY 시크릿이 없어 건너뜁니다."; return 0; fi
             md="$(teamai_fetch_summary "$number")"
             if [ -z "$md" ]; then echo "::warning::team-ai 서버에서 카드 #$number 요약을 받지 못했습니다."; return 0; fi
             body="$(teamai_comment_body "$md")"
