@@ -35,3 +35,39 @@ mv "$file.tmp" "$file"
 echo "백업: $file"
 
 find "$out" -name 'teamai-*.sql.gz.gpg' -type f -mtime +"$keep_days" -print -delete
+
+# 서버 밖 사본: 오라클 Object Storage 쓰기 전용 주소(PAR)로 올린다. 주소는 출력하지 않는다(curl 설정을 표준 입력으로 넘김).
+par_file="${TEAMAI_BACKUP_PAR_FILE:-$HOME/.config/teamai/backup-par-url}"
+webhook_file="${TEAMAI_WEBHOOK_FILE:-$HOME/.config/teamai/discord-webhook}"
+
+send_discord() { # $1 = 메시지 (healthcheck.sh와 같은 방식)
+  if [ ! -r "$webhook_file" ]; then
+    echo "웹훅 파일이 없어 알리지 못했어요: $webhook_file" >&2
+    return 1
+  fi
+  local url payload
+  url="$(head -n1 "$webhook_file" | tr -d '[:space:]')"
+  payload="$(python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1]}, ensure_ascii=False))' "$1")"
+  printf 'url = "%s"\n' "$url" | curl -sS -f --max-time 10 -o /dev/null -K - \
+    -H 'Content-Type: application/json' -X POST --data-binary "$payload" 2>/dev/null
+}
+
+if [ ! -f "$par_file" ]; then
+  echo "올리기 건너뜀: 쓰기 전용 주소 파일이 없어요($par_file)."
+  exit 0
+fi
+if [ "$(stat -c %a "$par_file" 2>/dev/null || stat -f %Lp "$par_file")" != 600 ]; then
+  echo "주소 파일 권한이 600이 아니에요: $par_file" >&2
+  send_discord "⚠️ team-ai 백업 $(hostname): 올리기 주소 파일 권한이 600이 아니라 올리지 않았어요. 로컬 사본은 남아 있어요." || true
+  exit 1
+fi
+par="$(head -n1 "$par_file" | tr -d '[:space:]')"
+name="$(basename "$file")"
+if printf 'url = "%s/%s"\n' "${par%/}" "$name" \
+    | curl -sS -f --max-time 600 --retry 2 -o /dev/null -K - -X PUT --upload-file "$file" 2>/dev/null; then
+  echo "올림: $name"
+else
+  echo "올리기 실패: $name (로컬 사본은 남겨 둠)" >&2
+  send_discord "⚠️ team-ai 백업 $(hostname): Object Storage 올리기 실패 ($name). 로컬 사본은 남아 있어요." || true
+  exit 1
+fi

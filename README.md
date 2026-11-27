@@ -86,7 +86,7 @@ crontab -e
 
 - 키는 `~/.teamai-backup.key`(권한 600, `deploy/.env`와 따로)이고 처음 돌 때 만들어진다. **키를 서버 밖(비밀번호 관리자 등)에도 보관**한다. 키를 잃으면 백업을 풀 수 없고, 서버와 함께 잃으면 백업도 쓸 수 없다.
 - 풀기: `gpg --batch --pinentry-mode loopback --passphrase-file ~/.teamai-backup.key -d <파일> | gunzip | docker compose -f ~/team-ai/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d teamai`
-- 백업 파일을 서버 밖으로 옮기는 일은 아직 정하지 않았다.
+- **서버 밖 사본(오라클 Object Storage)**: 버킷의 쓰기 전용 주소(PAR, `…/o/`로 끝남)를 `~/.config/teamai/backup-par-url`에 한 줄로 넣고 `chmod 600` 한다. 파일이 있으면 backup.sh가 암호화한 덤프를 `<주소>teamai-<날짜>.sql.gz.gpg`로 `PUT` 해 올린다(주소는 출력하지 않음). 올리기에 실패하면 healthcheck와 같은 디스코드 웹훅 파일(`~/.config/teamai/discord-webhook`)로 알리고 로컬 사본은 그대로 둔다. 주소 파일이 없으면 "올리기 건너뜀" 한 줄만 남긴다. 시험: `bash deploy/tests/test_backup.sh`
 
 **감시(서버에서)**: `bash ~/team-ai/deploy/healthcheck.sh` — 상태 확인 주소(`https://<TEAMAI_HOST>/actuator/health`)가 UP이 아니거나 디스크 사용량이 80%를 넘으면 디스코드 웹훅으로 알린다. 같은 문제는 1시간에 한 번만 알리고, 풀리면 기록을 지워 다시 생길 때 바로 알린다. 웹훅 주소는 서버의 별도 파일에서 읽고 화면·로그에 내지 않는다. 스크립트는 cron을 직접 걸지 않으니 아래처럼 건다(5분마다):
 
@@ -303,6 +303,8 @@ bash .teamai/hooks/install-git-hooks.sh   # git config core.hooksPath .teamai/gi
 - **기록 키 (`tai_m_...`)**: 팀원별 1회 발급(재발급 시 이전 키 즉시 폐기). 이벤트 전송, 본인 세션 요약 저장, 내 최근 이벤트 확인(`/v1/events/recent`), 팀 세션 조회(원문 공유를 켠 원문 포함) 가능.
 - **팀 키 재발급**: 팀·키 관리 화면의 '팀 키 재발급'(`POST /api/teams/{teamId}/team-key`, 팀 키 전용). 옛 팀 키는 바로 401이 된다. PR 요약 Action의 `TEAMAI_TEAM_KEY` 시크릿도 새 키로 바꾼다.
 - **요청 수 상한**: 키 하나 분당 600건, IP 하나 분당 3,000건(k6 기준선의 약 2배, 근거는 [security/01](docs/tickets/security/01-pre-deploy-hardening.md)). 넘으면 `429`와 `Retry-After`를 돌려주고, 훅은 아웃박스에 쌓았다가 다음에 보낸다. 같은 IP에서 틀린 키가 1분 안에 10번 오면 그 IP를 10분 막는다(기록에는 IP·시각만, 키 값은 남기지 않음).
+- **웹 세션(httpOnly 쿠키)**: 웹 화면은 키를 브라우저에 저장하지 않는다. 키를 넣으면 `POST /api/session`이 키를 확인하고 키가 아닌 무작위 세션 토큰을 `__Host-teamai_session` 쿠키(`Secure; HttpOnly; SameSite=Strict; Path=/`)로 준다. 토큰은 DB에 해시로만 남고 14일(7일 안 쓰면) 뒤 끝나며, '키 변경(로그아웃)'은 `DELETE /api/session`이다. 키를 다시 발급하면 그 키로 만든 세션도 끝난다. 훅·IntelliJ 확장·설정 명령은 그대로 Bearer 키를 쓴다([ADR 0013](docs/adr/0013-web-session-cookie.md)).
+- **CSRF 막기**: 쿠키로 들어온 POST·PUT·PATCH·DELETE는 `Origin`이 우리 주소일 때만 받고 아니면 403이다(SameSite=Strict와 겹으로).
 - **키 해시 저장**: 서버 DB에는 원문 키를 저장하지 않고 SHA-256 해시와 식별용 접두사(`key_prefix`)만 저장합니다.
 - **원문 공유 및 팀 격리**: `sharePrompts`가 꺼져 있으면 원문을 전송·저장하지 않습니다. 팀원이 `sharePrompts: true`로 원문 공유를 켠 경우에만 프롬프트(AI의 답 제외)가 훅·서버 양쪽에서 비밀이 가려진 뒤 저장되며, `GET /api/sessions/{id}`에서 같은 팀의 팀원과 팀 키만 조회할 수 있고 다른 팀의 접근은 403으로 차단합니다.
 
