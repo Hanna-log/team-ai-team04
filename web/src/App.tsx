@@ -11,7 +11,7 @@ import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
 import { Activity, History, KanbanSquare, KeyRound, LogOut, Radio, ScrollText } from 'lucide-react';
 import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
-import { EmptyState } from './components/common';
+import { EmptyState, ErrorAlert } from './components/common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -60,6 +60,8 @@ export function App() {
   const [rulePath, setRulePath] = useState<string | null>(null);
   const [booting, setBooting] = useState<boolean>(true);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   /** 세션 쿠키로 내 정보와 팀원 목록을 읽는다. */
   const enter = useCallback(async () => {
@@ -133,14 +135,18 @@ export function App() {
   }, [me, accessKey]);
 
   async function handleDisconnect() {
+    setLoggingOut(true);
+    setLogoutError(null);
     try {
       await api.logout();
+      setMe(null);
+      setMembers([]);
+      setConnectError(null);
     } catch {
-      // 서버에 닿지 않아도 화면은 키 입력으로 돌아간다(쿠키는 다음 로그인 때 바뀐다).
+      setLogoutError('로그아웃에 실패했습니다. 다시 시도해 주세요.');
+    } finally {
+      setLoggingOut(false);
     }
-    setMe(null);
-    setMembers([]);
-    setConnectError(null);
   }
 
   function handleNavigate(nextTab: Tab) {
@@ -190,12 +196,13 @@ export function App() {
         </>
       }
       footer={
-        <Button type="button" variant="ghost" size="sm" onClick={handleDisconnect}>
+        <Button type="button" variant="ghost" size="sm" disabled={loggingOut} onClick={handleDisconnect}>
           <LogOut aria-hidden="true" />
           키 변경(로그아웃)
         </Button>
       }
     >
+      {logoutError && <ErrorAlert>{logoutError}</ErrorAlert>}
       {(tab === 'timeline' || tab === 'board') && (
         <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
       )}

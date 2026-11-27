@@ -89,6 +89,34 @@ describe('team-ai 웹 화면', () => {
     expect(loginBodies).toEqual([]);
   });
 
+  it('로그아웃 요청이 실패하면 오류를 보여주고 다시 시도할 수 있다', async () => {
+    loggedIn = true;
+    let failLogout = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/session' && init?.method === 'DELETE' && failLogout) {
+        return jsonResponse({ error: '요청에 실패했습니다.' }, 503);
+      }
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'TEAM', team: { id: 'team-1', name: '쿠키팀' }, member: null });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    const logout = await screen.findByRole('button', { name: '키 변경(로그아웃)' });
+    fireEvent.click(logout);
+    expect(await screen.findByText(/로그아웃에 실패했습니다/)).toBeInTheDocument();
+    expect(screen.getByText('쿠키팀')).toBeInTheDocument();
+    expect(screen.queryByLabelText('팀 키 또는 기록 키')).toBeNull();
+
+    failLogout = false;
+    fireEvent.click(logout);
+    await screen.findByLabelText('팀 키 또는 기록 키');
+  });
+
   it('예전 버전이 localStorage에 남긴 키는 한 번만 세션으로 바꾸고 바로 지운다', async () => {
     localStorage.setItem('teamai_access_key', 'tai_m_LEGACYKEY12345678901234567890');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

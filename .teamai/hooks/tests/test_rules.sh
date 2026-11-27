@@ -42,6 +42,10 @@ printf '# 규칙\n' > AGENTS.md
 printf 'token=supersecretvalue1\n' > CLAUDE.md
 mkdir -p docs && printf 'x\n' > docs/a.md
 printf 'not a rule\n' > other.md
+printf 'fixture outside the repository\n' > "$TMP/sample.md"
+ln -s "$TMP/sample.md" docs/linked.md
+mkfifo docs/pipe.md
+ln "$TMP/sample.md" docs/hardlink.md
 
 start() { printf '{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}' \
   | CLAUDE_PROJECT_DIR="$R" bash .teamai/hooks/send.sh SessionStart >/dev/null 2>&1; }

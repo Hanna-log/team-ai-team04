@@ -3,9 +3,11 @@
 
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -438,8 +440,37 @@ RULE_MAX_BYTES = 64 * 1024
 RULE_MAX_FILES = 50
 
 
+def open_rule_file(project_root, rel):
+    """각 경로 조각을 디렉터리 기준으로 열어 링크와 일반 파일이 아닌 항목을 거른다."""
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("invalid rule path")
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(os.path.realpath(project_root), dir_flags)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, dir_flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("not a regular rule file")
+            return os.fdopen(fd, "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        os.close(directory)
+
+
 def rule_file_list(project_root):
-    cfg = _read_json(os.path.join(project_root, ".teamai", RULES_CONFIG), {})
+    try:
+        with open_rule_file(project_root, ".teamai/" + RULES_CONFIG) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
     entries = cfg.get("files") if isinstance(cfg, dict) else None
     if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
         entries = DEFAULT_RULE_FILES
@@ -449,10 +480,16 @@ def rule_file_list(project_root):
         rel = entry.replace("\\", "/").strip()
         while rel.startswith("./"):
             rel = rel[2:]
-        if not rel or rel.startswith("/") or ".." in rel.split("/"):
+        if not rel or "\0" in rel or rel.startswith("/") or ".." in rel.split("/"):
+            continue
+        recursive = rel.endswith("/")
+        rel = os.path.normpath(rel)
+        if rel == "." or is_internal_path(rel.lower()) or is_internal_path(rel.lower() + "/"):
             continue
         full = os.path.join(root, rel)
-        if rel.endswith("/"):
+        if os.path.realpath(full) != full:
+            continue
+        if recursive:
             if not os.path.isdir(full):
                 continue
             for dirpath, dirnames, filenames in os.walk(full):
@@ -461,39 +498,54 @@ def rule_file_list(project_root):
                     if name.startswith(".") or name.endswith(".pyc"):
                         continue
                     found.append(os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/"))
-        elif os.path.isfile(full):
+        else:
             found.append(rel)
     out = []
     for rel in found:
-        if rel not in out and not is_internal_path(rel):
+        if rel in out or is_internal_path(rel.lower()):
+            continue
+        try:
+            info = os.lstat(os.path.join(root, rel))
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
             out.append(rel)
-    return out[:RULE_MAX_FILES]
+            if len(out) == RULE_MAX_FILES:
+                break
+    return out
 
 
 def changed_rule_files(project_root):
     """해시만 비교해 마지막으로 보낸 것과 달라진 규칙 파일을 돌려준다(가림·64KB 자르기). 상태는 바로 갱신한다(서버가 꺼져 있으면 아웃박스가 보낸다)."""
     state_path = os.path.join(project_root, ".teamai", RULES_STATE)
-    state = _read_json(state_path, {})
+    try:
+        with open_rule_file(project_root, ".teamai/" + RULES_STATE) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
     if not isinstance(state, dict):
         state = {}
     changed = []
     new_state = dict(state)
     for rel in rule_file_list(project_root):
         try:
-            with open(os.path.join(project_root, rel), "rb") as f:
-                raw = f.read()
-        except OSError:
+            with open_rule_file(project_root, rel) as f:
+                raw = f.read(RULE_MAX_BYTES + 1)
+                hasher = hashlib.sha256(raw)
+                for chunk in iter(lambda: f.read(RULE_MAX_BYTES), b""):
+                    hasher.update(chunk)
+        except (OSError, ValueError):
             continue
-        digest = hashlib.sha256(raw).hexdigest()
+        digest = hasher.hexdigest()
         if state.get(rel) == digest:
             continue
         new_state[rel] = digest
         truncated = len(raw) > RULE_MAX_BYTES
         text = raw[:RULE_MAX_BYTES].decode("utf-8", errors="ignore")
         changed.append({"path": rel, "hash": digest, "content": mask(text) or "", "truncated": truncated})
-    if changed:
+    state_dir = os.path.dirname(state_path)
+    if changed and os.path.realpath(state_dir) == os.path.join(os.path.realpath(project_root), ".teamai"):
         try:
-            os.makedirs(os.path.dirname(state_path), exist_ok=True)
             _write_json_atomic(state_path, new_state)
         except Exception:
             pass
@@ -1720,18 +1772,17 @@ def cmd_card_context(project_root):
         sections.append(todos)
 
     if project_root:
-        standards_path = os.path.join(project_root, ".teamai", "standards.md")
-        if os.path.isfile(standards_path):
-            try:
-                with open(standards_path, "r", encoding="utf-8", errors="replace") as f:
-                    standards = f.read(20000).strip()
-                if standards:
-                    attention = rules_attention_line(os.environ.get("TEAMAI_RULES_ATTENTION", ""))
-                    sections.append(
-                        "[공용 규칙 — .teamai/standards.md]\n" + (attention + "\n" if attention else "") + standards
-                    )
-            except OSError:
-                pass
+        try:
+            with io.TextIOWrapper(open_rule_file(project_root, ".teamai/standards.md"),
+                                  encoding="utf-8", errors="replace") as f:
+                standards = f.read(20000).strip()
+            if standards:
+                attention = rules_attention_line(os.environ.get("TEAMAI_RULES_ATTENTION", ""))
+                sections.append(
+                    "[공용 규칙 — .teamai/standards.md]\n" + (attention + "\n" if attention else "") + standards
+                )
+        except (OSError, ValueError):
+            pass
 
     context = "\n\n".join(sections)
     if single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
