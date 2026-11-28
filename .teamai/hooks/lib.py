@@ -3,7 +3,7 @@
 
 import contextlib
 import datetime
-import fcntl
+import errno
 import hashlib
 import io
 import json
@@ -16,6 +16,11 @@ import tempfile
 import time
 import urllib.parse
 import uuid
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 MASK = "[REDACTED]"
 ALLOWED_EVENTS = {
@@ -449,6 +454,9 @@ def open_rule_file(project_root, rel):
     parts = rel.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise ValueError("invalid rule path")
+    if os.name == "nt":
+        # Windows Python lacks directory-relative opens with O_NOFOLLOW.
+        raise OSError("secure rule file discovery is unavailable on Windows")
     dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     directory = os.open(os.path.realpath(project_root), dir_flags)
     try:
@@ -1067,11 +1075,23 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
 @contextlib.contextmanager
 def outbox_lock(path, nonblocking=False):
     # 잠금 파일은 교체하거나 지우지 않는다. 프로세스 종료 시 커널이 잠금을 해제한다.
-    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fd = open_outbox_file(path, os.O_CREAT | os.O_RDWR)
     try:
-        mode = fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0)
         try:
-            fcntl.flock(fd, mode)
+            if os.name == "nt":
+                while True:
+                    try:
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError as exc:
+                        if exc.errno != errno.EACCES:
+                            raise
+                        if nonblocking:
+                            raise BlockingIOError from exc
+                        time.sleep(0.05)
+            else:
+                mode = fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0)
+                fcntl.flock(fd, mode)
         except BlockingIOError:
             yield False
         else:
@@ -1080,9 +1100,33 @@ def outbox_lock(path, nonblocking=False):
         os.close(fd)
 
 
+def open_outbox_file(path, flags):
+    if os.name != "nt":
+        return os.open(path, flags | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        pass
+    else:
+        if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("outbox path is a reparse point")
+    fd = os.open(path, flags | os.O_BINARY, 0o600)
+    try:
+        info = os.lstat(path)
+        opened = os.fstat(fd)
+        if (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                or not os.path.samestat(info, opened)):
+            raise ValueError("not a regular outbox file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def read_outbox(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = open_outbox_file(path, os.O_RDONLY)
     except FileNotFoundError:
         return []
     with os.fdopen(fd, "rb") as queue:
