@@ -94,6 +94,18 @@ class BugReproTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("현재 Git 커밋을 읽을 수 없습니다", result.stderr)
 
+    def test_accepts_versioned_fixture_reference(self):
+        for fixture in ("baseline@v1", "comments-100:v1"):
+            with self.subTest(fixture=fixture):
+                result = self.run_cli(FIELDS[:-2] + f"{fixture}\n요청-42\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"## 테스트 데이터 세트 이름\n\n    {fixture}", result.stdout)
+
+        result = self.run_cli(FIELDS[:-2] + "baseline@v1\n요청@42\n")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("요청 ID", result.stderr.splitlines()[-1])
+
 
 if __name__ == "__main__":
     unittest.main()
