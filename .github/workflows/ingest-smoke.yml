@@ -1,0 +1,80 @@
+name: Ingest k6 smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Build server
+        run: ./gradlew --no-daemon :server:bootJar
+      - name: Run k6 against a disposable database and loopback API
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p perf-results
+          db_id=
+          app_pid=
+          cleanup() {
+            if [[ -n "$app_pid" ]]; then
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
+            fi
+            if [[ -n "$db_id" ]]; then
+              docker rm --force --volumes "$db_id" >/dev/null
+            fi
+          }
+          trap cleanup EXIT
+
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          db_id="$(docker run -d -p 127.0.0.1::5432 \
+            -e POSTGRES_DB=teamai -e POSTGRES_USER=teamai -e POSTGRES_PASSWORD postgres:17.6)"
+          db_port="$(docker port "$db_id" 5432/tcp | cut -d: -f2)"
+          for attempt in {1..60}; do
+            if docker exec "$db_id" pg_isready -h 127.0.0.1 -U teamai -d teamai; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec "$db_id" pg_isready -h 127.0.0.1 -U teamai -d teamai
+
+          SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18080 \
+            TEAMAI_DB_URL="jdbc:postgresql://127.0.0.1:$db_port/teamai" \
+            TEAMAI_DB_USER=teamai TEAMAI_DB_PASSWORD="$POSTGRES_PASSWORD" \
+            java -jar server/build/libs/server-0.1.0-SNAPSHOT.jar >"$RUNNER_TEMP/teamai-smoke.log" 2>&1 &
+          app_pid=$!
+          unset POSTGRES_PASSWORD
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:18080/actuator/health >perf-results/health.json; then
+              break
+            fi
+            kill -0 "$app_pid"
+            sleep 1
+          done
+          grep -q '"UP"' perf-results/health.json
+
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -e BASE_URL=http://127.0.0.1:18080 \
+            -v "$PWD/perf/k6:/scripts:ro" -v "$PWD/perf-results:/results" \
+            grafana/k6:1.5.0 run --summary-export=/results/summary.json /scripts/ingest-smoke.js 2>&1 \
+            | tee perf-results/k6.txt
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ingest-k6-smoke
+          path: perf-results/
+          retention-days: 7

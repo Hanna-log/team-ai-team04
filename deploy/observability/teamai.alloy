@@ -1,0 +1,40 @@
+loki.source.file "server_status" {
+  targets = [{
+    __path__ = "/var/log/teamai-status/access_log*",
+    app      = "teamai",
+  }]
+  file_match {
+    enabled = true
+  }
+  tail_from_end = true
+  forward_to    = [loki.process.server_errors.receiver]
+}
+
+loki.process "server_errors" {
+  // Forward only errors that match the exact server-generated log format.
+  stage.match {
+    selector = `{app="teamai"} !~ "^\\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}:[0-9]{2}:[0-9]{2}:[0-9]{2} [+-][0-9]{4}\\] status=[45][0-9]{2} duration_us=[0-9]+$"`
+    action   = "drop"
+  }
+  stage.regex {
+    expression = `^\[(?P<request_time>[^]]+)\] status=(?P<status>[45][0-9]{2}) duration_us=[0-9]+$`
+  }
+  stage.timestamp {
+    source            = "request_time"
+    format            = "02/Jan/2006:15:04:05 -0700"
+    action_on_failure = "skip"
+  }
+  stage.labels {
+    values = { status = "" }
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+  forward_to = [loki.write.private.receiver]
+}
+
+loki.write "private" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -11,6 +11,7 @@ RUN ./gradlew --no-daemon :server:bootJar -x test
 FROM eclipse-temurin:25.0.1_8-jre-noble
 WORKDIR /app
 RUN useradd --system --uid 10001 teamai
+RUN install -d -o teamai -g teamai -m 0750 /var/log/teamai-status
 COPY --from=build /src/server/build/libs/*.jar /app/app.jar
 RUN rm -f /app/*-plain.jar
 USER teamai

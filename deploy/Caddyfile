@@ -63,6 +63,11 @@
 		reverse_proxy server:8080
 	}
 
+	@privateActuator path /actuator /actuator/*
+	handle @privateActuator {
+		respond 404
+	}
+
 	handle_path /downloads/* {
 		root * /srv/downloads
 		file_server browse
