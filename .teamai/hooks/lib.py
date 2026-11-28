@@ -934,6 +934,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
             "event": "HumanWork",
             "agent": "git",
             "sessionId": "git-human-work",
+            "source": "git-hook",
             "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "changedFiles": files,
         }

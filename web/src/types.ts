@@ -264,6 +264,15 @@ export interface GitHubIssue {
   updatedAt: string;
 }
 
+export interface RecordStatus {
+  memberId: string;
+  diagnosticAt: string | null;
+  gitAt: string | null;
+  intellijAt: string | null;
+  aiAt: string | null;
+  unknownAt: string | null;
+}
+
 export interface GitHubIssueSettings {
   repository: string | null;
   newIssueUrl: string | null;

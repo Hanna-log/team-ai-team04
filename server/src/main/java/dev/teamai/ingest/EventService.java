@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Validator;
 
@@ -19,6 +21,7 @@ import dev.teamai.common.SecretMasker;
 import dev.teamai.ingest.internal.AgentEvent;
 import dev.teamai.ingest.internal.AgentEventRepository;
 import dev.teamai.team.Caller;
+import dev.teamai.team.MemberInfo;
 
 /** ingest 모듈의 공개 API: 이벤트 저장과 조회. */
 @Service
@@ -72,10 +75,16 @@ public class EventService {
 				duplicates++;
 				continue;
 			}
+			boolean diagnostic = "SetupCheck".equals(e.event());
 			AgentEvent saved = events.save(new AgentEvent(member.teamId(), member.memberId(), e.eventId(),
-					e.sessionId(), e.event(), agent(e.agent()), occurredAt(e.occurredAt(), now), now,
-					clean(e.toolName(), 100), repoRelativePath(e.filePath(), MAX_TEXT),
-					clean(e.testCommand(), MAX_TEXT), e.testResult(), detail(e), prompt(e)));
+					diagnostic ? "setup-check" : e.sessionId(), e.event(), diagnostic ? "other" : eventAgent(e), occurredAt(e.occurredAt(), now), now,
+					diagnostic ? null : clean(e.toolName(), 100), diagnostic ? null : repoRelativePath(e.filePath(), MAX_TEXT),
+					diagnostic ? null : clean(e.testCommand(), MAX_TEXT), diagnostic ? null : e.testResult(),
+					diagnostic ? null : detail(e), prompt(e)));
+			if (diagnostic) {
+				accepted++;
+				continue;
+			}
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
@@ -100,10 +109,51 @@ public class EventService {
 
 	/** 세션 하나의 이벤트(시간순). 원문 공유를 켠 이벤트에는 마스킹된 원문이 포함된다. */
 	public List<EventView> forSession(UUID memberId, String sessionId) {
-		return events.findByMemberIdAndSessionIdOrderByOccurredAtAscReceivedAtAsc(memberId, sessionId)
+		return events.findByMemberIdAndSessionIdAndEventTypeNotOrderByOccurredAtAscReceivedAtAsc(memberId, sessionId, "SetupCheck")
 			.stream()
 			.map(AgentEvent::toView)
 			.toList();
+	}
+
+	/** 수신 시각만 조회하며, 팀원 요청에는 본인 행만 포함한다. */
+	public List<RecordStatus> recordStatus(Caller caller, List<MemberInfo> members) {
+		List<UUID> memberIds = members.stream()
+			.filter(member -> !caller.isMember() || caller.isMember(member.id()))
+			.map(MemberInfo::id)
+			.toList();
+		if (memberIds.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, Map<String, Instant>> receipts = events.recordReceipts(caller.teamId(), memberIds)
+			.stream()
+			.collect(Collectors.groupingBy(AgentEventRepository.Receipt::getMemberId,
+					Collectors.toMap(AgentEventRepository.Receipt::getSignal, AgentEventRepository.Receipt::getReceivedAt)));
+		return memberIds.stream()
+			.map(memberId -> {
+				var times = receipts.getOrDefault(memberId, Map.of());
+				return new RecordStatus(memberId, times.get("diagnostic"), times.get("git"),
+						times.get("intellij"), times.get("ai"), times.get("unknown"));
+			})
+			.toList();
+	}
+
+	public record RecordStatus(UUID memberId, Instant diagnosticAt, Instant gitAt, Instant intellijAt,
+			Instant aiAt, Instant unknownAt) {
+	}
+
+	private static String eventAgent(IncomingEvent e) {
+		if (!AgentEventRecorded.HUMAN_WORK.equals(e.event())) {
+			return agent(e.agent());
+		}
+		if ("git".equals(e.agent()) && "git-human-work".equals(e.sessionId())
+				&& ("git-hook".equals(e.source()) || e.commit() != null
+						|| (e.changedFiles() != null && !e.changedFiles().isEmpty()))) {
+			return "git";
+		}
+		if ("intellij".equals(e.agent()) && "ide-editing".equals(e.sessionId())) {
+			return "intellij";
+		}
+		return "other";
 	}
 
 	private static String agent(String agent) {

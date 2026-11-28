@@ -14,6 +14,7 @@ import type {
   GitHubIssue,
   GitHubIssueSettings,
   MeResponse,
+  RecordStatus,
   MemberInfo,
   SessionDetail,
   SessionItem,
@@ -147,6 +148,10 @@ export const api = {
 
   getSessionDetail(sessionPk: string, key: string): Promise<SessionDetail> {
     return request<SessionDetail>(`/api/sessions/${sessionPk}`, { method: 'GET' }, key);
+  },
+
+  recordStatus(teamId: string): Promise<RecordStatus[]> {
+    return request(`/api/teams/${teamId}/record-status`);
   },
 
   getRecentEvents(memberKey: string, limit = 30): Promise<EventView[]> {

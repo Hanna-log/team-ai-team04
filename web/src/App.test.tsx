@@ -72,6 +72,53 @@ describe('team-ai 웹 화면', () => {
     expect(loggedIn).toBe(false);
   });
 
+  it('기록 키로 시작하기를 다시 열고 Windows에서 AI 없이 첫 기록을 확인한다', async () => {
+    loggedIn = true;
+    let receipt = 0;
+    const member = { id: 'member-1', name: '민수', agent: 'codex' };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'MEMBER', team: { id: 'team-1', name: '시작팀' }, member });
+      }
+      if (url.endsWith('/members')) return jsonResponse([member]);
+      if (url.endsWith('/github')) return jsonResponse({ repository: 'team/repo', ready: false });
+      if (url.endsWith('/record-status')) {
+        receipt++;
+        if (receipt === 4) return jsonResponse({ error: 'unavailable' }, 503);
+        return jsonResponse([{
+          memberId: member.id,
+          diagnosticAt: receipt >= 2 ? '2026-11-24T02:00:00Z' : null,
+          gitAt: receipt >= 3 ? '2026-11-24T03:00:00Z' : null,
+          intellijAt: null,
+          aiAt: null,
+          unknownAt: null,
+        }]);
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '시작하기' }));
+    expect(await screen.findByText('미수신')).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'team/repo' })).toHaveAttribute('href', 'https://github.com/team/repo');
+    expect(screen.getByText('macOS 터미널에서 실행합니다.')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Windows Git Bash'));
+    fireEvent.click(screen.getByLabelText('AI 미사용'));
+    expect(screen.getByText(/PowerShell/)).toBeVisible();
+    expect(screen.queryByText(/Codex는/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '수신 상태 새로고침' }));
+    expect(await screen.findByText('진단만 도착')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '수신 상태 새로고침' }));
+    expect(await screen.findByText('실제 첫 기록 도착')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '수신 상태 새로고침' }));
+    expect(await screen.findByText(/수신 상태를 확인하지 못했습니다/)).toBeVisible();
+    expect(screen.queryByText('미수신')).toBeNull();
+    expect(screen.queryByText('실제 첫 기록 도착')).toBeNull();
+  });
+
   it('새로고침하면 쿠키로 다시 들어온다', async () => {
     loggedIn = true;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

@@ -116,7 +116,7 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
             <div>
               {connected ? (
                 <>
-                  <strong>연결됨</strong> · 최근 이벤트 {events.length}건이 수신되었습니다. 마지막 수신:{' '}
+                  <strong>이벤트 수신됨</strong> · 최근 이벤트 {events.length}건이 수신되었습니다. 마지막 수신:{' '}
                   {formatDateTime(events[0].receivedAt)}
                 </>
               ) : (

@@ -66,6 +66,72 @@ class TeamAiIntegrationTest {
 	}
 
 	@Test
+	void recordStatusSeparatesDiagnosticsAndActivityAndOnlyReturnsAllowedMembers() {
+		TeamInfo.Created team = createTeam("첫 기록 확인");
+		MemberInfo alice = addMember(team.id(), team.teamKey(), "민수", "claude-code");
+		MemberInfo bob = addMember(team.id(), team.teamKey(), "지원", "codex");
+		String aliceKey = issueKey(team.id(), alice.id(), team.teamKey()).key();
+		String bobKey = issueKey(team.id(), bob.id(), team.teamKey()).key();
+
+		assertThat(recordStatus(team.id(), aliceKey)).singleElement()
+			.satisfies(row -> assertThat(row.values().stream().filter(java.util.Objects::nonNull).toList())
+				.containsExactly(alice.id().toString()));
+
+		sendEvent(aliceKey, new IncomingEvent("check", "SetupCheck", null, "setup-check", null,
+				"private-tool", "private/path", null, null, null, null, "private-prompt", List.of("ignored.txt")));
+		assertThat(recordStatus(team.id(), aliceKey)).singleElement().satisfies(row -> {
+			assertThat(row.keySet()).containsExactlyInAnyOrder("memberId", "diagnosticAt", "gitAt", "intellijAt",
+					"aiAt", "unknownAt");
+			assertThat(row.get("diagnosticAt")).isNotNull();
+			assertThat(row.get("gitAt")).isNull();
+			assertThat(row.get("intellijAt")).isNull();
+			assertThat(row.get("aiAt")).isNull();
+		});
+		assertThat(http.get().uri("/api/teams/{id}/sessions", team.id())
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceKey).retrieve().body(List.class)).isEmpty();
+		assertThat(workingNow(team.id(), aliceKey).files()).isEmpty();
+
+		sendEvent(aliceKey, new IncomingEvent("git", "HumanWork", "git", "git-human-work", null, null, null,
+				null, null, "git-hook", null, null, List.of("src/a.java")));
+		sendEvent(aliceKey, new IncomingEvent("check-repeat", "SetupCheck", null, "setup-check", null,
+				null, null, null, null, null, null, null, List.of()));
+		assertThat(workingNow(team.id(), aliceKey).files()).extracting(WorkingNowView.FileRow::path)
+			.containsExactly("src/a.java");
+		sendEvent(bobKey, new IncomingEvent("legacy-check", "HumanWork", "git", "git-human-work", null,
+				null, null, null, null, null, null, null, List.of()));
+		sendEvent(bobKey, new IncomingEvent("ide-1", "HumanWork", "intellij", "ide-editing", null,
+				null, null, null, null, null, null, null, List.of("src/b.java")));
+		sendEvent(bobKey, new IncomingEvent("ai", "SessionStart", "codex", "codex-session", null,
+				null, null, null, null, null, null, null, null));
+
+		assertThat(recordStatus(team.id(), aliceKey)).singleElement().satisfies(row -> {
+			assertThat(row.get("memberId")).isEqualTo(alice.id().toString());
+			assertThat(row.get("gitAt")).isNotNull();
+			assertThat(row.get("aiAt")).isNull();
+		});
+		assertThat(recordStatus(team.id(), team.teamKey())).hasSize(2).anySatisfy(row -> {
+			assertThat(row.get("memberId")).isEqualTo(bob.id().toString());
+			assertThat(row.get("diagnosticAt")).isNull();
+			assertThat(row.get("gitAt")).isNull();
+			assertThat(row.get("unknownAt")).isNotNull();
+			assertThat(row.get("intellijAt")).isNotNull();
+			assertThat(row.get("aiAt")).isNotNull();
+		});
+	}
+
+	private List<Map<String, Object>> recordStatus(UUID teamId, String key) {
+		return http.get().uri("/api/teams/{id}/record-status", teamId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.retrieve().body(new ParameterizedTypeReference<>() {
+			});
+	}
+
+	private WorkingNowView workingNow(UUID teamId, String key) {
+		return http.get().uri("/api/teams/{id}/working-now", teamId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key).retrieve().body(WorkingNowView.class);
+	}
+
+	@Test
 	void teamKeysAreStoredAsHashesOnlyAndReissueRevokesOldKey() {
 		TeamInfo.Created team = createTeam("해시검증팀-" + UUID.randomUUID());
 		assertThat(team.teamKey()).startsWith("tai_t_");

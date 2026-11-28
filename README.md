@@ -43,7 +43,7 @@ npm run dev
 - 기본 주소: `http://localhost:5173` (Vite 프록시가 `/api`, `/v1`, `/actuator`를 `http://localhost:8080`으로 전달)
 - 화면 목록(왼쪽 메뉴):
   - **지금 작업 중**: 누가 어떤 파일을 지금 건드리는지(AI 세션·직접 작업·카드 예정 범위) 팀원별·파일별로 보고, 파일 경로로 "이 파일 지금 고쳐도 되나?"를 찾습니다. 30초마다 새로 불러옵니다. (`GET /api/teams/{teamId}/working-now?path=`)
-  - **팀 기록**, **계획판**, **공용 규칙**, **기록 연결 확인**, **팀·키 관리**
+  - **시작하기**, **팀 기록**, **계획판**, **공용 규칙**, **기록 연결 확인**, **팀·키 관리**
 
 ### 4) 빌드 및 테스트
 ```bash
@@ -120,20 +120,29 @@ bash scripts/install-kit.sh <팀 저장소 경로>
 - 다시 돌려도 결과가 같고, 바뀐 것이 없으면 아무것도 쓰지 않습니다. 끝나면 `git add …` 명령을 보여 주며, 커밋은 팀장이 직접 합니다.
 - 웹 **팀·키 관리**에서 팀원을 추가하거나 키를 재발급하면 그 팀원이 붙여 넣을 설정 명령이 '복사' 버튼과 함께 한 번만 보입니다. 명령의 웹 주소는 지금 접속한 주소, 서버 주소는 웹 빌드 설정 `VITE_TEAMAI_SERVER_URL`(없으면 웹과 같은 주소, 개발 `:5173`이면 `:8080`)입니다.
 
+### 팀장: 시작하기 링크 보내기
+
+- 팀 키로 **팀·키 관리**에서 팀원을 추가한 뒤, 발급된 화면의 **시작하기 링크 복사**로 안내 주소를 보냅니다. 팀원별 설정 명령에는 기록 키가 들어 있으므로 해당 팀원에게 개인 채널로 전달합니다. 팀원이 할 일은 키트가 들어간 브랜치를 받고 자기 컴퓨터에서 설정하는 것입니다.
+- 웹 **시작하기**에서 팀원별 진단과 실제 기록 수신 시각을 확인합니다. 공유받은 진단 결과로 Git Bash·Python·훅 설정, HTTP 상태 코드, 아웃박스 개수를 함께 확인합니다. GitHub 이슈는 이슈 관리에 쓰고, team-ai의 계획판은 작업 카드와 팀 기록·겹침을 함께 보는 데 씁니다. GitHub 이슈가 연결된 카드의 상태와 담당자는 GitHub에서 변경합니다.
+
 ### 팀원: 명령 하나
+
+기록 키로 웹에 접속해 **시작하기**를 열고 Windows Git Bash 또는 macOS, AI 사용 여부를 고릅니다. 팀 저장소의 최상위 폴더에서 아래 설정을 마친 뒤 `bash .teamai/setup.sh --check`를 실행하고 웹에서 **수신 상태 새로고침**을 누릅니다. **진단만 도착**이면 연결이 확인된 상태입니다. 평소대로 로컬 커밋을 만들거나 AI 작업을 시작하면 **실제 첫 기록 도착**을 확인할 수 있습니다. **미수신**, **판별 불가**(일부 구버전 기록 포함), **확인 실패**는 따로 표시됩니다.
+
+AI 없이도 Git 훅으로 시작할 수 있습니다. IntelliJ를 쓴다면 선택 사항인 [확장 ZIP 설치](#intellij-확장-설치-ai를-쓰지-않는-팀원-포함)를 따라 하세요. 겹침은 웹 **지금 작업 중**, IntelliJ 알림, 팀에서 설정한 디스코드 채널에서 확인합니다. 팀은 작업 기록과 파일 경로를 볼 수 있습니다. AI에 보낸 원문은 기본으로 공유하지 않으며, 원문 공유를 켠 경우에만 팀에 전송합니다.
 
 팀 저장소 맨 위에서 팀장이 보내 준 명령을 실행합니다.
 ```bash
 bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
 ```
 - `.teamai/key`(권한 600)와 `.teamai/local.json`(`serverUrl`·`webUrl`, 원문 공유 등 다른 값은 그대로)을 만들고 git 훅(`core.hooksPath=.teamai/githooks`)을 켭니다.
-- 이 컴퓨터의 `claude`·`codex`·`agy`를 찾아 할 일을 알려 줍니다(Codex는 처음 한 번 `/hooks`에서 신뢰). AI를 하나도 안 쓰면 git 훅과 IntelliJ 확장만 있으면 됩니다.
+- 이 컴퓨터의 `claude`·`codex`·`agy`를 찾아 할 일을 알려 줍니다(Codex는 처음 한 번 `/hooks`에서 신뢰). AI를 쓰지 않으면 Git 훅으로 시작할 수 있으며 IntelliJ 확장은 선택 사항입니다.
 - 기록 키로 서버(`GET /api/me`) 연결을 확인해 알려 줍니다. 실패해도 설정은 남고, 기록은 아웃박스에 쌓였다가 연결되면 보냅니다.
 - IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없고 `--server`가 있으면 `<서버>/downloads/team-ai-intellij-latest.zip`과 `.sha256` 주소·`curl -fLO` 받기 명령·`shasum -a 256 -c` 확인 명령, 그것도 없으면 저장소 안 빌드 zip, 마지막으로 팀장에게 받기).
 - 키는 화면에 끝 4글자만 보입니다. `--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
 - 맨 앞에서 bash·파이썬 3·curl·git을 확인하고, 없으면 무엇이 없고 어떻게 설치하는지 알려 주고 아무것도 쓰지 않고 멈춥니다. 중간에 실패하면 어느 단계에서 멈췄는지 보여 줍니다.
 - 파이썬은 `TEAMAI_PYTHON` → `local.json`의 `python` → `python3` → `python` → `py -3` 순서로, 실제로 돌아가는 것을 찾아(`.teamai/hooks/py.sh`) `local.json`의 `python`에 저장합니다. 모든 훅이 같은 방법으로 찾습니다.
-- 진단: `bash .teamai/setup.sh --check` — 키 끝 4글자, git 훅 경로, 파이썬, curl, 서버·웹 주소, 서버 연결, outbox에 쌓인 이벤트 수, AI 안에서 실행 중인지(`CLAUDECODE`), CRLF·실행 권한, 시험 이벤트(바뀐 파일 없는 HumanWork) 결과를 한 번에 보여 줍니다.
+- 진단: `bash .teamai/setup.sh --check` — 키 끝 4글자, git 훅 경로, 파이썬, curl, 서버·웹 주소, 서버 연결, outbox에 쌓인 이벤트 수, AI 안에서 실행 중인지(`CLAUDECODE`), CRLF·실행 권한, 시험 이벤트(`SetupCheck`) 결과를 보여 줍니다. 서버에서 진단 수신 상태에만 씁니다. 키트를 갱신하기 전에 서버가 이 형식을 지원하는지 확인하세요.
 - 시험: `bash scripts/tests/test_install.sh`, `bash .teamai/hooks/tests/test_windows_python.sh`
 
 ### Windows 팀원
@@ -142,7 +151,7 @@ bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 
 2. [python.org](https://www.python.org/downloads/)에서 Python 3을 설치합니다. 설치 첫 화면의 **'Add python.exe to PATH'**를 꼭 체크합니다.
 3. Windows **설정 → 앱 → 고급 앱 설정 → 앱 실행 별칭**에서 `python.exe`·`python3.exe`(앱 설치 관리자)를 끕니다. 켜져 있으면 Microsoft Store를 여는 가짜 `python3`가 먼저 잡힙니다(키트는 가짜를 걸러 내지만 진짜 파이썬이 있어야 합니다).
 4. Git Bash를 새로 열고 `python --version`이 나오는지 확인한 뒤, 저장소 맨 위에서 팀장이 보내 준 명령을 실행합니다.
-5. 커밋이 팀 기록에 안 보이면 `bash .teamai/setup.sh --check`를 돌려 그 결과를 팀장에게 보냅니다(키는 끝 4글자만 나옵니다).
+5. 커밋이 팀 기록에 안 보이면 `bash .teamai/setup.sh --check`를 돌려 HTTP 상태 코드, Python 버전, CRLF 안내, 아웃박스 개수만 팀장에게 보냅니다. 기록 키 끝 4글자와 전체 키, 로컬 경로, 토큰이 든 주소, 설정 명령, `.teamai/local.json`이나 아웃박스 원본은 가립니다.
 
 - 키트 셸 파일은 `.gitattributes`로 줄 끝을 LF로 고정합니다(`install-kit.sh`가 팀 저장소에도 넣음). 그래도 CRLF가 섞이면 설정 명령이 알려 주고 멈춥니다.
 - 팀장이 키트를 갱신(`bash scripts/install-kit.sh <팀 저장소>` → 커밋)한 뒤, 기존 팀원은 `git pull` 후 `bash .teamai/setup.sh`를 한 번 더 실행하면 됩니다(키·주소는 그대로, 찾은 파이썬이 저장됨).

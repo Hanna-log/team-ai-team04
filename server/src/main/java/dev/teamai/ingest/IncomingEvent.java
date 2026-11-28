@@ -19,7 +19,7 @@ import jakarta.validation.constraints.Size;
  * {@code ArchCheck}는 Stop 훅이 돌린 아키텍처 검사의 결과이며 {@code archCheck}만 쓴다.
  */
 public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
-		@NotBlank @Pattern(regexp = "SessionStart|UserPromptSubmit|PostToolUse|PostToolUseFailure|Stop|SessionEnd|HumanWork|ArchCheck") String event,
+		@NotBlank @Pattern(regexp = "SessionStart|UserPromptSubmit|PostToolUse|PostToolUseFailure|Stop|SessionEnd|HumanWork|ArchCheck|SetupCheck") String event,
 		@Size(max = 30) String agent, @NotBlank @Size(max = 100) String sessionId, Instant occurredAt,
 		@Size(max = 100) String toolName, @Size(max = 4000) String filePath, @Size(max = 4000) String testCommand,
 		@Pattern(regexp = "passed|failed") String testResult, @Size(max = 100) String source,

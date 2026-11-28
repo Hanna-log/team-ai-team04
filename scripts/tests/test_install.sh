@@ -112,7 +112,7 @@ python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.pop('pluginU
 # ---- 5. 에이전트가 없을 때, --key 없이(묻기), 다시 돌리기
 mkdir -p "$WORK/nobin"
 OUT="$(cd "$R1" && printf '\n' | TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh 2>&1)"
-check "에이전트 없음 안내" 'printf "%s" "$OUT" | grep -q "git 훅과 IntelliJ 확장만 있으면 돼요"'
+check "에이전트 없음 안내" 'printf "%s" "$OUT" | grep -q "IntelliJ 확장은 선택 사항이에요"'
 check "키 물어봄" 'printf "%s" "$OUT" | grep -q "기록 키를 붙여 넣어 주세요"'
 check "Enter면 기존 키 유지" '[ "$(cat "$R1/.teamai/key")" = "$KEY" ]'
 check "다시 돌려도 주소 유지" 'grep -q "127.0.0.1:9/web" "$R1/.teamai/local.json"'
@@ -128,7 +128,7 @@ check "키가 없으면 멈춤" '[ ! -e "$R3/.teamai/key" ] && printf "%s" "$OUT
 # ---- 6. 서버 연결 성공(가짜 서버, 임의 포트)
 PORTFILE="$WORK/port"
 python3 - "$PORTFILE" <<'PY' &
-import http.server, sys
+import http.server, json, sys
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         good = self.path == "/api/me" and self.headers.get("Authorization") == "Bearer tai_m_ANOTHERKEY000000000000000000QRST"
@@ -137,7 +137,8 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        good = self.path == "/v1/events" and b'"HumanWork"' in body and self.headers.get("Authorization") == "Bearer tai_m_ANOTHERKEY000000000000000000QRST"
+        event = json.loads(body)
+        good = self.path == "/v1/events" and event["event"] == "SetupCheck" and event["sessionId"] == "setup-check" and set(event) == {"eventId", "event", "sessionId", "occurredAt"} and self.headers.get("Authorization") == "Bearer tai_m_ANOTHERKEY000000000000000000QRST"
         self.send_response(202 if good else 400)
         self.end_headers()
     def log_message(self, *a):

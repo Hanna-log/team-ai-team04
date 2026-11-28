@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 팀원용: 이 저장소에서 team-ai를 쓰도록 한 번에 설정한다(다시 돌려도 안전).
 #   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
-#   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요). 결과를 팀장에게 보내도 돼요.
+#   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요). 공유 전에 키·주소·경로를 확인해 주세요.
 # 하는 일: 필요한 도구(bash·파이썬 3·curl·git) 확인, .teamai/key(권한 600),
 #          .teamai/local.json(serverUrl·webUrl·python, 다른 값은 유지), git 훅 켜기,
 #          이 컴퓨터의 에이전트(claude·codex·agy) 안내, 서버 연결 확인, IntelliJ 확장 안내.
@@ -155,16 +155,17 @@ if [ "$MODE" = "check" ]; then
   echo "  CRLF 셸 파일: ${CRLF_FILES:- 없음}"
   echo "  실행 권한 없는 훅: ${NOEXEC_FILES:- 없음}"
   if [ "$HAVE_PY" = 1 ] && [ -n "$CURL_BIN" ] && [ -n "$SURL" ] && [ -n "$KEYV" ]; then
-    EV="$(teamai_py -c 'import json,uuid,datetime; print(json.dumps({"eventId":str(uuid.uuid4()),"event":"HumanWork","agent":"git","sessionId":"git-human-work","occurredAt":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z","changedFiles":[]}))' 2>/dev/null)"
+    EV="$(teamai_py -c 'import json,uuid,datetime; print(json.dumps({"eventId":str(uuid.uuid4()),"event":"SetupCheck","sessionId":"setup-check","occurredAt":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z"}))' 2>/dev/null)"
     TCODE="$(printf '%s' "$EV" | curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEYV" -H "Content-Type: application/json" -X POST --data-binary @- "$SURL/v1/events" 2>/dev/null)"
     case "$TCODE" in
       2*) echo "  시험 이벤트: 보냄(HTTP $TCODE)" ;;
+      400) echo "  시험 이벤트: 실패(HTTP 400). 서버에서 새 진단 형식을 지원하는지 팀장에게 확인해 주세요." ;;
       *) echo "  시험 이벤트: 실패(${TCODE:-000})" ;;
     esac
   else
     echo "  시험 이벤트: 보내지 못함(파이썬·curl·서버 주소·키 중 없는 것이 있어요)"
   fi
-  echo "이 결과를 팀장에게 보내도 돼요(키는 끝 4글자만 보여요)."
+  echo "팀장에게 공유할 때는 기록 키 끝 4글자, 로컬 경로와 토큰이 든 주소를 가려 주세요."
   exit 0
 fi
 
@@ -287,7 +288,7 @@ if find_bin agy; then
   echo "  - Antigravity: 저장소 맨 위에서 agy를 열고 /hooks에서 team-ai 훅이 보이는지 확인해 주세요."
 fi
 if [ "$FOUND" = 0 ]; then
-  echo "  AI 에이전트가 없어요. AI를 안 쓰면 git 훅과 IntelliJ 확장만 있으면 돼요."
+  echo "  AI 에이전트가 없어요. AI를 안 쓰면 Git 훅으로 시작할 수 있어요. IntelliJ 확장은 선택 사항이에요."
 fi
 
 # 5) 서버 연결 확인(실패해도 설정은 남긴다)

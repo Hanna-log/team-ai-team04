@@ -46,6 +46,7 @@ const EVENT_LABELS: Record<string, string> = {
   PostToolUseFailure: '도구 실패',
   Stop: '응답 완료',
   SessionEnd: '세션 종료',
+  SetupCheck: '설정 진단',
   ArchCheck: '아키텍처 검사',
 };
 

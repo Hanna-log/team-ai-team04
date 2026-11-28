@@ -165,12 +165,19 @@ export function TeamManagementTab({
                   />
                 </li>
                 <li>
-                  AI를 쓰지 않는 팀원은 git 훅과 IntelliJ 확장만 있으면 됩니다. 원문 공유·세션 요약 같은 선택 설정은{' '}
+                  AI를 쓰지 않는 팀원은 Git 훅으로 시작할 수 있습니다. IntelliJ 확장은 선택 사항입니다. 원문 공유·세션 요약 같은 선택 설정은{' '}
                   <Mono>.teamai/local.json</Mono>에서 바꿉니다.
                 </li>
               </ol>
             </div>
 
+            <p className="text-sm text-muted-foreground">
+              팀원에게 아래 시작하기 링크와 설정 명령을 개인 채널로 보냅니다.
+            </p>
+            <Button type="button" variant="outline" className="self-start"
+              onClick={() => copy('invite', new URL('?tab=start', window.location.href).href)}>
+              {copiedId === 'invite' ? '링크 복사됨' : '시작하기 링크 복사'}
+            </Button>
             <PrivacyNotice compact />
           </CardContent>
         </Card>

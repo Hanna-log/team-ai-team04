@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { ConnectScreen } from './components/ConnectScreen';
+import { GettingStartedTab } from './components/GettingStartedTab';
 import { ConnectionCheckTab } from './components/ConnectionCheckTab';
 import { TeamManagementTab } from './components/TeamManagementTab';
 import { TeamTimelineTab } from './components/TeamTimelineTab';
@@ -8,7 +9,7 @@ import { PlanBoardTab } from './components/PlanBoardTab';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
-import { Activity, History, KanbanSquare, KeyRound, LogOut, Radio, ScrollText } from 'lucide-react';
+import { Activity, BookOpen, History, KanbanSquare, KeyRound, LogOut, Radio, ScrollText } from 'lucide-react';
 import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState, ErrorAlert } from './components/common';
@@ -18,10 +19,11 @@ import { Button } from '@/components/ui/button';
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team';
+type Tab = 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team';
 
 /** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
 const NAV_ITEMS: readonly NavItem<Tab>[] = [
+  { id: 'start', label: '시작하기', icon: BookOpen },
   { id: 'now', label: '지금 작업 중', icon: Radio },
   { id: 'timeline', label: '팀 기록', icon: History },
   { id: 'board', label: '계획판', icon: KanbanSquare },
@@ -30,7 +32,7 @@ const NAV_ITEMS: readonly NavItem<Tab>[] = [
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
 ];
 
-const LINKABLE_TABS: readonly Tab[] = ['now', 'board', 'rules'];
+const LINKABLE_TABS: readonly Tab[] = ['start', 'now', 'board', 'rules'];
 
 function linkedTab(): Tab | null {
   const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
@@ -70,7 +72,7 @@ export function App() {
     setMe(profile);
     setMembers(memberList);
     setConnectError(null);
-    setTab(profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : linkedTab() ?? 'timeline');
+    setTab(linkedTab() ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'timeline'));
   }, []);
 
   /** 키를 넣어 로그인한다. 키는 서버에 한 번 보내고 저장하지 않는다. */
@@ -218,6 +220,9 @@ export function App() {
       )}
       {tab === 'board' && (
         <PlanBoardTab me={me} accessKey={accessKey} members={members} onOpenSession={openSessionFromBoard} />
+      )}
+      {tab === 'start' && (
+        <GettingStartedTab key={me.member?.id ?? me.team.id} me={me} members={members} onOpenTeam={() => handleNavigate('team')} />
       )}
       {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
       {tab === 'check' &&<ConnectionCheckTab me={me} accessKey={accessKey} />}

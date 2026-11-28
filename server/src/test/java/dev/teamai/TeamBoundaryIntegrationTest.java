@@ -72,6 +72,7 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/integration-key", null),
 				// 조회: 세션·기록
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/record-status", null),
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/sessions", null),
 				new Call(HttpMethod.GET, "/api/sessions/" + bSessionRowId, null),
 				// 쓰기: 세션 요약
