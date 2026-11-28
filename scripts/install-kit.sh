@@ -122,6 +122,7 @@ merge_json ".agents/hooks.json" named
 IGNORES=".teamai/key
 .teamai/local.json
 .teamai/outbox.jsonl
+.teamai/outbox.jsonl.*
 .teamai/.outbox.lock/
 .teamai/git-state/
 .teamai/summary.log
