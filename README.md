@@ -267,6 +267,8 @@ IntelliJ IDEA **2025.3 이상**에서 겹침 경고를 보고, 저장하지 않�
 
 ## 3. 훅이 보내는 데이터 목록
 
+팀 앱의 기본 지표를 보내려면 [Spring Boot 팀 관측 송신 예제](examples/spring-boot-metrics/README.md)를 참고하세요.
+
 커밋된 `.claude/settings.json`은 Claude Code의 `PreToolUse`(`Bash` 실행 전 `.teamai/hooks/block-dangerous-git.sh` 호출)와 `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`(`.teamai/hooks/send.sh <event>` 호출) 훅을 실행합니다.
 
 ### 전송하는 필드 (`POST /v1/events`, 재전송 `POST /v1/events/batch`)

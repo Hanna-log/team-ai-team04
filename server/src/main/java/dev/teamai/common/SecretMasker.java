@@ -28,7 +28,7 @@ public final class SecretMasker {
 			new Rule(Pattern.compile("\\bAKIA[0-9A-Z]{16}\\b"), MASK),
 			new Rule(Pattern.compile("\\bxox[abprs]-[A-Za-z0-9-]{10,}"), MASK),
 			new Rule(Pattern.compile("\\bAIza[0-9A-Za-z_-]{30,}"), MASK),
-			new Rule(Pattern.compile("\\btai_[mt]_[A-Za-z0-9]{16,}"), MASK),
+			new Rule(Pattern.compile("\\btai_[mto]_[A-Za-z0-9]{16,}"), MASK),
 			// PEM 개인키 블록
 			new Rule(Pattern.compile(
 					"-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"), MASK),

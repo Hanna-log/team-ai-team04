@@ -71,6 +71,11 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/integration-key", null),
+				// 관측
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/observability", null),
+				new Call(HttpMethod.PUT, "/api/teams/" + b.id() + "/observability", Map.of("mode", "OFF")),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/observability/key", null),
+				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/observability/key", null),
 				// 조회: 세션·기록
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/record-status", null),
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/sessions", null),

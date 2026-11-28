@@ -56,3 +56,5 @@ tasks.named('test') {
 		exceptionFormat 'full'
 	}
 }
+
+sourceSets.test.java.srcDir rootProject.file('examples/spring-boot-metrics/src/main/java')

@@ -1,4 +1,6 @@
 import type {
+  ObservabilitySettings,
+  ObservabilityView,
   RuleApproval,
   RulesOverview,
   RuleVersion,
@@ -75,6 +77,22 @@ async function request<T>(path: string, options: RequestInit = {}, accessKey?: s
 }
 
 export const api = {
+  observability(teamId: string, key: string): Promise<ObservabilityView> {
+    return request(`/api/teams/${teamId}/observability`, {}, key);
+  },
+
+  configureObservability(teamId: string, settings: ObservabilitySettings, key: string): Promise<null> {
+    return request(`/api/teams/${teamId}/observability`, { method: 'PUT', body: JSON.stringify(settings) }, key);
+  },
+
+  issueObservabilityKey(teamId: string, key: string): Promise<{ key: string }> {
+    return request(`/api/teams/${teamId}/observability/key`, { method: 'POST' }, key);
+  },
+
+  revokeObservabilityKey(teamId: string, key: string): Promise<null> {
+    return request(`/api/teams/${teamId}/observability/key`, { method: 'DELETE' }, key);
+  },
+
   /** 웹 로그인: 키를 한 번 보내고, 서버가 키가 아닌 세션 토큰을 httpOnly 쿠키로 내려 준다(ADR 0013). */
   login(key: string): Promise<null> {
     return request<null>('/api/session', { method: 'POST', body: JSON.stringify({ key: key.trim() }) });

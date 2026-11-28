@@ -460,3 +460,21 @@ export interface DigestSettingInput {
   sendHour: number;
   enabled: boolean;
 }
+export interface ObservabilitySettings {
+  mode: 'OFF' | 'BASIC' | 'EXTERNAL';
+  provider?: 'GRAFANA' | 'DATADOG' | null;
+  dashboardUrl?: string | null;
+}
+
+export interface ObservabilityView {
+  enabled: boolean;
+  settings: ObservabilitySettings;
+  keyActive: boolean;
+  points: {
+    startSecond: number;
+    requests: number;
+    errors: number;
+    p95Millis: number | null;
+    p95Overflow: boolean;
+  }[];
+}

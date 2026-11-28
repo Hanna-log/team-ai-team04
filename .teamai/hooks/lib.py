@@ -48,7 +48,7 @@ MASK_RULES = [
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), MASK),
     (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), MASK),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), MASK),
-    (re.compile(r"\btai_[mt]_[A-Za-z0-9]{16,}"), MASK),
+    (re.compile(r"\btai_[mto]_[A-Za-z0-9]{16,}"), MASK),
     (
         re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
         MASK,

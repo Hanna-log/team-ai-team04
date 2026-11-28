@@ -36,6 +36,11 @@ esac
 """
 
 
+class SecretMaskingTest(unittest.TestCase):
+    def test_masks_observability_collection_key(self):
+        self.assertEqual(lib.mask("collection tai_o_" + "a" * 48), "collection [REDACTED]")
+
+
 class ArchStopTest(unittest.TestCase):
 
     def setUp(self):

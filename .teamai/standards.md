@@ -32,13 +32,14 @@
 
 ## 2. 서버 모듈 아키텍처 규칙
 
-패키지 루트는 `dev.teamai`이며 Spring Modulith로 다음 5개 모듈로 나눕니다.
+패키지 루트는 `dev.teamai`이며 Spring Modulith로 기능별 모듈을 나눕니다.
 
 1. `dev.teamai.common` — 공용 예외(`ApiException`), 비밀 마스킹(`SecretMasker`), 웹 오류 처리 및 CORS 설정. 다른 모듈에 의존하지 않는다.
 2. `dev.teamai.team` — 팀·팀원·키 관리 및 인증 해석(`TeamService`, `Caller`). `common`에만 의존한다.
 3. `dev.teamai.ingest` — 훅 이벤트 수신·저장 및 도메인 이벤트(`AgentEventRecorded`) 발행. `common`, `team`에만 의존한다.
 4. `dev.teamai.session` — `AgentEventRecorded`를 구독해 세션·바뀐 파일·테스트 실행을 집계하고 요약 저장 및 조회 API를 제공. `common`, `team`, `ingest`에만 의존한다.
 5. `dev.teamai.board` — 계획판의 작업 카드(담당자, 마감일, 건드릴 파일 범위, 상태 4가지) 만들기·옮기기·조회(`BoardService`). 담당자의 AI 세션 연결 상태는 `SessionService`로 읽는다. `common`, `team`, `session`에만 의존한다.
+6. `dev.teamai.observability` — 팀 관측 설정, 수집 전용 키, 앱의 30초 지표와 보관 기한. `common`, `team`에만 의존한다.
 
 ### 계층·경계 제약 (자동 검사)
 - `ApplicationModules.of(TeamAiServerApplication.class).verify()` 통과 필수
@@ -62,7 +63,7 @@ basePackage: dev.teamai
 - **원문 기본 비전송**: `.teamai/local.json`에 `"sharePrompts": true`(원문 공유)가 명시된 경우에만 `UserPromptSubmit`의 `prompt`(팀원이 AI에게 보낸 프롬프트만, AI의 답 제외)를 전송한다.
 - **원문 팀 단위 공유**: 원문 공유를 켜고 저장된 원문은 같은 팀의 팀원과 팀 키로 함께 조회할 수 있으며(`GET /api/sessions/{id}`), 다른 팀에는 공개하지 않는다. 원문 공유가 꺼져 있으면 원문을 전송·저장하지 않는다.
 - **이중 비밀 마스킹**: API 키 패턴(`sk-`, `ghp_`, `AKIA`, `xox*`, `AIza`, `tai_*`), JWT, `Bearer`, `password=`/`token=` 패턴, 긴 무작위 토큰, PEM 개인키는 훅 전송 전과 서버 저장 시 두 번 `[REDACTED]`로 가린다.
-- **키 해시 저장**: 팀 키(`tai_t_...`)와 기록 키(`tai_m_...`)는 발급 응답에서 단 한 번만 반환하고 DB에는 SHA-256 해시만 저장한다.
+- **키 해시 저장**: 팀 키(`tai_t_...`), 기록 키(`tai_m_...`), 수집 전용 키(`tai_o_...`)는 발급 응답에서 단 한 번만 반환하고 DB에는 SHA-256 해시만 저장한다.
 - **로컬 비밀 파일 커밋 금지**: `.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl`은 `.gitignore`에 유지한다.
 
 ## 4. 검증 기준

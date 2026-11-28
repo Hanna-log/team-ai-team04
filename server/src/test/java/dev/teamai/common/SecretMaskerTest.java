@@ -7,6 +7,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SecretMaskerTest {
 
 	@Test
+	void masksObservabilityCollectionKey() {
+		assertThat(SecretMasker.mask("수집 키 tai_o_" + "a".repeat(48))).isEqualTo("수집 키 [REDACTED]");
+	}
+
+	@Test
 	void masksKnownSecretsAndKeyValuePatterns() {
 		String raw = """
 				password=mySecret123 api_key: "sk-ant-abc1234567890123456789"
