@@ -65,7 +65,9 @@ curl -ksS -o /dev/null -w '%{http_code}\n' "$base/actuator/prometheus"  # 404
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:13000/api/user  # 인증 전 401
 ```
 
-Grafana 로그인 후 **team-ai 운영** 대시보드에서 요청률, 응답 p95, 5xx와 429 요청률, HikariCP 연결 대기 수를 확인한다. `/api/me` 같은 무해한 요청을 여러 번 보내고 두 번 이상 수집될 때까지 기다린다. 지표는 Spring 서버를 기준으로 하며 p95는 서버 시간 히스토그램의 추정치다. **서버 HTTP 오류 상태 로그** 패널에서도 이 요청의 401 기록을 확인한다. 세부 조회가 필요하면 Explore에서 Loki를 열고 아래 쿼리를 실행한다.
+Grafana 로그인 후 **team-ai 운영** 대시보드에서 메트릭 수집 상태, 5분 요청·오류 수, 응답 지연, 오류율, DB 연결 풀, JVM 힙·CPU를 본다. 메트릭 수집 상태는 Prometheus가 서버를 스크레이프할 수 있는지 보여 준다. 외부 서비스 접속은 위의 health 요청으로 확인한다. 기록 수집 API 패널은 단건과 배치를 나눠 서버 응답 지연을 보여 준다. p95·p99는 5분 히스토그램의 추정치이며, 각각 요청 20건·100건 미만인 구간은 비워 둔다. k6 클라이언트 측 결과는 실행 산출물에서 확인한다. [Google SRE 핵심 지표](https://sre.google/sre-book/monitoring-distributed-systems/#the-four-golden-signals) · [Prometheus 히스토그램](https://prometheus.io/docs/practices/histograms/)
+
+`/api/me` 같은 무해한 요청을 보내고 두 번 이상 수집될 때까지 기다린다. **HTTP 오류 상태 로그**에서 **로그 상태**를 `401`로 선택하면 해당 상태 로그를 찾을 수 있다. 세부 조회가 필요하면 Explore에서 Loki를 열고 아래 쿼리를 실행한다.
 
 ```logql
 {app="teamai", status="401"}

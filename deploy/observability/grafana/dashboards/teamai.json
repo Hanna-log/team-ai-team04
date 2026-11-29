@@ -4,23 +4,264 @@
   "schemaVersion": 39,
   "refresh": "15s",
   "time": {
-    "from": "now-30m",
+    "from": "now-1h",
     "to": "now"
   },
   "panels": [
     {
+      "id": 6,
+      "title": "메트릭 수집",
+      "description": "Prometheus가 애플리케이션 메트릭을 수집할 수 있는지 표시합니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "noValue": "수집 없음",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(up{job=\"teamai\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "요청 · 5분",
+      "description": "최근 5분의 애플리케이션 요청 수입니다. Actuator는 제외합니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m]))",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "5xx · 5분",
+      "description": "최근 5분의 애플리케이션 서버 오류 응답 수입니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"5..\"}[5m])) or on() (0 * sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m]))))",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "429 · 5분",
+      "description": "최근 5분의 요청 한도 초과 응답 수입니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"429\"}[5m])) or on() (0 * sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m]))))",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
       "id": 1,
       "title": "서버 요청률",
+      "description": "Actuator를 제외한 초당 애플리케이션 요청 수입니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "teamai-prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -29,27 +270,40 @@
         },
         "overrides": []
       },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
           "refId": "A",
           "expr": "sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval]))",
+          "instant": false,
+          "range": true,
           "legendFormat": "전체"
         }
       ]
     },
     {
       "id": 2,
-      "title": "서버 응답 p95",
+      "title": "서버 응답 지연 · p95 / p99",
+      "description": "서버 측 5분 히스토그램입니다. 같은 구간의 요청이 p95는 20건, p99는 100건 미만이면 비워 둡니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "teamai-prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -58,61 +312,97 @@
         },
         "overrides": []
       },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m]))) and on() (sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m])) >= 20)",
+          "instant": false,
+          "range": true,
           "legendFormat": "p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m]))) and on() (sum(increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[5m])) >= 100)",
+          "instant": false,
+          "range": true,
+          "legendFormat": "p99"
         }
       ]
     },
     {
       "id": 3,
-      "title": "서버 5xx와 429",
+      "title": "서버 오류율과 요청 제한",
+      "description": "전체 애플리케이션 요청 중 5xx 또는 429의 비율입니다. 요청이 없는 구간은 비워 둡니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "teamai-prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 0,
-        "y": 8
+        "y": 11
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "min": 0
+          "unit": "percent",
+          "min": 0,
+          "max": 100
         },
         "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"5..\"}[$__rate_interval])) or on() (0 * sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])))",
+          "expr": "100 * (sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"5..\"}[$__rate_interval])) or on() (0 * sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])))) / (sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])) > 0)",
+          "instant": false,
+          "range": true,
           "legendFormat": "5xx"
         },
         {
           "refId": "B",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=\"429\"}[$__rate_interval])) or on() (0 * sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])))",
+          "expr": "100 * (sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"429\"}[$__rate_interval])) or on() (0 * sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])))) / (sum(rate(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\"}[$__rate_interval])) > 0)",
+          "instant": false,
+          "range": true,
           "legendFormat": "429"
         }
       ]
     },
     {
       "id": 4,
-      "title": "DB 연결을 기다리는 요청",
+      "title": "DB 연결 풀",
+      "description": "사용 중인 연결이 최대치에 가까워지고 대기 수가 오르면 DB 연결이 병목일 수 있습니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "teamai-prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 12,
-        "y": 8
+        "y": 11
       },
       "fieldConfig": {
         "defaults": {
@@ -121,35 +411,280 @@
         },
         "overrides": []
       },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
           "refId": "A",
+          "expr": "sum(hikaricp_connections_active{job=\"teamai\"})",
+          "instant": false,
+          "range": true,
+          "legendFormat": "사용 중"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(hikaricp_connections_max{job=\"teamai\"})",
+          "instant": false,
+          "range": true,
+          "legendFormat": "최대"
+        },
+        {
+          "refId": "C",
           "expr": "sum(hikaricp_connections_pending{job=\"teamai\"})",
+          "instant": false,
+          "range": true,
           "legendFormat": "대기 중"
         }
       ]
     },
     {
+      "id": 10,
+      "title": "JVM 힙 사용량",
+      "description": "team-ai Java 프로세스가 사용하는 JVM 힙 메모리입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(jvm_memory_used_bytes{job=\"teamai\",area=\"heap\"})",
+          "instant": false,
+          "range": true,
+          "legendFormat": "사용량"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Java 프로세스 CPU",
+      "description": "Java 프로세스 CPU 사용률입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(process_cpu_usage{job=\"teamai\"})",
+          "instant": false,
+          "range": true,
+          "legendFormat": "CPU 사용률"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "기록 수집 API 응답 · p95",
+      "description": "단건과 배치의 서버 측 5분 지연입니다. 경로별 20건 미만인 구간은 비워 둡니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"teamai\",method=\"POST\",uri=~\"/v1/events(/batch)?\"}[5m]))) and on (uri) (sum by (uri) (increase(http_server_requests_seconds_count{job=\"teamai\",method=\"POST\",uri=~\"/v1/events(/batch)?\"}[5m])) >= 20)",
+          "instant": false,
+          "range": true,
+          "legendFormat": "{{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "5xx·429 발생 경로",
+      "description": "선택한 시간 범위에서 5xx·429가 많이 발생한 경로를 최대 8개 표시합니다.",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(8, sum by (method, uri, status) (increase(http_server_requests_seconds_count{job=\"teamai\",uri!~\"/actuator(/.*)?\",status=~\"5..|429\"}[$__range]))) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "method": "메서드",
+              "uri": "경로",
+              "status": "상태",
+              "Value": "건수"
+            },
+            "indexByName": {
+              "method": 0,
+              "uri": 1,
+              "status": 2,
+              "Value": 3
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": 5,
-      "title": "서버 HTTP 오류 상태 로그",
+      "title": "HTTP 오류 상태 로그",
+      "description": "위의 로그 상태로 필터링합니다. 각 줄에는 HTTP 상태와 처리 시간이 표시됩니다.",
       "type": "logs",
       "datasource": {
         "type": "loki",
         "uid": "teamai-loki"
       },
       "gridPos": {
-        "h": 10,
+        "h": 9,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "{app=\"teamai\"}",
+          "expr": "{app=\"teamai\",status=~\"${log_status:raw}\"}",
           "queryType": "range"
         }
       ]
     }
-  ]
+  ],
+  "description": "team-ai 서버의 요청, 지연, 오류와 리소스 상태를 확인하는 운영 대시보드",
+  "tags": [
+    "team-ai",
+    "운영"
+  ],
+  "timezone": "Asia/Seoul",
+  "templating": {
+    "list": [
+      {
+        "name": "log_status",
+        "label": "로그 상태",
+        "type": "custom",
+        "query": "전체 오류 : [45]..,5xx : 5..,429 : 429,401 : 401,403 : 403,404 : 404",
+        "current": {
+          "text": "전체 오류",
+          "value": "[45].."
+        },
+        "multi": false,
+        "includeAll": false,
+        "skipUrlSync": true
+      }
+    ]
+  }
 }
