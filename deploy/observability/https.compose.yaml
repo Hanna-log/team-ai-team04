@@ -1,0 +1,19 @@
+# Add after deploy/observability/compose.yaml for the operator's HTTPS site.
+services:
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Grafana.Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      TEAMAI_GRAFANA_HOST: ${TEAMAI_GRAFANA_HOST:?Set TEAMAI_GRAFANA_HOST}
+      TEAMAI_GRAFANA_GATE_PASSWORD_HASH: ${TEAMAI_GRAFANA_GATE_PASSWORD_HASH:?Set TEAMAI_GRAFANA_GATE_PASSWORD_HASH}
+      TEAMAI_GRAFANA_TLS: ${TEAMAI_GRAFANA_TLS:-auto}
+    volumes:
+      - ./observability/Grafana.Caddyfile:/etc/caddy/Grafana.Caddyfile:ro
+    networks:
+      - default
+      - grafana
+
+  grafana:
+    environment:
+      GF_SERVER_DOMAIN: ${TEAMAI_GRAFANA_HOST:?Set TEAMAI_GRAFANA_HOST}
+      GF_SERVER_ROOT_URL: https://${TEAMAI_GRAFANA_HOST}${TEAMAI_PUBLIC_PORT_SUFFIX:-}/
+      GF_SECURITY_COOKIE_SECURE: "true"

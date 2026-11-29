@@ -27,6 +27,7 @@ git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapp
   deploy/compose.prod.yaml deploy/deploy.sh deploy/ensure-env.sh deploy/healthcheck.sh deploy/backup.sh \
   deploy/server.Dockerfile deploy/web.Dockerfile deploy/postgres.Dockerfile deploy/postgres-init \
   deploy/observability/README.md deploy/observability/compose.yaml deploy/observability/prometheus.yml \
+  deploy/observability/https.compose.yaml deploy/observability/Grafana.Caddyfile \
   deploy/observability/loki.yaml deploy/observability/teamai.alloy \
   deploy/observability/grafana/dashboards/teamai.json \
   deploy/observability/grafana/provisioning/dashboards/teamai.yaml \
@@ -88,7 +89,9 @@ cd ~/"$1"
 bash deploy/ensure-env.sh "$PWD" "$2"
 
 compose=(docker compose --env-file deploy/.env -f deploy/compose.prod.yaml)
-if [[ "$3" == --with-observability ]]; then
+if grep -Eq '^TEAMAI_GRAFANA_HOST=[[:space:]]*[^[:space:]#]' deploy/.env; then
+  compose+=(-f deploy/observability/compose.yaml -f deploy/observability/https.compose.yaml)
+elif [[ "$3" == --with-observability ]]; then
   compose+=(-f deploy/observability/compose.yaml)
 else
   if ! deployed_services="$("${compose[@]}" ps --all --services --orphans)"; then

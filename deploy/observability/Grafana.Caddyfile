@@ -1,0 +1,22 @@
+import /etc/caddy/Caddyfile
+
+{$TEAMAI_GRAFANA_HOST} {
+	import tls_{$TEAMAI_GRAFANA_TLS:auto}
+	encode zstd gzip
+
+	basic_auth bcrypt "team-ai Grafana" {
+		operator {$TEAMAI_GRAFANA_GATE_PASSWORD_HASH}
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age={$TEAMAI_HSTS_MAX_AGE:300}"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+
+	reverse_proxy grafana:3000 {
+		header_up -Authorization
+	}
+}

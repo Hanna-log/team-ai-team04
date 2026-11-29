@@ -3,7 +3,7 @@
 기본 배포의 Caddy는 API와 웹을 그대로 제공하고 Actuator에서는 `/actuator/health`만 프록시한다. 관측이 필요할 때 운영자가 아래 Compose 구성을 추가한다.
 
 ```text
-브라우저 ── SSH 포워딩 ── 호스트 127.0.0.1:3000 (Grafana)
+브라우저 ── Caddy HTTPS 또는 SSH 포워딩 ── Grafana
                             ├─ Prometheus:9090 ── server:8080/actuator/prometheus
                             └─ Loki:3100 ← Alloy ← 서버 상태 로그 볼륨 (읽기 전용)
 ```
@@ -46,8 +46,9 @@ bash deploy/deploy.sh <ssh-별칭> --with-observability
 
 ## 운영자 접속과 보존
 
-- 호스트에서 Grafana 기본 포트는 루프백 TCP 3000이다. 관리 PC에서 SSH 키로 접속할 때 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 <운영자>@<호스트>`를 실행하고 `http://127.0.0.1:13000`에서 Grafana에 로그인한다. 격리 환경의 포워딩을 시험할 때는 오른쪽 포트를 13000, 왼쪽 포트를 13001로 바꾼다.
-- 별도의 관측 주소를 도입할 경우 DNS, 유효한 HTTPS 인증서, 운영자만 허용하는 인증 프록시를 모두 마련한 뒤 Grafana에 연결한다. 프록시의 연결 대상은 Grafana 하나로 제한한다.
+- `TEAMAI_GRAFANA_HOST`를 비우면 호스트 루프백 TCP 3000으로 관리한다. 관리 PC에서 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 <운영자>@<호스트>`를 실행하고 `http://127.0.0.1:13000`에서 Grafana에 로그인한다.
+- 항상 같은 HTTPS 주소에서 접속하려면 DNS가 서버를 가리키게 하고 `deploy/.env`에 별도 관측 호스트를 `TEAMAI_GRAFANA_HOST`에 따옴표 없이 넣는다. 별도의 게이트 비밀번호를 만들고 `caddy hash-password --algorithm bcrypt`에 표준 입력으로 넣어 생성한 해시를 `TEAMAI_GRAFANA_GATE_PASSWORD_HASH`에 작은따옴표로 감싸 저장한다. 일반 배포에서 이 설정을 읽고 Caddy가 HTTPS 인증서를 발급하고 갱신한다. 브라우저는 게이트 사용자 `operator` 인증과 Grafana 계정 로그인을 거친다. Grafana는 HTTPS 전용 세션 쿠키를 사용한다.
+- HTTPS 연결은 기존 Caddy의 80·443과 Grafana 전용 Docker 네트워크를 사용한다. 배포 후 메인 앱 health가 200, 공개 `/actuator/prometheus`가 404, 관측 호스트의 인증 전 응답이 401인지 확인한다.
 - Prometheus TCP 9090과 Loki TCP 3100은 별도 Compose 내부망에서 사용한다. Prometheus는 15초마다 수집하며 7일 또는 512MB 한도에 따라 오래된 블록을 제거한다. WAL과 압축 중인 블록은 이 한도를 추가로 사용한다. Grafana는 로그인한 운영자에게 두 저장소에 대한 조회를 제공한다.
 - Tomcat은 날짜별 HTTP 상태 로그에 시각, 상태 코드, 처리 시간만 기록하고 3일이 지난 파일을 정리한다. Alloy는 그 볼륨을 읽기 전용으로 마운트하고 이 형식과 일치하는 4xx·5xx 행만 Loki로 전달한다. Loki 보관 기간은 72시간이며 파일 정리와 압축 시간은 별도다. 로그 보관처는 컨테이너의 저장 상태를 유지하므로 호스트 여유 디스크를 확인한다.
 - 위치 관리용 Alloy 임시 저장소는 재시작 때 비워진다. 재시작 후에는 새 로그부터 전달하고, Loki에 들어간 로그는 보관 기간 동안 조회할 수 있다. 요청 ID, URL·쿼리, IP, 헤더·쿠키·키, 요청 본문, 예외 메시지·스택 트레이스는 상태 로그의 필드에 포함되지 않는다. 수집기는 Docker 소켓이나 앱 환경에 접근하지 않는다.

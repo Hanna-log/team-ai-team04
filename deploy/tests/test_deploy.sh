@@ -32,7 +32,7 @@ check "compose 파일이 올라감" "[ -f '$dest/deploy/compose.prod.yaml' ]"
 check "server 소스가 올라감" "[ -d '$dest/server/src' ]"
 for p in README.md compose.yaml prometheus.yml loki.yaml teamai.alloy grafana/dashboards/teamai.json \
   grafana/provisioning/dashboards/teamai.yaml grafana/provisioning/datasources/loki.yaml \
-  grafana/provisioning/datasources/prometheus.yaml; do
+  grafana/provisioning/datasources/prometheus.yaml Grafana.Caddyfile https.compose.yaml; do
   check "관측 파일이 올라감: $p" "cmp -s '$repo/deploy/observability/$p' '$dest/deploy/observability/$p'"
 done
 for p in .git node_modules web/node_modules server/build build .gradle .teamai ide/intellij/build web/dist \
@@ -102,6 +102,11 @@ if [[ "$1" == -f ]]; then
   [[ "$2" == deploy/observability/compose.yaml ]]
   model=overlay
   shift 2
+  if [[ "$1" == -f ]]; then
+    [[ "$2" == deploy/observability/https.compose.yaml ]]
+    model=https
+    shift 2
+  fi
 fi
 printf '%s %s\n' "$model" "$*" >> "$TEAMAI_TEST_COMPOSE_CALLS"
 case "$*" in
@@ -131,7 +136,7 @@ run_deploy() {
 }
 
 run_deploy default $'caddy\npostgres\nserver\ngrafana-backup' no
-check "기본 배포는 기본 Compose 검증과 배포만 실행" "grep -qx 'base config --quiet' '$tmp/default.calls' && grep -qx 'base up -d --build' '$tmp/default.calls' && ! grep -q '^overlay ' '$tmp/default.calls'"
+check "기본 배포는 기본 Compose 검증과 배포만 실행" "grep -qx 'base config --quiet' '$tmp/default.calls' && grep -qx 'base up -d --build' '$tmp/default.calls' && ! grep -Eq '^(overlay|https) ' '$tmp/default.calls'"
 
 run_deploy opt_in '' yes --with-observability
 check "명시한 운영 관측 구성으로 검증·배포·상태 확인" "grep -qx 'overlay config --quiet' '$tmp/opt_in.calls' && grep -qx 'overlay up -d --build' '$tmp/opt_in.calls' && grep -qx 'overlay ps' '$tmp/opt_in.calls'"
@@ -142,5 +147,14 @@ check "기존 관측이 있으면 기본 호출에서도 관측 구성 유지" "
 check "관측 설정이 불완전하면 배포 중단" "! run_deploy missing_setting prometheus no && grep -qx 'overlay config --quiet' '$tmp/missing_setting.calls' && ! grep -q ' up ' '$tmp/missing_setting.calls'"
 check "기존 서비스 조회가 실패하면 배포 중단" "! run_deploy failed_discovery unavailable yes && ! grep -q ' up ' '$tmp/failed_discovery.calls'"
 check "알 수 없는 옵션은 원격 실행 전 거부" "! run_deploy bad_flag '' yes --observability && [ ! -e '$tmp/bad_flag.calls' ]"
+
+{
+  sed '/^TEAMAI_GRAFANA_HOST=/d' "$dest/deploy/.env"
+  printf '\nTEAMAI_GRAFANA_HOST=observe.example.test\n'
+} > "$tmp/https.env"
+cat "$tmp/https.env" > "$dest/deploy/.env"
+
+check "Grafana 주소가 설정되면 기존 관측 서비스나 추가 옵션 없이 HTTPS 구성 적용" "run_deploy https $'caddy\npostgres\nserver' yes && grep -qx 'https config --quiet' '$tmp/https.calls' && grep -qx 'https up -d --build' '$tmp/https.calls' && grep -qx 'https ps' '$tmp/https.calls' && ! grep -Eq '^(base|overlay) up ' '$tmp/https.calls'"
+check "Grafana HTTPS 인증 설정이 불완전하면 배포 중단" "! run_deploy missing_https_auth '' no && grep -qx 'https config --quiet' '$tmp/missing_https_auth.calls' && ! grep -q ' up ' '$tmp/missing_https_auth.calls'"
 
 exit $fail
