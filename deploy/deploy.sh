@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # morca가 실행하는 배포 스크립트. 다시 돌려도 안전하다(업데이트 배포에도 쓴다).
-# 사용: TEAMAI_HOST=<주소> bash deploy/deploy.sh <ssh 별칭>
+# 사용: TEAMAI_HOST=<주소> bash deploy/deploy.sh <ssh 별칭> [--with-observability]
 #   TEAMAI_HOST는 서버에 deploy/.env가 처음 만들어질 때만 쓰인다. 그 뒤로는 서버 .env가 기준이다.
 set -euo pipefail
 
-alias_name="${1:?사용: deploy/deploy.sh <ssh 별칭>}"
+usage="사용: deploy/deploy.sh <ssh 별칭> [--with-observability]"
+alias_name="${1:?$usage}"
+observability="${2:-}"
+if [[ "$alias_name" == -* || $# -gt 2 || ( $# -eq 2 && "$observability" != --with-observability ) ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
 repo="$(cd "$(dirname "$0")/.." && pwd -P)"
 remote_dir="${TEAMAI_REMOTE_DIR:-team-ai}"
 host="${TEAMAI_HOST:-}"
@@ -20,6 +26,12 @@ git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapp
   server/build.gradle server/src/main web deploy/.env.example deploy/Caddyfile \
   deploy/compose.prod.yaml deploy/deploy.sh deploy/ensure-env.sh deploy/healthcheck.sh deploy/backup.sh \
   deploy/server.Dockerfile deploy/web.Dockerfile deploy/postgres.Dockerfile deploy/postgres-init \
+  deploy/observability/README.md deploy/observability/compose.yaml deploy/observability/prometheus.yml \
+  deploy/observability/loki.yaml deploy/observability/teamai.alloy \
+  deploy/observability/grafana/dashboards/teamai.json \
+  deploy/observability/grafana/provisioning/dashboards/teamai.yaml \
+  deploy/observability/grafana/provisioning/datasources/loki.yaml \
+  deploy/observability/grafana/provisioning/datasources/prometheus.yaml \
   > "$tmp/tracked"
 while IFS= read -r -d '' path; do
   parent="$repo/${path%/*}"
@@ -69,10 +81,33 @@ if [ -n "${TEAMAI_RSYNC_DEST:-}" ]; then
 fi
 
 echo "3/4 서버에서 .env 확인과 compose 올리기"
-ssh "$alias_name" "cd ~/$remote_dir && bash deploy/ensure-env.sh ~/$remote_dir '$host' && docker compose -f deploy/compose.prod.yaml up -d --build --remove-orphans && docker compose -f deploy/compose.prod.yaml ps"
+remote_args="$(printf '%q ' "$remote_dir" "$host" "$observability")"
+ssh "$alias_name" "bash -s -- $remote_args" <<'REMOTE'
+set -euo pipefail
+cd ~/"$1"
+bash deploy/ensure-env.sh "$PWD" "$2"
+
+compose=(docker compose --env-file deploy/.env -f deploy/compose.prod.yaml)
+if [[ "$3" == --with-observability ]]; then
+  compose+=(-f deploy/observability/compose.yaml)
+else
+  if ! deployed_services="$("${compose[@]}" ps --all --services --orphans)"; then
+    echo "기존 Compose 서비스를 확인하지 못해 배포를 중단합니다." >&2
+    exit 1
+  fi
+  if grep -qxE 'prometheus|grafana|loki|alloy' <<<"$deployed_services"; then
+    echo "기존 운영 관측 구성을 유지합니다."
+    compose+=(-f deploy/observability/compose.yaml)
+  fi
+fi
+"${compose[@]}" config --quiet
+COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --build
+"${compose[@]}" ps
+REMOTE
 
 echo "4/4 상태 확인"
-public_host="$(ssh "$alias_name" "grep -E '^TEAMAI_HOST=' ~/$remote_dir/deploy/.env | cut -d= -f2-")"
+remote_dir_arg="$(printf '%q' "$remote_dir")"
+public_host="$(ssh "$alias_name" "cd ~/$remote_dir_arg && grep -E '^TEAMAI_HOST=' deploy/.env | cut -d= -f2-")"
 url="https://$public_host/actuator/health"
 for i in $(seq 1 30); do
   if curl -fsS --max-time 5 "$url" | grep -q '"UP"'; then
@@ -82,5 +117,5 @@ for i in $(seq 1 30); do
   fi
   sleep 5
 done
-echo "실패: $url 이 150초 안에 UP이 아니에요. ssh $alias_name 'cd ~/$remote_dir && docker compose -f deploy/compose.prod.yaml logs --tail 50'로 보세요." >&2
+echo "실패: $url 이 150초 안에 UP이 아니에요. ssh $alias_name 'cd ~/$remote_dir_arg && docker compose -f deploy/compose.prod.yaml logs --tail 50'로 보세요." >&2
 exit 1

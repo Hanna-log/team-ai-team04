@@ -34,6 +34,16 @@ observe up -d --build
 
 Grafana는 `http://127.0.0.1:13000`에서 열린다. `admin`으로 로그인할 때 임시 파일의 `TEAMAI_GRAFANA_ADMIN_PASSWORD` 값을 사용한다. 등록과 익명 접속은 꺼져 있다. 환경 변수는 데이터 볼륨 최초 생성 때 초기 암호를 설정한다. 기존 볼륨의 비밀번호 변경은 Grafana에서 한다.
 
+## 운영 배포에서 활성화
+
+운영 전에 위 격리 검증을 마친다. 운영 서버의 `deploy/.env`에 별도로 생성한 `TEAMAI_GRAFANA_ADMIN_PASSWORD`를 추가한 뒤 관리 PC에서 다음 명령을 실행한다.
+
+```bash
+bash deploy/deploy.sh <ssh-별칭> --with-observability
+```
+
+이후 일반 배포도 같은 Compose 프로젝트에 있는 관측 컨테이너를 발견하면 정지 상태까지 확인해 관측 구성을 유지한다. 서비스 변경 전에 두 Compose 파일과 Grafana 비밀번호 설정을 검사한다. 이전 서비스를 정리할 때는 대상을 확인하고 별도로 진행한다.
+
 ## 운영자 접속과 보존
 
 - 호스트에서 Grafana 기본 포트는 루프백 TCP 3000이다. 관리 PC에서 SSH 키로 접속할 때 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:3000 <운영자>@<호스트>`를 실행하고 `http://127.0.0.1:13000`에서 Grafana에 로그인한다. 격리 환경의 포워딩을 시험할 때는 오른쪽 포트를 13000, 왼쪽 포트를 13001로 바꾼다.

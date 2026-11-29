@@ -16,7 +16,7 @@ services:
       - metrics
 
   prometheus:
-    image: prom/prometheus:v3.5.1
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     restart: unless-stopped
     mem_limit: 256m
     logging: *logging
@@ -32,7 +32,7 @@ services:
       - metrics
 
   grafana:
-    image: grafana/grafana:12.3.1
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     restart: unless-stopped
     mem_limit: 384m
     logging: *logging
@@ -45,6 +45,7 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     ports:
       - "127.0.0.1:${TEAMAI_GRAFANA_PORT:-3000}:3000"
     volumes:
@@ -57,7 +58,7 @@ services:
       - grafana
 
   loki:
-    image: grafana/loki:3.6.3
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     restart: unless-stopped
     mem_limit: 512m
     logging: *logging
@@ -69,7 +70,7 @@ services:
       - logs
 
   alloy:
-    image: grafana/alloy:v1.12.2
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
     restart: unless-stopped
     mem_limit: 192m
     logging: *logging

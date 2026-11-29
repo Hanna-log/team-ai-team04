@@ -6,6 +6,6 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN rm -rf node_modules/.vite dist && npm run build
 
-FROM caddy:2.10.2
+FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /web/dist /srv/web

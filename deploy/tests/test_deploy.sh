@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy.sh의 동기화 입력과 .env 만들기를 임시 폴더로 시험한다(ssh 없음).
+# deploy.sh의 동기화, .env 생성, Compose 경로를 임시 폴더와 모의 SSH로 시험한다.
 set -euo pipefail
 source_repo="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
@@ -13,6 +13,8 @@ git -C "$source_repo" ls-files -z -- .dockerignore deploy gradle gradlew setting
   rsync -a --from0 --files-from=- "$source_repo/" "$repo/"
 git -C "$repo" init -q
 git -C "$repo" add .
+printf 'fixture credential\n' > "$repo/deploy/observability/credentials.txt"
+git -C "$repo" add deploy/observability/credentials.txt
 for p in .teamai/key .teamai/local.json .teamai/rules-state.json .teamai/summary.log \
   .teamai/git-state/session.json web/.env.local web/src/scratch.tmp server/src/scratch.log deploy/access.log; do
   mkdir -p "$repo/$(dirname "$p")"
@@ -28,8 +30,13 @@ TEAMAI_RSYNC_DEST="$dest" TEAMAI_HOST=203.0.113.10 bash "$repo/deploy/deploy.sh"
 
 check "compose 파일이 올라감" "[ -f '$dest/deploy/compose.prod.yaml' ]"
 check "server 소스가 올라감" "[ -d '$dest/server/src' ]"
+for p in README.md compose.yaml prometheus.yml loki.yaml teamai.alloy grafana/dashboards/teamai.json \
+  grafana/provisioning/dashboards/teamai.yaml grafana/provisioning/datasources/loki.yaml \
+  grafana/provisioning/datasources/prometheus.yaml; do
+  check "관측 파일이 올라감: $p" "cmp -s '$repo/deploy/observability/$p' '$dest/deploy/observability/$p'"
+done
 for p in .git node_modules web/node_modules server/build build .gradle .teamai ide/intellij/build web/dist \
-  web/.env.local web/src/scratch.tmp server/src/scratch.log deploy/access.log; do
+  web/.env.local web/src/scratch.tmp server/src/scratch.log deploy/access.log deploy/observability/credentials.txt; do
   check "제외: $p" "[ ! -e '$dest/$p' ]"
 done
 check "확장 zip이 downloads에" "[ -f '$dest/deploy/downloads/team-ai-intellij-test.zip' ]"
@@ -59,5 +66,81 @@ TEAMAI_RSYNC_DEST="$dest" bash "$repo/deploy/deploy.sh" test-alias > "$tmp/out4"
 code=$?
 set -e
 check "주소 없이 처음이면 멈추고 안내(3)" "[ $code = 3 ]"
+
+mock="$tmp/bin"
+real_rsync="$(command -v rsync)"
+mkdir -p "$mock"
+cat > "$mock/ssh" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# -eq 2 && "$1" == test-alias ]]
+cd() {
+  if [[ "$1" == "$HOME/team-ai" ]]; then
+    builtin cd -- "$TEAMAI_TEST_DEPLOY_ROOT"
+  else
+    builtin cd -- "$1"
+  fi
+}
+export -f cd
+exec bash -c "$2"
+MOCK
+cat > "$mock/rsync" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+case "${!#}" in
+  test-alias:team-ai/*) exit 0 ;; # 앞선 파일 복사 시험에서 만든 배포 폴더를 재사용한다.
+esac
+exec "$TEAMAI_TEST_RSYNC" "$@"
+MOCK
+cat > "$mock/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1 $2 $3 $4 $5" == 'compose --env-file deploy/.env -f deploy/compose.prod.yaml' ]]
+shift 5
+model=base
+if [[ "$1" == -f ]]; then
+  [[ "$2" == deploy/observability/compose.yaml ]]
+  model=overlay
+  shift 2
+fi
+printf '%s %s\n' "$model" "$*" >> "$TEAMAI_TEST_COMPOSE_CALLS"
+case "$*" in
+  'ps --all --services --orphans')
+    if [[ "$TEAMAI_TEST_SERVICES" == unavailable ]]; then exit 1; fi
+    printf '%s\n' "$TEAMAI_TEST_SERVICES" ;;
+  'config --quiet') [[ "$model" == base || "$TEAMAI_TEST_GRAFANA_READY" == yes ]] ;;
+  'up -d --build') [[ "$COMPOSE_REMOVE_ORPHANS" == false ]] ;;
+  ps) ;;
+  *) exit 1 ;;
+esac
+MOCK
+cat > "$mock/curl" <<'MOCK'
+#!/usr/bin/env bash
+printf '{"status":"UP"}\n'
+MOCK
+chmod +x "$mock/ssh" "$mock/rsync" "$mock/docker" "$mock/curl"
+
+run_deploy() {
+  local scenario="$1" services="$2" grafana_ready="$3"
+  shift 3
+  PATH="$mock:$PATH" TEAMAI_RSYNC_DEST= TEAMAI_REMOTE_DIR=team-ai TEAMAI_HOST=team.example.test \
+    TEAMAI_TEST_RSYNC="$real_rsync" TEAMAI_TEST_DEPLOY_ROOT="$dest" \
+    TEAMAI_TEST_COMPOSE_CALLS="$tmp/$scenario.calls" TEAMAI_TEST_SERVICES="$services" \
+    TEAMAI_TEST_GRAFANA_READY="$grafana_ready" COMPOSE_REMOVE_ORPHANS=true \
+    bash "$repo/deploy/deploy.sh" test-alias "$@" > "$tmp/$scenario.out" 2>&1
+}
+
+run_deploy default $'caddy\npostgres\nserver\ngrafana-backup' no
+check "기본 배포는 기본 Compose 검증과 배포만 실행" "grep -qx 'base config --quiet' '$tmp/default.calls' && grep -qx 'base up -d --build' '$tmp/default.calls' && ! grep -q '^overlay ' '$tmp/default.calls'"
+
+run_deploy opt_in '' yes --with-observability
+check "명시한 운영 관측 구성으로 검증·배포·상태 확인" "grep -qx 'overlay config --quiet' '$tmp/opt_in.calls' && grep -qx 'overlay up -d --build' '$tmp/opt_in.calls' && grep -qx 'overlay ps' '$tmp/opt_in.calls'"
+
+run_deploy existing $'caddy\npostgres\nserver\nalloy' yes
+check "기존 관측이 있으면 기본 호출에서도 관측 구성 유지" "grep -qx 'base ps --all --services --orphans' '$tmp/existing.calls' && grep -qx 'overlay up -d --build' '$tmp/existing.calls' && ! grep -q '^base up ' '$tmp/existing.calls'"
+
+check "관측 설정이 불완전하면 배포 중단" "! run_deploy missing_setting prometheus no && grep -qx 'overlay config --quiet' '$tmp/missing_setting.calls' && ! grep -q ' up ' '$tmp/missing_setting.calls'"
+check "기존 서비스 조회가 실패하면 배포 중단" "! run_deploy failed_discovery unavailable yes && ! grep -q ' up ' '$tmp/failed_discovery.calls'"
+check "알 수 없는 옵션은 원격 실행 전 거부" "! run_deploy bad_flag '' yes --observability && [ ! -e '$tmp/bad_flag.calls' ]"
 
 exit $fail

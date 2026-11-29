@@ -14,7 +14,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/postgres.Dockerfile
-    image: teamai/postgres:17.6
+    image: teamai/postgres:17.12
     restart: unless-stopped
     mem_limit: 1g
     logging: *logging
@@ -48,6 +48,10 @@ services:
       TEAMAI_DB_PASSWORD: ${TEAMAI_APP_DB_PASSWORD}
       TEAMAI_OBSERVABILITY_ENABLED: "${TEAMAI_OBSERVABILITY_ENABLED:-false}"
       TEAMAI_OBSERVABILITY_SLOTS: "${TEAMAI_OBSERVABILITY_SLOTS:-3}"
+      TEAMAI_GITHUB_TEAM_ID: "${TEAMAI_GITHUB_TEAM_ID:-}"
+      TEAMAI_GITHUB_REPOSITORY: "${TEAMAI_GITHUB_REPOSITORY:-}"
+      TEAMAI_GITHUB_REPOSITORY_ID: "${TEAMAI_GITHUB_REPOSITORY_ID:-0}"
+      TEAMAI_GITHUB_TOKEN: "${TEAMAI_GITHUB_TOKEN:-}"
       TEAMAI_WEB_URL: https://${TEAMAI_HOST:?TEAMAI_HOST를 deploy/.env에 넣어 주세요}${TEAMAI_PUBLIC_PORT_SUFFIX:-}
       TEAMAI_CORS_ALLOWED_ORIGINS: https://${TEAMAI_HOST}${TEAMAI_PUBLIC_PORT_SUFFIX:-}
       TEAMAI_DIGEST_WEBHOOK_PREFIXES: ${TEAMAI_DIGEST_WEBHOOK_PREFIXES:-https://discord.com/api/webhooks/,https://discordapp.com/api/webhooks/}
