@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import type { RecordStatus } from './types';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -117,6 +118,45 @@ describe('team-ai 웹 화면', () => {
     expect(await screen.findByText(/수신 상태를 확인하지 못했습니다/)).toBeVisible();
     expect(screen.queryByText('미수신')).toBeNull();
     expect(screen.queryByText('실제 첫 기록 도착')).toBeNull();
+  });
+
+  it('최근 진단보다 오래된 실제 기록만 있으면 새 기록을 기다린다', async () => {
+    loggedIn = true;
+    const member = { id: 'member-1', name: '민수', agent: 'codex' };
+    const receipt: RecordStatus = {
+      memberId: member.id,
+      diagnosticAt: null,
+      gitAt: '2026-11-24T02:00:00Z',
+      intellijAt: '2026-11-24T02:00:00.123Z',
+      aiAt: null,
+      unknownAt: null,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({ kind: 'MEMBER', team: { id: 'team-1', name: '시작팀' }, member });
+      }
+      if (url.endsWith('/members')) return jsonResponse([member]);
+      if (url.endsWith('/record-status')) return jsonResponse([receipt]);
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '시작하기' }));
+    expect(await screen.findByText('실제 첫 기록 도착')).toBeVisible();
+    const oldGitReceipt = screen.getByText('Git', { selector: 'dt' }).parentElement?.textContent;
+
+    receipt.diagnosticAt = '2026-11-24T02:00:00.123100Z';
+    fireEvent.click(screen.getByRole('button', { name: '수신 상태 새로고침' }));
+    expect(await screen.findByText('최근 진단 이후 새 기록을 기다리는 중')).toBeVisible();
+    expect(screen.queryByText('실제 첫 기록 도착')).toBeNull();
+    expect(screen.getByText('Git', { selector: 'dt' }).parentElement?.textContent).toBe(oldGitReceipt);
+
+    receipt.aiAt = '2026-11-24T02:00:00.123200Z';
+    fireEvent.click(screen.getByRole('button', { name: '수신 상태 새로고침' }));
+    expect(await screen.findByText('실제 첫 기록 도착')).toBeVisible();
   });
 
   it('새로고침하면 쿠키로 다시 들어온다', async () => {

@@ -19,15 +19,19 @@ const SIGNALS = [
 ] as const;
 
 function Receipt({ record }: { record: RecordStatus }) {
-  const actual = record.gitAt || record.intellijAt || record.aiAt;
+  const actualReceipts = [record.gitAt, record.intellijAt, record.aiAt].filter((time) => time !== null);
+  // The API returns canonical UTC instants. Removing Z keeps fractional seconds in order.
+  const diagnosticTime = record.diagnosticAt?.replace(/Z$/, '');
+  const confirmed = actualReceipts.some((time) => !diagnosticTime || time.replace(/Z$/, '') >= diagnosticTime);
+  const unconfirmedLabel = record.unknownAt ? '실제 기록 수신 여부 판별 불가' : record.diagnosticAt ? '진단만 도착' : '미수신';
   return (
     <div className="flex flex-col items-start gap-1">
-      {actual ? (
+      {confirmed ? (
         <SignalNotice kind="check-passed" label="실제 첫 기록 도착" />
       ) : (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           <Clock aria-hidden="true" className="size-4" />
-          {record.unknownAt ? '실제 기록 수신 여부 판별 불가' : record.diagnosticAt ? '진단만 도착' : '미수신'}
+          {actualReceipts.length > 0 ? '최근 진단 이후 새 기록을 기다리는 중' : unconfirmedLabel}
         </span>
       )}
       <dl className="flex flex-wrap gap-x-4 gap-y-1">
@@ -152,7 +156,10 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
       <Card>
         <CardHeader>
           <CardTitle><h3 className="text-lg font-semibold">첫 기록 수신 확인</h3></CardTitle>
-          <CardDescription>{isMember ? '내 기록 키로 도착한 이벤트의 최신 수신 시각입니다.' : '팀원별 수신 상태와 최신 수신 시각입니다.'}</CardDescription>
+          <CardDescription>
+            {isMember ? '내 기록 키로 도착한 이벤트의 최신 수신 시각입니다.' : '팀원별 수신 상태와 최신 수신 시각입니다.'}{' '}
+            같은 기록 키를 쓰는 다른 기기의 새 기록도 반영됩니다.
+          </CardDescription>
           <CardAction>
             <Button type="button" variant="outline" disabled={status === null} onClick={() => {
               setStatus(null);
