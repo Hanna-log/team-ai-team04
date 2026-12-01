@@ -16,17 +16,22 @@
 **팀장(한 번):**
 
 1. team-ai 저장소에서 `bash scripts/install-kit.sh <팀 저장소 경로>`를 실행하고, 화면에 나온 `git add …` 명령으로 커밋해요.
-2. 웹에서 팀 키로 접속해 **팀·키 관리**에서 팀원을 추가해요. 팀원별 설정 명령이 한 번만 보이니 복사해서 그 팀원에게 개인 채널로 보내요.
+2. 웹에서 팀 키로 접속해 **팀·키 관리**에서 팀원을 추가해요. 키가 한 번만 보이니 **키 파일 받기**로 받은 파일과 설정 명령을 그 팀원에게 개인 대화로만 보내요.
 3. **시작하기 링크 복사**로 안내 주소도 함께 보내요.
 
 **팀원:**
 
 1. 키트가 들어간 브랜치를 받아요(`git pull`).
-2. 팀 저장소 맨 위 폴더에서 팀장이 보내 준 명령을 실행해요.
+2. 팀장에게 개인 대화로 받은 키 파일(`teamai-key-<이름>.txt`)을 내려받고, 팀 저장소 맨 위 폴더에서 실행해요.
 
    ```bash
-   bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key tai_m_…
+   # macOS·Linux
+   bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key-file ~/Downloads/teamai-key-<이름>.txt
+   # Windows(Git Bash)
+   bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key-file /c/Users/<사용자>/Downloads/teamai-key-<이름>.txt
    ```
+
+   끝나면 받은 키 파일을 지울지 물어요. `--delete-key-file`을 붙이면 바로 지워요. 키 문자열만 받았다면 `--key tai_m_…`도 되지만, 키가 셸 기록에 남을 수 있어 경고가 나와요.
 
 3. `bash .teamai/setup.sh --check`로 진단하고, 웹 **시작하기**에서 **수신 상태 새로고침**을 눌러요. **진단만 도착**이면 연결된 거예요.
 4. 평소처럼 커밋하거나 AI 작업을 시작하면 **실제 첫 기록 도착**이 보여요.
