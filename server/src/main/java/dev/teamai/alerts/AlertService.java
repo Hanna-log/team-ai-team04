@@ -276,7 +276,7 @@ public class AlertService implements DisposableBean {
 				|| !claim(e.teamId(), "r:" + e.versionId(), clock.instant(), ONCE)) {
 			return;
 		}
-		List<MemberInfo> others = teams.members(e.teamId())
+		List<MemberInfo> others = teams.activeMembers(e.teamId())
 			.stream()
 			.filter(m -> !m.id().equals(e.memberId()))
 			.toList();
@@ -317,7 +317,8 @@ public class AlertService implements DisposableBean {
 	}
 
 	private Map<UUID, MemberInfo> members(UUID teamId) {
-		return teams.members(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
+		// 나간 팀원은 알림 대상이 아니다(team/01).
+		return teams.activeMembers(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
 
 	private static Person person(MemberInfo m) {

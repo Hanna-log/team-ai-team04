@@ -35,8 +35,11 @@ class OverlapDetector {
 
 	private final Clock clock;
 
+	private final dev.teamai.team.TeamService teams;
+
 	OverlapDetector(WorkCardRepository cards, CardOverlapRepository overlaps, SessionService sessions,
-			Optional<Clock> clock) {
+			dev.teamai.team.TeamService teams, Optional<Clock> clock) {
+		this.teams = teams;
 		this.cards = cards;
 		this.overlaps = overlaps;
 		this.sessions = sessions;
@@ -101,9 +104,12 @@ class OverlapDetector {
 				cardHitsByMember.computeIfAbsent(card.getAssigneeId(), k -> new java.util.HashSet<>()).addAll(hit);
 			}
 		}
+		// 나간 팀원(team/01)의 직접 작업은 겹침 상대가 아니다.
+		Set<UUID> active = new java.util.HashSet<>(
+				teams.activeMembers(e.teamId()).stream().map(dev.teamai.team.MemberInfo::id).toList());
 		// 직접 작업: 같은 파일이 그 팀원의 카드 겹침으로 이미 잡혔으면(AI 훅이 보낸 파일 등) 두 번 세지 않는다.
 		sessions.recentHumanWork(e.teamId()).forEach((memberId, files) -> {
-			if (memberId.equals(e.memberId())) {
+			if (memberId.equals(e.memberId()) || !active.contains(memberId)) {
 				return;
 			}
 			Set<String> already = cardHitsByMember.getOrDefault(memberId, Set.of());

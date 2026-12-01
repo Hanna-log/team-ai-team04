@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,8 +49,11 @@ public class TeamService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
 	TeamService(TeamRepository teams, MemberRepository members, MemberKeyRepository keys,
-			WebSessionRepository webSessions, Optional<Clock> clock) {
+			WebSessionRepository webSessions, ApplicationEventPublisher events, Optional<Clock> clock) {
+		this.events = events;
 		this.teams = teams;
 		this.members = members;
 		this.keys = keys;
@@ -70,7 +74,7 @@ public class TeamService {
 		if (!AGENTS.contains(agent)) {
 			throw ApiException.badRequest("agent는 " + AGENTS + " 중 하나여야 합니다.");
 		}
-		if (members.existsByTeamIdAndName(teamId, name.strip())) {
+		if (members.existsByTeamIdAndNameAndRemovedAtIsNull(teamId, name.strip())) {
 			throw ApiException.badRequest("같은 이름의 팀원이 이미 있습니다.");
 		}
 		Member member = members.save(new Member(teamId, name.strip(), agent, clock.instant()));
@@ -83,6 +87,9 @@ public class TeamService {
 		Member member = members.findById(memberId)
 			.filter(m -> m.getTeamId().equals(teamId))
 			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		if (member.getRemovedAt() != null) {
+			throw ApiException.badRequest("나간 팀원에게는 키를 발급할 수 없습니다. 같은 이름으로 다시 추가하세요.");
+		}
 		Instant now = clock.instant();
 		keys.findByMemberIdAndRevokedAtIsNull(memberId).forEach(k -> k.revoke(now));
 		keys.flush();
@@ -90,6 +97,28 @@ public class TeamService {
 		String raw = Keys.newMemberKey();
 		keys.save(new MemberKey(memberId, Keys.hash(raw), Keys.prefix(raw), now));
 		return new TeamInfo.IssuedKey(member.getId(), member.getName(), raw, now);
+	}
+
+	/**
+	 * 팀원 내보내기(팀 키 전용, team/01). 기록 키를 모두 폐기하고 웹 세션을 끝내 바로 401이 되게 한다. 디스코드 아이디는 지우고, 지난 기록은
+	 * '나간 팀원'으로 남긴다. 맡은 카드는 {@link MemberRemoved}를 받은 board가 담당 없음으로 바꾼다. 이미 나갔으면 조용히 끝난다.
+	 */
+	@Transactional
+	public void removeMember(Caller caller, UUID teamId, UUID memberId) {
+		caller.requireTeamKey(teamId);
+		Member member = members.findById(memberId)
+			.filter(m -> m.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		Instant now = clock.instant();
+		boolean first = member.getRemovedAt() == null;
+		member.remove(now);
+		members.saveAndFlush(member);
+		keys.findByMemberIdAndRevokedAtIsNull(memberId).forEach(k -> k.revoke(now));
+		keys.flush();
+		webSessions.deleteByMemberId(memberId);
+		if (first) {
+			events.publishEvent(new MemberRemoved(teamId, memberId, now));
+		}
 	}
 
 	/** 팀 키를 다시 발급한다. 옛 팀 키는 바로 쓸 수 없고, 새 키 원문은 이 응답에서 한 번만 보인다. */
@@ -151,6 +180,12 @@ public class TeamService {
 		return new TeamInfo(team.getId(), team.getName(), team.getCreatedAt());
 	}
 
+	/** 지금 팀원만(나간 팀원 제외). 지금 작업 중·겹침·알림·@부르기 대상에 쓴다. */
+	public List<MemberInfo> activeMembers(UUID teamId) {
+		return members(teamId).stream().filter(m -> !m.removed()).toList();
+	}
+
+	/** 나간 팀원까지 모두. 지난 기록의 이름과 '나간 팀원' 표시에 쓴다. */
 	public List<MemberInfo> members(UUID teamId) {
 		List<Member> list = members.findByTeamIdOrderByCreatedAtAsc(teamId);
 		if (list.isEmpty()) {
@@ -278,7 +313,7 @@ public class TeamService {
 
 	private static MemberInfo toInfo(Member m, MemberKey key) {
 		return new MemberInfo(m.getId(), m.getTeamId(), m.getName(), m.getAgent(), m.getCreatedAt(),
-				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId());
+				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId(), m.getRemovedAt());
 	}
 
 	/** 기록 키 주인이 자기 디스코드 사용자 아이디(17~20자리 숫자)를 넣거나 지운다({@code null}·빈 값이면 지움). */

@@ -88,6 +88,14 @@ class TeamController {
 		return teams.addMember(teamId, request.name(), request.agent());
 	}
 
+	/** 팀원 내보내기(팀 키 전용). 키와 웹 로그인은 바로 401, 기록은 '나간 팀원'으로 남는다. 다시 불러도 204. */
+	@org.springframework.web.bind.annotation.DeleteMapping("/api/teams/{teamId}/members/{memberId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeMember(@PathVariable UUID teamId, @PathVariable UUID memberId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.removeMember(teams.resolve(auth), teamId, memberId);
+	}
+
 	/** 팀 키 다시 발급(팀 키 전용). 옛 팀 키는 바로 401이 된다. */
 	@PostMapping("/api/teams/{teamId}/team-key")
 	@ResponseStatus(HttpStatus.CREATED)

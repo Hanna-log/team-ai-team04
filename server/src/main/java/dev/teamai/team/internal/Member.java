@@ -31,7 +31,23 @@ public class Member {
 	@Column(name = "discord_user_id")
 	private String discordUserId;
 
+	/** 내보낸 때. 없으면 지금 팀원이다. */
+	@Column(name = "removed_at")
+	private Instant removedAt;
+
 	protected Member() {
+	}
+
+	public Instant getRemovedAt() {
+		return removedAt;
+	}
+
+	/** 내보낸다: 디스코드 아이디를 지우고 나간 때를 남긴다. 이미 나갔으면 그대로 둔다. */
+	public void remove(Instant now) {
+		if (removedAt == null) {
+			removedAt = now;
+		}
+		discordUserId = null;
 	}
 
 	public String getDiscordUserId() {

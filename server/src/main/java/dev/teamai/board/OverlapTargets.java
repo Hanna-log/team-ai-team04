@@ -15,6 +15,8 @@ import dev.teamai.board.internal.WorkCard;
 import dev.teamai.board.internal.WorkCardRepository;
 import dev.teamai.session.ActiveWork;
 import dev.teamai.session.SessionService;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamService;
 
 /**
  * 알림용: 팀원 한 명이 건드린 파일이 같은 팀 다른 팀원의 무엇과 겹치는지 찾는다. 출처(AI 세션, IDE 편집 중, 직접 커밋)와 상관없이
@@ -39,7 +41,10 @@ public class OverlapTargets {
 
 	private final SessionService sessions;
 
-	OverlapTargets(WorkCardRepository cards, SessionService sessions) {
+	private final TeamService teams;
+
+	OverlapTargets(WorkCardRepository cards, SessionService sessions, TeamService teams) {
+		this.teams = teams;
 		this.cards = cards;
 		this.sessions = sessions;
 	}
@@ -94,6 +99,9 @@ public class OverlapTargets {
 		}
 		addLoose(result, aiFiles, covered, changed, false);
 		addLoose(result, humanFiles, covered, changed, true);
+		// 나간 팀원(team/01)은 겹침 상대가 아니다.
+		Set<UUID> active = new HashSet<>(teams.activeMembers(teamId).stream().map(MemberInfo::id).toList());
+		result.removeIf(t -> !active.contains(t.memberId()));
 		return result;
 	}
 

@@ -119,7 +119,7 @@ public class CardThreadService {
 		CardComment saved = comments
 			.save(new CardComment(card.getTeamId(), cardId, caller.memberId(), clean, clock.instant()));
 		Map<UUID, MemberInfo> members = members(card.getTeamId());
-		List<UUID> called = mentioned(clean, members.values()).stream()
+		List<UUID> called = mentioned(clean, members.values().stream().filter(m -> !m.removed()).toList()).stream()
 			.map(MemberInfo::id)
 			.filter(id -> !id.equals(caller.memberId()))
 			.toList();

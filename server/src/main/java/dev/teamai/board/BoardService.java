@@ -164,7 +164,7 @@ public class BoardService {
 	 */
 	public WorkingNowView workingNow(Caller caller, UUID teamId, String path) {
 		caller.requireTeam(teamId);
-		Map<UUID, MemberInfo> members = memberMap(teamId);
+		Map<UUID, MemberInfo> members = activeMemberMap(teamId);
 		List<dev.teamai.session.ActiveWork> active = sessions.activeWork(teamId);
 		List<WorkCard> inProgress = cards.findByTeamIdAndStatus(teamId, CardStatus.IN_PROGRESS);
 		Map<UUID, WorkCard> known = new HashMap<>();
@@ -193,7 +193,7 @@ public class BoardService {
 			throw ApiException.badRequest("카드 제목을 입력해 주세요.");
 		}
 		String description = cleanDescription(input.description());
-		if (input.assigneeId() != null && memberMap(teamId).get(input.assigneeId()) == null) {
+		if (input.assigneeId() != null && activeMemberMap(teamId).get(input.assigneeId()) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
 		WorkCard card = cards.save(new WorkCard(teamId, cards.nextNumber(teamId), title, description, input.assigneeId(), input.dueDate(),
@@ -294,7 +294,7 @@ public class BoardService {
 	public CardView reassign(Caller caller, UUID cardId, UUID assigneeId) {
 		WorkCard card = lockCard(caller, cardId);
 		requireLocalCard(card);
-		if (assigneeId != null && memberMap(card.getTeamId()).get(assigneeId) == null) {
+		if (assigneeId != null && activeMemberMap(card.getTeamId()).get(assigneeId) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
 		if (assigneeId == null && card.getStatus() == CardStatus.IN_PROGRESS) {
@@ -395,6 +395,24 @@ public class BoardService {
 			throw ApiException.badRequest("카드 설명은 " + MAX_DESCRIPTION_LENGTH + "자까지 쓸 수 있습니다.");
 		}
 		return stripped;
+	}
+
+	/**
+	 * 팀원을 내보내면(team/01) 그 팀원이 맡은 카드를 담당 없음으로 바꾸고 활동에 남긴다(팀 키로 바꾼 것처럼 바꾼 사람은 비움). 같은 트랜잭션에서
+	 * 돈다.
+	 */
+	@org.springframework.context.event.EventListener
+	@Transactional
+	void on(dev.teamai.team.MemberRemoved e) {
+		for (WorkCard card : cards.findByTeamIdAndAssigneeId(e.teamId(), e.memberId())) {
+			card.assignTo(null, e.removedAt());
+			activities.save(CardActivity.assigneeChanged(e.teamId(), card.getId(), null, e.memberId(), null,
+					e.removedAt()));
+		}
+	}
+
+	private Map<UUID, MemberInfo> activeMemberMap(UUID teamId) {
+		return teams.activeMembers(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
 
 	private Map<UUID, MemberInfo> memberMap(UUID teamId) {

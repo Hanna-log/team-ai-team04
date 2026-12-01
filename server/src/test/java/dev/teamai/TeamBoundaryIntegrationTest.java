@@ -67,6 +67,7 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/members", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members", Map.of("name", "침입", "agent", "codex")),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members/" + bMember.id() + "/keys", null),
+				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/members/" + bMember.id(), null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/team-key", null),
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/integration-key", null),

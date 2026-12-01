@@ -37,4 +37,6 @@ public interface WorkCardRepository extends JpaRepository<WorkCard, UUID> {
 
 	List<WorkCard> findByTeamIdAndStatus(UUID teamId, CardStatus status);
 
+	List<WorkCard> findByTeamIdAndAssigneeId(UUID teamId, UUID assigneeId);
+
 }

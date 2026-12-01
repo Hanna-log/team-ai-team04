@@ -9,6 +9,6 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
 
 	List<Member> findByTeamIdOrderByCreatedAtAsc(UUID teamId);
 
-	boolean existsByTeamIdAndName(UUID teamId, String name);
+	boolean existsByTeamIdAndNameAndRemovedAtIsNull(UUID teamId, String name);
 
 }
