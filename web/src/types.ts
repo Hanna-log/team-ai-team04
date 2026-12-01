@@ -480,3 +480,99 @@ export interface ObservabilityView {
     p95Overflow: boolean;
   }[];
 }
+
+/** 홈(오늘) 화면 묶음 응답(`GET /api/teams/{teamId}/home`). */
+export interface HomeView {
+  viewer: { kind: 'TEAM' | 'MEMBER'; memberId: string | null; memberName: string | null };
+  memberCount: number;
+  workingCount: number;
+  people: HomePerson[];
+  overlaps: HomeOverlapLine[];
+  inbox: HomeInboxItem[];
+  myCards: HomeMyCard[];
+  records: HomeRecordRow[];
+}
+
+export interface HomePerson {
+  memberId: string;
+  name: string;
+  working: boolean;
+  kind: WorkKind | null;
+  agent: string | null;
+  /** 직접 작업의 출처: IntelliJ 편집 중(ide) 또는 git 훅(git) */
+  source: 'ide' | 'git' | null;
+  card: WorkCardRef | null;
+  file: string | null;
+  filePlanned: boolean;
+  fileCount: number;
+  overlap: boolean;
+  lastActiveAt: string | null;
+}
+
+export interface HomeOverlapLine {
+  path: string;
+  planned: boolean;
+  /** 내 작업도 이 파일을 건드리면 true */
+  mine: boolean;
+  workers: WorkingNowWorker[];
+}
+
+export type HomeInboxKind = 'MENTION' | 'RULE_APPROVAL' | 'HANDOFF';
+
+export interface HomeInboxItem {
+  kind: HomeInboxKind;
+  key: string | null;
+  at: string;
+  fromName: string | null;
+  card: WorkCardRef | null;
+  text: string;
+  versionId: string | null;
+  versionNo: number;
+  suspicious: boolean;
+  remainingCount: number;
+}
+
+export interface ReviewTodo {
+  kind: 'CHANGES_REQUESTED' | 'LINE';
+  prNumber: number | null;
+  author: string;
+  bot: boolean;
+  path: string | null;
+  line: number | null;
+  body: string;
+  at: string;
+}
+
+export interface ContextComment {
+  memberName: string;
+  createdAt: string;
+  body: string;
+}
+
+export interface HomeMyCard {
+  id: string;
+  number: number;
+  title: string;
+  status: CardStatusApi;
+  overlap: boolean;
+  lastSession: {
+    text: string | null;
+    memberName: string;
+    agent: string;
+    human: boolean;
+    active: boolean;
+    at: string;
+  } | null;
+  /** 다음 AI 세션 시작 문맥에 들어가는 것(카드 문맥과 같은 데이터) */
+  next: {
+    reviewTodos: ReviewTodo[];
+    comments: ContextComment[];
+    handoff: CardHandoff | null;
+    overlaps: { path: string; withMemberName: string; withKind: WorkKind }[];
+  };
+}
+
+export interface HomeRecordRow {
+  session: SessionItem & { archCheck?: ArchCheckResult | null };
+  card: WorkCardRef | null;
+}

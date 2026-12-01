@@ -48,6 +48,23 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
+/** 위 메뉴의 밝기 단추 하나: 지금 밝으면 '어둡게', 어두우면 '밝게'. */
+export function ThemeButton() {
+  const { theme, setTheme } = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(next)}
+      aria-label={next === 'dark' ? '어두운 화면으로' : '밝은 화면으로'}
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-sm font-medium text-foreground-2 hover:bg-accent hover:text-foreground"
+    >
+      {next === 'dark' ? <Moon aria-hidden="true" className="size-3.5" /> : <Sun aria-hidden="true" className="size-3.5" />}
+      {next === 'dark' ? '어둡게' : '밝게'}
+    </button>
+  );
+}
+
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   return (

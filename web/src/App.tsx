@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { ConnectScreen } from './components/ConnectScreen';
 import { GettingStartedTab } from './components/GettingStartedTab';
@@ -9,32 +9,52 @@ import { PlanBoardTab } from './components/PlanBoardTab';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
 import { HelpTab } from './components/HelpTab';
+import { HomeTab } from './components/HomeTab';
+import { CommandPalette, isTypingTarget, type PaletteAction } from './components/CommandPalette';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
-import { Activity, BookOpen, History, KanbanSquare, KeyRound, LifeBuoy, LogOut, Radio, ScrollText } from 'lucide-react';
+import {
+  Activity,
+  BookOpen,
+  History,
+  House,
+  KanbanSquare,
+  KeyRound,
+  LifeBuoy,
+  LogOut,
+  Plus,
+  ScrollText,
+  Search,
+  Settings,
+} from 'lucide-react';
 import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState, ErrorAlert } from './components/common';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { ThemeButton } from './theme';
+import { cn } from '@/lib/utils';
 
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help';
+type Tab = 'home' | 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help';
 
-/** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
-const NAV_ITEMS: readonly NavItem<Tab>[] = [
-  { id: 'start', label: '시작하기', icon: BookOpen },
-  { id: 'now', label: '지금 작업 중', icon: Radio },
-  { id: 'timeline', label: '팀 기록', icon: History },
-  { id: 'board', label: '계획판', icon: KanbanSquare },
-  { id: 'rules', label: '공용 규칙', icon: ScrollText },
-  { id: 'check', label: '기록 연결 확인', icon: Activity },
+/** 위 가로 메뉴 칸. 지금 작업 중(now)은 오늘에, 시작하기·기록 연결 확인·팀·키 관리는 설정에 묶인다. */
+type NavId = 'home' | 'board' | 'timeline' | 'rules' | 'help' | 'settings';
+
+const SETTINGS_TABS: readonly { id: Tab; label: string; icon: typeof KeyRound }[] = [
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
-  { id: 'help', label: '도움말·자료실', icon: LifeBuoy },
+  { id: 'check', label: '기록 연결 확인', icon: Activity },
+  { id: 'start', label: '시작하기', icon: BookOpen },
 ];
 
-const LINKABLE_TABS: readonly Tab[] = ['start', 'now', 'board', 'rules', 'help'];
+function navOf(tab: Tab): NavId {
+  if (tab === 'now') return 'home';
+  if (tab === 'start' || tab === 'check' || tab === 'team') return 'settings';
+  return tab;
+}
+
+/** `?tab=` 링크로 바로 열 수 있는 화면(IntelliJ 확장 `now`, 디스코드 알림 `board`·`rules`, 도움말 `help` 포함). */
+const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'board', 'rules', 'check', 'team', 'help'];
 
 /** 도움말 링크(`?tab=help&doc=<slug>`)가 바로 열 문서 */
 function linkedDoc(): string | null {
@@ -42,7 +62,8 @@ function linkedDoc(): string | null {
 }
 
 function linkedTab(): Tab | null {
-  const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  const t = (raw === 'settings' ? 'team' : raw) as Tab | null;
   return t && LINKABLE_TABS.includes(t) ? t : null;
 }
 
@@ -57,14 +78,20 @@ function takeLegacyKey(): string | null {
   }
 }
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+
 export function App() {
   // 키는 브라우저 어디에도 두지 않는다. 화면의 API 호출은 세션 쿠키로 들어간다(ADR 0013).
   const accessKey = '';
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
   // IntelliJ 확장(`?tab=now`)과 디스코드 알림 링크(`?tab=board`·`?tab=rules`)가 화면을 바로 연다.
-  const [tab, setTab] = useState<Tab>(() => linkedTab() ?? 'timeline');
+  const [tab, setTab] = useState<Tab>(() => linkedTab() ?? 'home');
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
+  const [focusCardNumber, setFocusCardNumber] = useState<number | null>(null);
+  const [createRequest, setCreateRequest] = useState(0);
+  const [boardKey, setBoardKey] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
   const [rulePath, setRulePath] = useState<string | null>(null);
   const [booting, setBooting] = useState<boolean>(true);
@@ -79,7 +106,7 @@ export function App() {
     setMe(profile);
     setMembers(memberList);
     setConnectError(null);
-    setTab(linkedTab() ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'timeline'));
+    setTab(linkedTab() ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'home'));
   }, []);
 
   /** 키를 넣어 로그인한다. 키는 서버에 한 번 보내고 저장하지 않는다. */
@@ -158,14 +185,16 @@ export function App() {
     }
   }
 
-  function handleNavigate(nextTab: Tab) {
-    if (nextTab !== 'timeline') {
-      setFocusSessionPk(null);
-    }
-    if (nextTab === 'rules') {
-      setRulePath(null);
-    }
+  const handleNavigate = useCallback((nextTab: Tab) => {
+    if (nextTab !== 'timeline') setFocusSessionPk(null);
+    if (nextTab === 'rules') setRulePath(null);
+    setFocusCardNumber(null);
+    setCreateRequest(0);
     setTab(nextTab);
+  }, []);
+
+  function handleNav(id: NavId) {
+    handleNavigate(id === 'settings' ? 'team' : id);
   }
 
   function openRule(path: string) {
@@ -177,6 +206,66 @@ export function App() {
     setFocusSessionPk(sessionPk);
     setTab('timeline');
   }
+
+  function openCard(cardNumber: number) {
+    setFocusCardNumber(cardNumber);
+    setBoardKey((k) => k + 1);
+    setTab('board');
+  }
+
+  const newCard = useCallback(() => {
+    setFocusCardNumber(null);
+    setTab('board');
+    setCreateRequest((n) => n + 1);
+  }, []);
+
+  // ⌘K(맥)·Ctrl+K로 빠른 이동 창, 입력 칸 밖에서 `C`로 새 카드.
+  useEffect(() => {
+    if (!me) return;
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (paletteOpen || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if ((e.key === 'c' || e.key === 'C') && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        newCard();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [me, paletteOpen, newCard]);
+
+  const pendingCount = pendingRules.filter((p) => (p.status ?? 'PENDING') === 'PENDING').length;
+
+  const navItems: readonly NavItem<NavId>[] = useMemo(
+    () => [
+      { id: 'home', label: '오늘', icon: House },
+      { id: 'board', label: '계획판', icon: KanbanSquare },
+      { id: 'timeline', label: '팀 기록', icon: History },
+      { id: 'rules', label: '공용 규칙', icon: ScrollText, count: pendingCount, countLabel: '승인 대기' },
+      { id: 'help', label: '자료실', icon: LifeBuoy },
+      { id: 'settings', label: '설정', icon: Settings },
+    ],
+    [pendingCount],
+  );
+
+  const paletteActions: PaletteAction[] = useMemo(
+    () => [
+      ...navItems.map((n) => ({
+        id: `go-${n.id}`,
+        label: n.label,
+        group: '화면 이동',
+        icon: n.icon,
+        run: () => handleNav(n.id),
+      })),
+      { id: 'new-card', label: '새 카드', group: '만들기', icon: Plus, hint: 'C', run: newCard },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navItems, newCard],
+  );
 
   if (booting) {
     return (
@@ -190,30 +279,95 @@ export function App() {
     return <ConnectScreen onConnect={loadSession} externalError={connectError} />;
   }
 
+  const shortcut = IS_MAC ? '⌘K' : 'Ctrl K';
+
   return (
     <AppShell
-      navItems={NAV_ITEMS}
-      current={tab}
-      onNavigate={handleNavigate}
-      header={
+      navItems={navItems}
+      current={navOf(tab)}
+      onNavigate={handleNav}
+      brand={
         <>
-          <strong className="font-mono text-lg">team-ai</strong>
-          <span className="truncate text-base font-medium">{me.team.name}</span>
+          <span aria-hidden="true" className="grid size-5.5 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+            T
+          </span>
+          <strong className="truncate text-base font-semibold">{me.team.name}</strong>
           <Badge variant={me.kind === 'TEAM' ? 'default' : 'secondary'}>
             {me.kind === 'TEAM' ? '팀 키' : `팀원 · ${me.member?.name ?? ''}`}
           </Badge>
         </>
       }
-      footer={
-        <Button type="button" variant="ghost" size="sm" disabled={loggingOut} onClick={handleDisconnect}>
-          <LogOut aria-hidden="true" />
-          키 변경(로그아웃)
-        </Button>
+      actions={
+        <>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label={`빠른 이동 열기 (${shortcut})`}
+            className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm text-muted-foreground hover:text-foreground sm:min-w-48"
+          >
+            <Search aria-hidden="true" className="size-3.5" />
+            <span className="hidden sm:inline">화면 이동·새 카드</span>
+            <kbd className="ml-auto rounded-sm border border-border bg-card px-1.5 font-mono text-xs">{shortcut}</kbd>
+          </button>
+          <ThemeButton />
+          <button
+            type="button"
+            onClick={newCard}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            새 카드 <kbd className="font-mono text-xs opacity-60">C</kbd>
+          </button>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={handleDisconnect}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-foreground-2 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          >
+            <LogOut aria-hidden="true" className="size-3.5" />
+            키 변경(로그아웃)
+          </button>
+        </>
       }
     >
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} />
       {logoutError && <ErrorAlert>{logoutError}</ErrorAlert>}
       {(tab === 'timeline' || tab === 'board') && (
         <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
+      )}
+      {navOf(tab) === 'settings' && (
+        <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1 border-b border-border pb-2">
+          {SETTINGS_TABS.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={tab === s.id ? 'page' : undefined}
+                onClick={() => handleNavigate(s.id)}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-base text-foreground-2 hover:bg-accent hover:text-foreground',
+                  tab === s.id && 'bg-muted font-semibold text-foreground',
+                )}
+              >
+                <Icon aria-hidden="true" className="size-3.5" />
+                {s.label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {tab === 'home' && (
+        <HomeTab
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          onOpenCard={openCard}
+          onOpenRule={openRule}
+          onOpenTimeline={() => handleNavigate('timeline')}
+          onOpenBoard={() => handleNavigate('board')}
+          onOpenWorkingNow={() => handleNavigate('now')}
+        />
       )}
       {tab === 'rules' && <RulesTab
           key={rulePath ?? ''}
@@ -226,7 +380,15 @@ export function App() {
         <TeamTimelineTab me={me} accessKey={accessKey} members={members} initialSessionPk={focusSessionPk} />
       )}
       {tab === 'board' && (
-        <PlanBoardTab me={me} accessKey={accessKey} members={members} onOpenSession={openSessionFromBoard} />
+        <PlanBoardTab
+          key={boardKey}
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          onOpenSession={openSessionFromBoard}
+          focusCardNumber={focusCardNumber}
+          createRequest={createRequest}
+        />
       )}
       {tab === 'start' && (
         <GettingStartedTab key={me.member?.id ?? me.team.id} me={me} members={members} onOpenTeam={() => handleNavigate('team')} />

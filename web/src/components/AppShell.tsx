@@ -1,68 +1,98 @@
-import type { ComponentType, ReactNode, SVGProps } from 'react';
+import { useId, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
+import { Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Separator } from '@/components/ui/separator';
-import { ThemeToggle } from '@/theme';
 
 export interface NavItem<T extends string> {
   id: T;
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
+  /** 메뉴 옆 숫자(예: 공용 규칙 승인 대기 수). 0이면 숨긴다. */
+  count?: number;
+  /** 숫자의 뜻(스크린 리더용, 예: '승인 대기') */
+  countLabel?: string;
 }
 
 interface AppShellProps<T extends string> {
-  /** 메뉴 항목. 새 화면(계획판, 공용 규칙 등)은 이 배열에 한 줄을 더해 추가한다. */
+  /** 위 가로 메뉴 항목. 새 화면은 이 배열에 한 줄을 더해 추가한다. */
   navItems: readonly NavItem<T>[];
+  /** 지금 화면이 속한 메뉴 */
   current: T;
   onNavigate: (id: T) => void;
-  /** 메뉴 위쪽 팀 정보 영역 */
-  header: ReactNode;
-  /** 메뉴 아래쪽 동작(키 변경 등) */
-  footer?: ReactNode;
+  /** 왼쪽 로고·팀 이름 */
+  brand: ReactNode;
+  /** 오른쪽 동작(검색, 밝기, 새 카드, 로그아웃 등) */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
-/** 왼쪽 메뉴 + 본문으로 된 공통 앱 틀. 좁은 화면에서는 메뉴가 위로 쌓인다. */
-export function AppShell<T extends string>({
-  navItems,
-  current,
-  onNavigate,
-  header,
-  footer,
-  children,
-}: AppShellProps<T>) {
+/** 위 가로 메뉴 + 본문으로 된 공통 앱 틀(시안 C). 좁은 화면에서는 메뉴가 '메뉴' 단추 아래로 접힌다. */
+export function AppShell<T extends string>({ navItems, current, onNavigate, brand, actions, children }: AppShellProps<T>) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+
+  function go(id: T) {
+    setOpen(false);
+    onNavigate(id);
+  }
+
+  const links = (vertical: boolean) =>
+    navItems.map((item) => {
+      const Icon = item.icon;
+      const active = item.id === current;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          aria-current={active ? 'page' : undefined}
+          onClick={() => go(item.id)}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-base font-medium whitespace-nowrap text-foreground-2 transition-colors hover:bg-accent hover:text-foreground',
+            vertical && 'w-full justify-start',
+            active && 'bg-muted font-semibold text-foreground',
+          )}
+        >
+          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          {item.label}
+          {!!item.count && item.count > 0 && (
+            <span className="rounded-full border border-signal-unapproved-rule-border bg-signal-unapproved-rule-bg px-1.5 font-mono text-xs font-semibold text-signal-unapproved-rule">
+              {item.count}
+              {item.countLabel && <span className="sr-only"> {item.countLabel}</span>}
+            </span>
+          )}
+        </button>
+      );
+    });
+
   return (
-    <div className="flex min-h-screen flex-col bg-background md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-3 border-b border-sidebar-border bg-sidebar p-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-56 md:border-r md:border-b-0">
-        <div className="flex flex-col gap-1.5 px-1">{header}</div>
-        <Separator />
-        <nav aria-label="주요 메뉴" className="flex flex-row flex-wrap gap-1 md:flex-col">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = item.id === current;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => onNavigate(item.id)}
-                className={cn(
-                  'flex h-8 items-center gap-2 rounded-md px-2 text-left text-base text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  active && 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground',
-                )}
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="flex flex-row flex-wrap items-center gap-2 md:mt-auto md:flex-col md:items-stretch">
-          <ThemeToggle />
-          {footer}
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="sticky top-0 z-30 border-b border-border bg-card">
+        <div className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-1.5 md:px-5">
+          <div className="flex min-w-0 items-center gap-2">{brand}</div>
+          <nav aria-label="주요 메뉴" className="hidden items-center gap-0.5 md:flex">
+            {links(false)}
+          </nav>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {actions}
+            <button
+              type="button"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm font-medium text-foreground-2 hover:bg-accent md:hidden"
+              aria-expanded={open}
+              aria-controls={menuId}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? <X aria-hidden="true" className="size-3.5" /> : <Menu aria-hidden="true" className="size-3.5" />}
+              메뉴
+            </button>
+          </div>
         </div>
-      </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4">{children}</div>
+        {open && (
+          <nav id={menuId} aria-label="주요 메뉴(접힘)" className="flex flex-col gap-0.5 border-t border-border px-3 py-2 md:hidden">
+            {links(true)}
+          </nav>
+        )}
+      </header>
+      <main className="min-w-0 flex-1">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-4.5 pb-7 md:px-5">{children}</div>
       </main>
     </div>
   );

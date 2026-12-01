@@ -102,6 +102,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '설정' }));
     fireEvent.click(await screen.findByRole('button', { name: '시작하기' }));
     expect(await screen.findByText('미수신')).toBeVisible();
     expect(await screen.findByRole('link', { name: 'team/repo' })).toHaveAttribute('href', 'https://github.com/team/repo');
@@ -144,6 +145,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '설정' }));
     fireEvent.click(await screen.findByRole('button', { name: '시작하기' }));
     expect(await screen.findByText('실제 첫 기록 도착')).toBeVisible();
     const oldGitReceipt = screen.getByText('Git', { selector: 'dt' }).parentElement?.textContent;
@@ -176,7 +178,7 @@ describe('team-ai 웹 화면', () => {
     expect(loginBodies).toEqual([]);
   });
 
-  it('기록 키로도 메뉴에서 도움말·자료실을 열고, ?tab=help&doc= 링크로 문서를 바로 연다', async () => {
+  it('기록 키로도 위 메뉴에서 자료실을 열고, ?tab=help&doc= 링크로 문서를 바로 연다', async () => {
     loggedIn = true;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -194,7 +196,7 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await screen.findByText('도움팀');
-    fireEvent.click(screen.getByRole('button', { name: '도움말·자료실' }));
+    fireEvent.click(screen.getByRole('button', { name: '자료실' }));
     expect(screen.getByRole('article', { name: 'team-ai 설명서' })).toBeInTheDocument();
     cleanup();
 
@@ -557,6 +559,8 @@ describe('team-ai 웹 화면', () => {
       target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    // 로그인 후 기본 화면은 오늘이다. 팀 기록은 위 메뉴에서 연다.
+    fireEvent.click(await screen.findByRole('button', { name: '팀 기록' }));
 
     await waitFor(() => {
       expect(screen.getByText('김민수 님이 공유한 원문')).toBeInTheDocument();
@@ -664,6 +668,7 @@ describe('team-ai 웹 화면', () => {
       target: { value: 'tai_m_MINSU_12345678901234567890123456' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '팀 기록' }));
 
     await waitFor(() => {
       expect(screen.getByText('김민수의 세션')).toBeInTheDocument();
@@ -807,12 +812,14 @@ describe('team-ai 웹 화면', () => {
       target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '팀 기록' }));
 
     await waitFor(() => {
       expect(screen.getByText('김민수의 세션')).toBeInTheDocument();
       expect(screen.getByText(/원문 공유가 꺼져 있어 이 세션의 원문은 저장되지 않았습니다/)).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
     fireEvent.click(screen.getByRole('button', { name: '기록 연결 확인' }));
 
     await waitFor(() => {

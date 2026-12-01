@@ -47,16 +47,27 @@ interface PlanBoardTabProps {
   accessKey: string;
   members: MemberInfo[];
   onOpenSession?: (sessionPk: string) => void;
+  /** 이 번호의 카드 대화를 열어 둔다(홈 화면의 답장·받기). 없으면 `?card=` 링크를 따른다. */
+  focusCardNumber?: number | null;
+  /** 값이 바뀔 때마다 새 카드 제목 칸으로 포커스를 옮긴다(⌘K·`C` 단축키의 새 카드). */
+  createRequest?: number;
 }
 
 /** 계획판: 작업 카드를 만들고 할 일 → 진행 중 → 리뷰 중 → 완료로 옮긴다. */
-export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoardTabProps) {
+export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardNumber, createRequest }: PlanBoardTabProps) {
   const [cards, setCards] = useState<WorkCard[]>([]);
   const [focusCard] = useState<number | null>(() => {
+    if (focusCardNumber) return focusCardNumber;
     const raw = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('card');
     const n = raw ? Number(raw) : NaN;
     return Number.isInteger(n) && n > 0 ? n : null;
   });
+  useEffect(() => {
+    if (!createRequest) return;
+    const input = document.getElementById('card-title');
+    input?.focus();
+    input?.scrollIntoView?.({ block: 'center' });
+  }, [createRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');

@@ -15,6 +15,7 @@ import type {
   IntegrationKey,
   GitHubIssue,
   GitHubIssueSettings,
+  HomeView,
   MeResponse,
   RecordStatus,
   MemberInfo,
@@ -272,6 +273,18 @@ export const api = {
   getWorkingNow(teamId: string, key: string, path?: string): Promise<WorkingNow> {
     const query = path ? `?path=${encodeURIComponent(path)}` : '';
     return request<WorkingNow>(`/api/teams/${teamId}/working-now${query}`, { method: 'GET' }, key);
+  },
+  /** 홈(오늘) 화면을 한 번에 읽는다. */
+  getHome(teamId: string, key: string): Promise<HomeView> {
+    return request<HomeView>(`/api/teams/${teamId}/home`, { method: 'GET' }, key);
+  },
+  /** '나에게 온 것' 한 줄을 처리함(기록 키만). */
+  markInboxDone(teamId: string, itemKey: string, memberKey: string): Promise<null> {
+    return request<null>(`/api/teams/${teamId}/home/done`, { method: 'POST', body: JSON.stringify({ key: itemKey }) }, memberKey);
+  },
+  /** 겹침 '알고 진행': 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다(기록 키만). */
+  continueOverlap(teamId: string, path: string, memberKey: string): Promise<{ recorded: number }> {
+    return request(`/api/teams/${teamId}/home/overlaps/continue`, { method: 'POST', body: JSON.stringify({ path }) }, memberKey);
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);
