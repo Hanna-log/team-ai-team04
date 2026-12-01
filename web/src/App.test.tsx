@@ -176,6 +176,37 @@ describe('team-ai 웹 화면', () => {
     expect(loginBodies).toEqual([]);
   });
 
+  it('기록 키로도 메뉴에서 도움말·자료실을 열고, ?tab=help&doc= 링크로 문서를 바로 연다', async () => {
+    loggedIn = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'MEMBER',
+          team: { id: 'team-1', name: '도움팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: { id: 'm1', name: '서준', agent: 'claude-code' },
+        });
+      }
+      return jsonResponse([]);
+    });
+
+    render(<App />);
+    await screen.findByText('도움팀');
+    fireEvent.click(screen.getByRole('button', { name: '도움말·자료실' }));
+    expect(screen.getByRole('article', { name: 'team-ai 설명서' })).toBeInTheDocument();
+    cleanup();
+
+    window.history.replaceState(null, '', '/?tab=help&doc=troubleshooting');
+    try {
+      render(<App />);
+      expect(await screen.findByRole('article', { name: '문제 해결' })).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('로그아웃 요청이 실패하면 오류를 보여주고 다시 시도할 수 있다', async () => {
     loggedIn = true;
     let failLogout = true;
