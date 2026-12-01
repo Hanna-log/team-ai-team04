@@ -23,7 +23,7 @@ mkdir "$tmp/source" "$tmp/downloads"
 
 # 빌드와 서버 관리에 쓰는 추적 파일만 현재 작업 트리에서 가져온다.
 git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapper \
-  server/build.gradle server/src/main web deploy/.env.example deploy/Caddyfile \
+  server/build.gradle server/src/main web docs/guide docs/design/screenshots deploy/.env.example deploy/Caddyfile \
   deploy/compose.prod.yaml deploy/deploy.sh deploy/ensure-env.sh deploy/healthcheck.sh deploy/backup.sh \
   deploy/server.Dockerfile deploy/web.Dockerfile deploy/postgres.Dockerfile deploy/postgres-init \
   deploy/observability/README.md deploy/observability/compose.yaml deploy/observability/prometheus.yml \
@@ -49,7 +49,7 @@ rsync -az --delete --include=/deploy/.env.example --exclude=/deploy/.env --exclu
   --exclude=/deploy/downloads/ --exclude=/deploy/backups/ \
   --filter='P /*' "$tmp/source/" "$dest/"
 
-echo "2/4 IntelliJ 확장 zip 올리기"
+echo "2/4 자료실 파일 올리기(IntelliJ 확장, Action 템플릿, 설명서, index.json)"
 dist="$repo/ide/intellij/build/distributions"
 zip=""
 if [[ -d "$dist" && "$(cd "$dist" && pwd -P)" == "$dist" ]]; then
@@ -69,11 +69,36 @@ if [ -n "$zip" ]; then
   cp "$tmp/downloads/$zip_name" "$tmp/downloads/team-ai-intellij-latest.zip"
   ( cd "$tmp/downloads" && shasum -a 256 -- "$zip_name" > "$zip_name.sha256" &&
     shasum -a 256 team-ai-intellij-latest.zip > team-ai-intellij-latest.zip.sha256 )
-  rsync -az "$tmp/downloads/"* "$dest/deploy/downloads/"
   echo "  $zip_name + $zip_name.sha256 + team-ai-intellij-latest.zip(.sha256)"
 else
   echo "  확장 zip이 없어요(./gradlew -p ide/intellij buildPlugin으로 먼저 만드세요). 건너뜀."
 fi
+# GitHub Action 템플릿: 추적 파일만, 아키텍처 검사는 예시 패키지로 만든 파일
+for t in teamai-pr-summary.yml teamai-review-sync.yml; do
+  if [[ -f "$repo/templates/github/$t" && ! -L "$repo/templates/github/$t" ]]; then
+    cp "$repo/templates/github/$t" "$tmp/downloads/$t"
+  fi
+done
+if [[ -f "$repo/.teamai/hooks/arch_check.py" ]]; then
+  PYTHONPATH="$repo/.teamai/hooks" python3 -c \
+    'import arch_check, sys; sys.stdout.write(arch_check.WORKFLOW.format(javaVersion="25", base="com.example.app"))' \
+    > "$tmp/downloads/teamai-arch-check.yml"
+fi
+templates_version="$(git -C "$repo" log -1 --format=%h -- templates/github .teamai/hooks/arch_check.py 2>/dev/null || true)"
+# 설명서 MD·PDF: scripts/build-guide.sh가 만든 것(ADR 0015)
+guide_dir="${TEAMAI_GUIDE_DIR:-$repo/build/guide}"
+guide_version=""
+for g in team-ai-guide.md team-ai-guide.pdf; do
+  if [[ -s "$guide_dir/$g" && ! -L "$guide_dir/$g" ]]; then
+    cp "$guide_dir/$g" "$tmp/downloads/$g"
+    guide_version="$(head -n 1 "$guide_dir/VERSION" 2>/dev/null || true)"
+  else
+    echo "  $g가 없어요(bash scripts/build-guide.sh로 먼저 만드세요). 건너뜀."
+  fi
+done
+python3 "$repo/deploy/downloads_index.py" "$tmp/downloads" \
+  --guide-version "$guide_version" --templates-version "$templates_version"
+rsync -az "$tmp/downloads/" "$dest/deploy/downloads/"
 
 if [ -n "${TEAMAI_RSYNC_DEST:-}" ]; then
   bash "${TEAMAI_RSYNC_DEST}/deploy/ensure-env.sh" "$TEAMAI_RSYNC_DEST" "$host"

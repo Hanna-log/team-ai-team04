@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
+      // 도움말은 저장소의 docs/guide와 캡처를 빌드할 때 넣는다(ADR 0015).
+      fs: { allow: ['.', '../docs/guide', '../docs/design/screenshots'] },
       proxy: {
         '/api': sameOriginProxy,
         '/v1': sameOriginProxy,

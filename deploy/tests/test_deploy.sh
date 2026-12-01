@@ -9,7 +9,8 @@ check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
 repo="$tmp/repo"
 mkdir -p "$repo"
-git -C "$source_repo" ls-files -z -- .dockerignore deploy gradle gradlew settings.gradle server web |
+git -C "$source_repo" ls-files -z -- .dockerignore deploy gradle gradlew settings.gradle server web docs/guide docs/design/screenshots \
+  templates/github/teamai-pr-summary.yml templates/github/teamai-review-sync.yml .teamai/hooks/arch_check.py |
   rsync -a --from0 --files-from=- "$source_repo/" "$repo/"
 git -C "$repo" init -q
 git -C "$repo" add .
@@ -23,6 +24,10 @@ done
 dist="$repo/ide/intellij/build/distributions"
 mkdir -p "$dist"
 printf 'extension fixture\n' > "$dist/team-ai-intellij-test.zip"
+mkdir -p "$repo/build/guide"
+printf '# guide fixture\n' > "$repo/build/guide/team-ai-guide.md"
+printf '%%PDF-1.4 fixture\n' > "$repo/build/guide/team-ai-guide.pdf"
+printf '2026-12-01\n' > "$repo/build/guide/VERSION"
 
 dest="$tmp/remote"
 mkdir -p "$dest"
@@ -43,6 +48,25 @@ check "확장 zip이 downloads에" "[ -f '$dest/deploy/downloads/team-ai-intelli
 check "확장 체크섬이 함께 올라가고 맞음" "(cd '$dest/deploy/downloads' && shasum -a 256 -c team-ai-intellij-test.zip.sha256 team-ai-intellij-latest.zip.sha256 > /dev/null)"
 check "latest zip 이름과 내용 유지" "cmp -s '$dist/team-ai-intellij-test.zip' '$dest/deploy/downloads/team-ai-intellij-latest.zip'"
 check "동기화 중 만든 파일은 빌드 폴더에 남기지 않음" "[ ! -e '$dist/team-ai-intellij-latest.zip' ] && [ ! -e '$dist/team-ai-intellij-test.zip.sha256' ]"
+dl="$dest/deploy/downloads"
+for f in team-ai-guide.md team-ai-guide.pdf teamai-pr-summary.yml teamai-review-sync.yml teamai-arch-check.yml; do
+  check "자료실 파일과 체크섬: $f" "[ -s '$dl/$f' ] && (cd '$dl' && shasum -a 256 -c '$f.sha256' > /dev/null)"
+done
+check "아키텍처 검사 예시는 예시 패키지로 만듦" "grep -q 'com.example.app.architecture' '$dl/teamai-arch-check.yml'"
+check "자료실 목록 index.json의 크기·체크섬이 파일과 맞음" "python3 - '$dl' <<'PY'
+import hashlib, json, os, sys
+d = sys.argv[1]
+items = json.load(open(os.path.join(d, 'index.json')))['items']
+names = [i['file'] for i in items]
+assert names[0] == 'team-ai-intellij-latest.zip', names
+assert {'team-ai-intellij-test.zip', 'team-ai-guide.pdf', 'team-ai-guide.md', 'teamai-pr-summary.yml'} <= set(names), names
+for i in items:
+    p = os.path.join(d, i['file'])
+    assert i['size'] == os.path.getsize(p) and i['sha256'] == hashlib.sha256(open(p, 'rb').read()).hexdigest(), i
+    assert i['name'] and i['checksumFile'] == i['file'] + '.sha256'
+by = {i['file']: i for i in items}
+assert by['team-ai-intellij-latest.zip']['version'] == 'test' and by['team-ai-guide.pdf']['version'] == '2026-12-01'
+PY"
 check ".env 생성" "[ -f '$dest/deploy/.env' ]"
 check ".env 권한 600" "[ \"\$(stat -f %Lp '$dest/deploy/.env' 2>/dev/null || stat -c %a '$dest/deploy/.env')\" = 600 ]"
 check "비밀번호 32자" "grep -Eq '^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$' '$dest/deploy/.env'"

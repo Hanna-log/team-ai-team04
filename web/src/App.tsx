@@ -8,8 +8,9 @@ import { TeamTimelineTab } from './components/TeamTimelineTab';
 import { PlanBoardTab } from './components/PlanBoardTab';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
+import { HelpTab } from './components/HelpTab';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
-import { Activity, BookOpen, History, KanbanSquare, KeyRound, LogOut, Radio, ScrollText } from 'lucide-react';
+import { Activity, BookOpen, History, KanbanSquare, KeyRound, LifeBuoy, LogOut, Radio, ScrollText } from 'lucide-react';
 import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState, ErrorAlert } from './components/common';
@@ -19,7 +20,7 @@ import { Button } from '@/components/ui/button';
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team';
+type Tab = 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help';
 
 /** 왼쪽 메뉴. 계획판·공용 규칙 화면은 Tab에 id를 더하고 이 배열에 한 줄을 추가한다. */
 const NAV_ITEMS: readonly NavItem<Tab>[] = [
@@ -30,9 +31,15 @@ const NAV_ITEMS: readonly NavItem<Tab>[] = [
   { id: 'rules', label: '공용 규칙', icon: ScrollText },
   { id: 'check', label: '기록 연결 확인', icon: Activity },
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
+  { id: 'help', label: '도움말·자료실', icon: LifeBuoy },
 ];
 
-const LINKABLE_TABS: readonly Tab[] = ['start', 'now', 'board', 'rules'];
+const LINKABLE_TABS: readonly Tab[] = ['start', 'now', 'board', 'rules', 'help'];
+
+/** 도움말 링크(`?tab=help&doc=<slug>`)가 바로 열 문서 */
+function linkedDoc(): string | null {
+  return new URLSearchParams(window.location.search).get('doc');
+}
 
 function linkedTab(): Tab | null {
   const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
@@ -225,6 +232,7 @@ export function App() {
         <GettingStartedTab key={me.member?.id ?? me.team.id} me={me} members={members} onOpenTeam={() => handleNavigate('team')} />
       )}
       {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
+      {tab === 'help' && <HelpTab initialDoc={linkedDoc()} />}
       {tab === 'check' &&<ConnectionCheckTab me={me} accessKey={accessKey} />}
       {tab === 'team' && (
         <TeamManagementTab

@@ -44,6 +44,7 @@ npm run dev
 - 화면 목록(왼쪽 메뉴):
   - **지금 작업 중**: 누가 어떤 파일을 지금 건드리는지(AI 세션·직접 작업·카드 예정 범위) 팀원별·파일별로 보고, 파일 경로로 "이 파일 지금 고쳐도 되나?"를 찾습니다. 30초마다 새로 불러옵니다. (`GET /api/teams/{teamId}/working-now?path=`)
   - **시작하기**, **팀 기록**, **계획판**, **공용 규칙**, **기록 연결 확인**, **팀·키 관리**
+  - **도움말·자료실**: 팀원용 설명서(원본 `docs/guide/`)와 내려받기 목록(`/downloads/index.json`). `?tab=help&doc=<slug>`로 바로 열립니다([ADR 0015](docs/adr/0015-guide-single-source-pdf.md)).
 
 ### 4) 빌드 및 테스트
 ```bash
@@ -71,6 +72,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
 1. **주소 정하기**: 도메인(`team.example.xyz`), DuckDNS(`myteam.duckdns.org`), 또는 IP 그대로. 도메인·DuckDNS는 A 레코드를 서버 공인 IP로 맞춘다. IP면 Let's Encrypt 6일짜리 IP 인증서(shortlived)를 Caddy가 자동으로 받고 갱신한다.
 2. **오라클 콘솔에서 80·443 열기**: VCN 보안 목록(또는 NSG)에 TCP 80·443(HTTP/3을 쓰려면 UDP 443) 인바운드를 추가하고, 서버의 iptables에도 연다(`sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT` 후 `sudo netfilter-persistent save`). Postgres·서버 포트는 열지 않는다.
 3. **확장 zip 만들기(이 컴퓨터)**: `./gradlew -p ide/intellij buildPlugin` — 최신 `team-ai-intellij-*.zip`이 `https://<주소>/downloads/`에 올라간다.
+   - **설명서 MD·PDF 만들기(이 컴퓨터)**: `bash scripts/build-guide.sh` — Chrome headless로 `build/guide/team-ai-guide.pdf`를 만들고, 배포가 `/downloads/`에 올리며 `index.json`·`.sha256`을 함께 만든다. 시험: `bash scripts/tests/test_guide.sh`
 4. **배포**: `TEAMAI_HOST=<주소> bash deploy/deploy.sh <ssh 별칭>`
    - 저장소를 서버 `~/team-ai`에 rsync로 올리고(키·local.json·빌드 결과 제외), 서버에 `deploy/.env`가 없으면 `.env.example`로 만들며 DB 비밀번호 두 개를 무작위로 채운다(출력 안 함). IP면 `TEAMAI_TLS=ip`.
    - `docker compose -f deploy/compose.prod.yaml up -d --build` 뒤 `https://<주소>/actuator/health`가 UP인지 알려 준다. 업데이트 배포도 같은 명령이다.
