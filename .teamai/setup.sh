@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 팀원용: 이 저장소에서 team-ai를 쓰도록 한 번에 설정한다(다시 돌려도 안전).
-#   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
+#   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file <웹에서 받은 키 파일> [--delete-key-file]
+#   (--key <기록 키>도 되지만 키가 셸 기록에 남을 수 있어요)
 #   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요). 공유 전에 키·주소·경로를 확인해 주세요.
 # 하는 일: 필요한 도구(bash·파이썬 3·curl·git) 확인, .teamai/key(권한 600),
 #          .teamai/local.json(serverUrl·webUrl·python, 다른 값은 유지), git 훅 켜기,
@@ -19,6 +20,10 @@ trap 'rc=$?; echo "✗ 설정이 \"$STEP\" 단계에서 멈췄어요(종료 코�
 SERVER=""
 WEB=""
 KEY=""
+KEY_FROM_ARG=0
+KEY_SRC=""
+KEY_SRC_GIVEN=0
+DELETE_KEY_SRC=0
 MODE="setup"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,11 +31,16 @@ while [ $# -gt 0 ]; do
     --server=*) SERVER="${1#*=}"; shift ;;
     --web) WEB="${2:-}"; shift 2 ;;
     --web=*) WEB="${1#*=}"; shift ;;
-    --key) KEY="${2:-}"; shift 2 ;;
-    --key=*) KEY="${1#*=}"; shift ;;
+    --key) KEY="${2:-}"; KEY_FROM_ARG=1; shift 2 ;;
+    --key=*) KEY="${1#*=}"; KEY_FROM_ARG=1; shift ;;
+    --key-file) KEY_SRC="${2:-}"; KEY_SRC_GIVEN=1; shift 2 ;;
+    --key-file=*) KEY_SRC="${1#*=}"; KEY_SRC_GIVEN=1; shift ;;
+    --delete-key-file) DELETE_KEY_SRC=1; shift ;;
     --check) MODE="check"; shift ;;
     -h|--help)
-      echo "사용법: bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>"
+      echo "사용법: bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file <받은 키 파일>"
+      echo "        --delete-key-file   설정이 끝나면 받은 키 파일을 지워요"
+      echo "        --key <기록 키>     대안(키가 셸 기록에 남을 수 있어요)"
       echo "        bash .teamai/setup.sh --check   (설정 진단)"
       exit 0 ;;
     *) echo "모르는 옵션이에요: $1" >&2; exit 2 ;;
@@ -187,6 +197,73 @@ fi
 
 # 1) 기록 키
 STEP="기록 키 저장"
+# 키 파일 경로: ~, Windows 경로(C:\Users\..., C:/..., /c/Users/...)를 이 셸에서 열 수 있는 경로로 바꾼다.
+# TEAMAI_DRIVE_ROOT는 시험용(드라이브 /c 대신 쓸 폴더).
+resolve_key_path() {
+  p="$1"
+  case "$p" in
+    "~") p="$HOME" ;;
+    "~/"*|"~\\"*) p="$HOME/${p#\~?}" ;;
+  esac
+  case "$p" in
+    [A-Za-z]:[\\/]*|[A-Za-z]:)
+      if command -v cygpath >/dev/null 2>&1 && [ -z "${TEAMAI_DRIVE_ROOT:-}" ]; then
+        p="$(cygpath -u "$p")"
+      else
+        drive="$(printf '%s' "${p%%:*}" | tr 'A-Z' 'a-z')"
+        rest="${p#?:}"
+        rest="${rest//\\//}"
+        p="/$drive$rest"
+      fi ;;
+  esac
+  case "$p" in
+    /[A-Za-z]/*)
+      if [ -n "${TEAMAI_DRIVE_ROOT:-}" ] && [ ! -e "$p" ]; then p="${TEAMAI_DRIVE_ROOT%/}$p"; fi ;;
+  esac
+  printf '%s' "$p"
+}
+if [ "$KEY_SRC_GIVEN" = 1 ]; then
+  if [ "$KEY_FROM_ARG" = 1 ]; then
+    echo "--key와 --key-file 중 하나만 써 주세요(--key-file을 권해요)." >&2
+    exit 2
+  fi
+  if [ -z "$KEY_SRC" ]; then
+    echo "✗ --key-file 뒤에 키 파일 경로를 적어 주세요. 예: --key-file ~/Downloads/teamai-key-이름.txt" >&2
+    exit 2
+  fi
+  KEY_SRC="$(resolve_key_path "$KEY_SRC")"
+  if [ ! -f "$KEY_SRC" ]; then
+    echo "✗ 키 파일을 찾지 못했어요: $KEY_SRC" >&2
+    echo "  웹 팀·키 관리에서 받은 teamai-key-<이름>.txt가 어디 있는지 확인하고 그 경로를 --key-file에 넣어 주세요." >&2
+    echo "  경로에 빈칸이 있으면 따옴표로 감싸요. Windows Git Bash는 /c/Users/<이름>/Downloads/... 처럼 적어요." >&2
+    exit 2
+  fi
+  KEY_LINE=""
+  IFS= read -r KEY_LINE < "$KEY_SRC" || true
+  KEY_LINE="${KEY_LINE#$'\xef\xbb\xbf'}"
+  KEY="$(printf '%s' "$KEY_LINE" | tr -d '[:space:]')"
+  if [ -z "$KEY" ]; then
+    echo "✗ 키 파일이 비어 있어요: $KEY_SRC" >&2
+    echo "  웹 팀·키 관리에서 키를 다시 발급하고 '키 파일 받기'로 새로 받아 주세요." >&2
+    exit 2
+  fi
+  case "$KEY" in
+    tai_t_*)
+      echo "✗ 이 파일에는 팀 키(tai_t_…$(tail4 "$KEY"))가 들어 있어요. 팀원 기록 키(tai_m_)가 든 파일을 받아 주세요." >&2
+      exit 2 ;;
+    tai_m_*)
+      if [ "${#KEY}" -lt 10 ] || printf '%s' "$KEY" | grep -q '[^A-Za-z0-9_-]'; then
+        echo "✗ 키 파일의 첫 줄이 기록 키 모양이 아니에요(…$(tail4 "$KEY")). 파일을 고치지 말고 웹에서 다시 받아 주세요." >&2
+        exit 2
+      fi ;;
+    *)
+      echo "✗ 키 파일의 첫 줄이 기록 키(tai_m_로 시작) 모양이 아니에요. 웹 팀·키 관리에서 받은 파일이 맞는지 확인해 주세요." >&2
+      exit 2 ;;
+  esac
+  echo "✓ 키 파일에서 기록 키를 읽었어요(…$(tail4 "$KEY"))."
+elif [ "$KEY_FROM_ARG" = 1 ]; then
+  echo "! --key로 넣은 키는 셸 기록에 남을 수 있어요. --key-file을 권해요."
+fi
 if [ -z "$KEY" ]; then
   HAVE=""
   if [ -s "$KEY_FILE" ]; then HAVE="$(head -n1 "$KEY_FILE" | tr -d '[:space:]')"; fi
@@ -207,7 +284,7 @@ if [ -z "$KEY" ]; then
 fi
 KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
 if [ -z "$KEY" ]; then
-  echo "기록 키가 없어요. 웹 팀·키 관리에서 받은 키를 --key로 넣어 주세요." >&2
+  echo "기록 키가 없어요. 웹 팀·키 관리에서 '키 파일 받기'로 받은 파일을 --key-file로 넣어 주세요." >&2
   exit 2
 fi
 case "$KEY" in
@@ -322,5 +399,24 @@ else
 fi
 echo "  설치 전 확인: shasum -a 256 -c <zip 이름>.sha256 (Linux·Windows Git Bash는 sha256sum -c) → '<zip 이름>: OK'가 나와야 해요."
 echo "  Settings → Plugins → ⚙ → Install Plugin from Disk…로 zip을 고르고 IDE를 다시 시작해요. 따로 설정할 것은 없어요."
+
+# 7) 받은 키 파일 지우기(키는 .teamai/key에 저장했으니 받은 파일은 필요 없다)
+STEP="받은 키 파일 정리"
+if [ "$KEY_SRC_GIVEN" = 1 ] && [ -f "$KEY_SRC" ]; then
+  echo
+  DEL="$DELETE_KEY_SRC"
+  if [ "$DEL" != 1 ] && [ -t 0 ]; then
+    printf '받은 키 파일을 지울까요? [y/N] '
+    ANS=""
+    IFS= read -r ANS || true
+    case "$ANS" in y|Y|yes|YES|예|네) DEL=1 ;; esac
+  fi
+  if [ "$DEL" = 1 ]; then
+    rm -f -- "$KEY_SRC"
+    echo "✓ 받은 키 파일을 지웠어요: $KEY_SRC"
+  else
+    echo "! 받은 키 파일을 지워 주세요: $KEY_SRC (키는 이미 .teamai/key에 저장했어요)"
+  fi
+fi
 echo
 echo "끝났어요. 다시 실행해도 안전해요. 문제가 있으면: bash .teamai/setup.sh --check"

@@ -231,5 +231,64 @@ check "--check 시험 이벤트" 'printf "%s" "$OUT" | grep -q "시험 이벤트
 OUT="$(cd "$W4" && PATH="$WORK/store:$WORK/py2:$SYS" bash .teamai/setup.sh --check 2>&1)"; RC=$?
 check "--check 파이썬 없어도 진단" '[ "$RC" = 0 ] && printf "%s" "$OUT" | grep -q "파이썬: 없음" && printf "%s" "$OUT" | grep -q "기록 키: 없음"'
 
+# ---- 8. --key-file (가짜 키만 쓴다)
+K1="$(new_repo keyfile)"
+bash "$KIT/scripts/install-kit.sh" "$K1" >/dev/null 2>&1
+FKEY="tai_m_FAKEFILEKEY0000000000000000LMNO"
+DL="$WORK/Downloads"; mkdir -p "$DL"
+runk() { (cd "$K1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 "$@" 2>&1 </dev/null); }
+printf '%s\n' "$FKEY" > "$DL/teamai-key-tester.txt"
+OUT="$(runk --key-file "$DL/teamai-key-tester.txt")"; RC=$?
+check "키 파일 정상" '[ "$RC" = 0 ] && [ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+check "키 파일: 끝 4글자만" 'printf "%s" "$OUT" | grep -q "…LMNO" && ! printf "%s" "$OUT" | grep -q "FAKEFILEKEY"'
+check "키 파일: 대화형 아니면 묻지 않고 안내" '! printf "%s" "$OUT" | grep -q "지울까요" && printf "%s" "$OUT" | grep -q "받은 키 파일을 지워 주세요" && [ -f "$DL/teamai-key-tester.txt" ]'
+check "키 파일: --key 경고 없음" '! printf "%s" "$OUT" | grep -q "셸 기록에 남을 수"'
+printf '  %s  \r\nsecond\r\n' "$FKEY" > "$DL/crlf.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(runk --key-file "$DL/crlf.txt")"
+check "키 파일: CRLF·앞뒤 공백" '[ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+printf '\xef\xbb\xbf%s' "$FKEY" > "$DL/bom.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(runk --key-file "$DL/bom.txt")"
+check "키 파일: BOM·줄바꿈 없음" '[ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+: > "$DL/empty.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(runk --key-file "$DL/empty.txt")"; RC=$?
+check "키 파일: 빈 파일 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "키 파일이 비어 있어요" && [ ! -e "$K1/.teamai/key" ]'
+OUT="$(runk --key-file "$DL/nothere.txt")"; RC=$?
+check "키 파일: 없는 파일 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "키 파일을 찾지 못했어요" && [ ! -e "$K1/.teamai/key" ]'
+printf 'hello world\n' > "$DL/bad.txt"
+OUT="$(runk --key-file "$DL/bad.txt")"; RC=$?
+check "키 파일: 모양 틀림 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "기록 키(tai_m_로 시작) 모양이 아니에요" && [ ! -e "$K1/.teamai/key" ]'
+printf 'tai_t_FAKETEAMKEY000000000000ABCD\n' > "$DL/team.txt"
+OUT="$(runk --key-file "$DL/team.txt")"; RC=$?
+check "키 파일: 팀 키 거절" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "팀 키" && ! printf "%s" "$OUT" | grep -q "FAKETEAMKEY"'
+printf 'tai_m_ab$cd!efgh\n' > "$DL/odd.txt"
+OUT="$(runk --key-file "$DL/odd.txt")"; RC=$?
+check "키 파일: 이상한 글자 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "기록 키 모양이 아니에요"'
+printf '%s\n' "$FKEY" > "$DL/teamai-key-김승호.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(runk --key-file "$DL/teamai-key-김승호.txt")"; RC=$?
+check "키 파일: 한글 파일 이름" '[ "$RC" = 0 ] && [ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+HOMEK="$WORK/home"; mkdir -p "$HOMEK/Downloads"
+printf '%s\n' "$FKEY" > "$HOMEK/Downloads/teamai-key-t.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(cd "$K1" && HOME="$HOMEK" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key-file '~/Downloads/teamai-key-t.txt' 2>&1 </dev/null)"
+check "키 파일: ~ 경로" '[ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+DRIVE="$WORK/drive"; mkdir -p "$DRIVE/c/Users/승호/Downloads"
+printf '%s\r\n' "$FKEY" > "$DRIVE/c/Users/승호/Downloads/teamai-key-승호.txt"
+rm -f "$K1/.teamai/key"
+OUT="$(cd "$K1" && TEAMAI_DRIVE_ROOT="$DRIVE" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key-file '/c/Users/승호/Downloads/teamai-key-승호.txt' 2>&1 </dev/null)"
+check "키 파일: /c/Users 경로" '[ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+rm -f "$K1/.teamai/key"
+OUT="$(cd "$K1" && TEAMAI_DRIVE_ROOT="$DRIVE" TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server http://127.0.0.1:9 --key-file 'C:\Users\승호\Downloads\teamai-key-승호.txt' 2>&1 </dev/null)"
+check "키 파일: C:\\Users 경로" '[ "$(cat "$K1/.teamai/key")" = "$FKEY" ]'
+OUT="$(runk --key-file "$DL/teamai-key-tester.txt" --delete-key-file)"; RC=$?
+check "--delete-key-file 지움" '[ "$RC" = 0 ] && [ ! -e "$DL/teamai-key-tester.txt" ] && printf "%s" "$OUT" | grep -q "받은 키 파일을 지웠어요"'
+OUT="$(runk --key "$FKEY")"
+check "--key 경고" 'printf "%s" "$OUT" | grep -q "셸 기록에 남을 수 있어요. --key-file을 권해요"'
+OUT="$(runk --key "$FKEY" --key-file "$DL/crlf.txt")"; RC=$?
+check "--key·--key-file 같이 쓰면 멈춤" '[ "$RC" = 2 ]'
+
 echo "install: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
