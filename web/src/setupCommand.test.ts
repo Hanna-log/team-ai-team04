@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSetupCommand, teamAiUrls } from './setupCommand';
+import { buildKeyFileSetupCommand, buildSetupCommand, keyFileContent, keyFileName, keyFilePaths, teamAiUrls } from './setupCommand';
 
 describe('설정 명령', () => {
   it('개발 웹(:5173)으로 접속하면 서버는 :8080', () => {
@@ -18,5 +18,20 @@ describe('설정 명령', () => {
     expect(buildSetupCommand('tai_m_ABC', 'http://localhost:5173')).toBe(
       "bash .teamai/setup.sh --server 'http://localhost:8080' --web 'http://localhost:5173' --key 'tai_m_ABC'",
     );
+  });
+
+  it('키 파일 이름은 팀원 이름을 담되 운영체제에서 문제 되는 글자를 바꾼다', () => {
+    expect(keyFileName('김승호')).toBe('teamai-key-김승호.txt');
+    expect(keyFileName('a/b:c*d?"e<f>|g h')).toBe('teamai-key-a-b-c-d-e-f-g-h.txt');
+    expect(keyFileName('..')).toBe('teamai-key-member.txt');
+    expect(keyFileContent(' tai_m_FAKE ')).toBe('tai_m_FAKE\n');
+  });
+
+  it('--key-file 명령', () => {
+    const paths = keyFilePaths('teamai-key-김승호.txt');
+    expect(buildKeyFileSetupCommand(paths.unix, 'https://team.example.com')).toBe(
+      "bash .teamai/setup.sh --server 'https://team.example.com' --web 'https://team.example.com' --key-file '~/Downloads/teamai-key-김승호.txt'",
+    );
+    expect(paths.windows).toBe('/c/Users/<Windows 사용자 이름>/Downloads/teamai-key-김승호.txt');
   });
 });

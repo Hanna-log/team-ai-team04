@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { api } from '../api';
 import { formatDateTime } from '../format';
-import { currentSetupCommand } from '../setupCommand';
+import { currentKeyFileSetupCommand, currentSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MeResponse, MemberInfo, RecordStatus } from '../types';
 import { CommandLine, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
@@ -84,7 +84,10 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
     return () => { active = false; };
   }, [me.team.id, me.member?.id, isMember, attempt]);
 
-  const command = currentSetupCommand('<발급받은_기록_키>');
+  const keyPaths = keyFilePaths(keyFileName(me.member?.name ?? '<내 이름>'));
+  const command = currentKeyFileSetupCommand(windows ? keyPaths.windows : keyPaths.unix);
+  const keyCommand = currentSetupCommand('<발급받은_기록_키>');
+  const [keyCopied, setKeyCopied] = useState(false);
 
   async function copyCommand() {
     try {
@@ -92,6 +95,15 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
       setCopied(true);
     } catch {
       setCopied(false);
+    }
+  }
+
+  async function copyKeyCommand() {
+    try {
+      await navigator.clipboard.writeText(keyCommand);
+      setKeyCopied(true);
+    } catch {
+      setKeyCopied(false);
     }
   }
 
@@ -128,9 +140,15 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
                 </li>
                 <li>
                   <strong>이 컴퓨터에 설정 적용</strong>
-                  <p>팀장이 개인 채널로 보낸 설정 명령을 실행합니다. 기록 키만 받았다면 아래 자리표시자를 그 키로 바꾸고 터미널에서 실행합니다.</p>
+                  <p>팀장에게 개인 대화로 받은 키 파일(<Mono>teamai-key-…txt</Mono>)을 내려받고, 아래 명령의 <Mono>--key-file</Mono> 경로를 그 파일 위치로 맞춰 실행합니다.</p>
                   <CommandLine command={command} copied={copied} onCopy={copyCommand} />
-                  <p>설정 명령과 기록 키는 개인 채널에서만 다루고 커밋하거나 화면을 공유할 때 가립니다.</p>
+                  <p>설치가 끝나면 받은 키 파일은 지우세요(설정이 지울지 물어봅니다. <Mono>--delete-key-file</Mono>을 붙이면 바로 지웁니다).</p>
+                  <details>
+                    <summary className="cursor-pointer">대안 · 키를 직접 붙여 넣기(<Mono>--key</Mono>)</summary>
+                    <p>키 문자열만 받았다면 자리표시자를 그 키로 바꿔 실행합니다. 키가 셸 기록에 남을 수 있어 키 파일 방식을 권합니다.</p>
+                    <CommandLine command={keyCommand} copied={keyCopied} onCopy={copyKeyCommand} />
+                  </details>
+                  <p>키 파일과 기록 키는 개인 대화에서만 다루고 커밋하거나 화면을 공유할 때 가립니다.</p>
                   {windows && <p>명령을 못 찾으면 Git Bash와 Python 3을 확인합니다. CRLF 오류가 나오면 작업 파일을 보관하고 팀장에게 LF로 받은 키트가 필요하다고 알려 주세요.</p>}
                   {usesAi && <p>저장소 최상위에서 평소 쓰는 AI를 엽니다. Codex는 처음 한 번 <Mono>/hooks</Mono>에서 훅을 신뢰하고, Antigravity는 <Mono>/hooks</Mono>에서 team-ai 훅을 확인합니다.</p>}
                 </li>

@@ -283,7 +283,7 @@ describe('team-ai 웹 화면', () => {
 
   it('팀 키로 접속하면 팀원을 추가하고 기록 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
     const members: Array<Record<string, unknown>> = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       const gate = sessionGate(url, init);
       if (gate) return gate;
@@ -345,8 +345,34 @@ describe('team-ai 웹 화면', () => {
       expect(screen.getByText('김민수 님이 붙여 넣을 설정 명령')).toBeInTheDocument();
     });
     const origin = window.location.origin;
-    const command = `bash .teamai/setup.sh --server '${origin}' --web '${origin}' --key 'tai_m_MEMBERKEY1234567890123456789012'`;
+    const command = `bash .teamai/setup.sh --server '${origin}' --web '${origin}' --key-file '~/Downloads/teamai-key-김민수.txt'`;
     expect(screen.getByText(command)).toBeInTheDocument();
+    expect(
+      screen.getByText(`bash .teamai/setup.sh --server '${origin}' --web '${origin}' --key-file '/c/Users/<Windows 사용자 이름>/Downloads/teamai-key-김민수.txt'`),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/설치가 끝나면 받은 키 파일은 지우세요\. 메신저로 키 파일을 보낼 때는 개인 대화로만 보내세요/)).toBeInTheDocument();
+
+    // 키 파일 받기: 브라우저 안에서 만들고 서버에 다시 요청하지 않는다.
+    const blobs: Blob[] = [];
+    const createObjectURL = vi.fn((b: Blob) => { blobs.push(b); return 'blob:fake'; });
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+    let downloaded = '';
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = this.download;
+    });
+    const callsBefore = fetchSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '키 파일 받기' }));
+    expect(downloaded).toBe('teamai-key-김민수.txt');
+    const blobText = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blobs[0]);
+    });
+    expect(blobText).toBe('tai_m_MEMBERKEY1234567890123456789012\n');
+    expect(fetchSpy.mock.calls.length).toBe(callsBefore);
+    clickSpy.mockRestore();
+
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const commandBox = screen.getByText(command).parentElement as HTMLElement;

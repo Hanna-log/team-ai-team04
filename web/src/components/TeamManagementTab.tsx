@@ -8,7 +8,7 @@ import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { ObservabilityCard } from './ObservabilityCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
 import { CommandLine, EmptyState, ErrorAlert, LeftBadge, Mono, SecretBox } from './common';
-import { currentSetupCommand } from '../setupCommand';
+import { currentKeyFileSetupCommand, downloadKeyFile, keyFileName, keyFilePaths } from '../setupCommand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -125,8 +125,11 @@ export function TeamManagementTab({
     }
   }
 
-  // 키는 발급 응답에서만 받으므로 이 명령도 이 화면에서 한 번만 보인다.
-  const setupCommand = currentSetupCommand(issued ? issued.key : '<발급받은_기록_키>');
+  // 키는 발급 응답에서만 받으므로 키 파일도 이 화면에서만 만든다(브라우저 안에서, 서버에 다시 요청하지 않음).
+  const fileName = keyFileName(issued ? issued.memberName : '');
+  const paths = keyFilePaths(fileName);
+  const setupCommand = currentKeyFileSetupCommand(paths.unix);
+  const windowsSetupCommand = currentKeyFileSetupCommand(paths.windows);
 
   return (
     <div className="flex flex-col gap-4">
@@ -191,6 +194,9 @@ export function TeamManagementTab({
               value={issued.key}
               actions={
                 <>
+                  <Button type="button" onClick={() => downloadKeyFile(issued.key, issued.memberName)}>
+                    키 파일 받기
+                  </Button>
                   <Button type="button" variant="outline" onClick={() => copy('raw-key', issued.key)}>
                     {copiedId === 'raw-key' ? '복사됨' : '키 복사'}
                   </Button>
@@ -205,13 +211,23 @@ export function TeamManagementTab({
               <h3 className="text-base font-semibold">{issued.memberName} 님이 붙여 넣을 설정 명령</h3>
               <ol className="flex list-decimal flex-col gap-3 pl-5">
                 <li>
-                  팀 저장소 맨 위에서 아래 명령 하나를 실행합니다. 키(<Mono>.teamai/key</Mono>, 커밋되지 않음)와
-                  서버·웹 주소(<Mono>.teamai/local.json</Mono>)를 넣고 git 훅을 켠 뒤, 이 컴퓨터의 에이전트별로 할
-                  일과 서버 연결 결과를 알려 줍니다.
+                  '키 파일 받기'로 받은 <Mono>{fileName}</Mono>을 {issued.memberName} 님에게 전달합니다.
+                </li>
+                <li>
+                  팀 저장소 맨 위에서 아래 명령 하나를 실행합니다. 키 파일을 읽어 키(<Mono>.teamai/key</Mono>, 커밋되지
+                  않음)와 서버·웹 주소(<Mono>.teamai/local.json</Mono>)를 넣고 git 훅을 켠 뒤, 이 컴퓨터의 에이전트별로
+                  할 일과 서버 연결 결과를 알려 줍니다. 키 파일을 다른 곳에 두었으면 경로를 바꿉니다.
+                  <p className="mt-2 text-sm font-medium">macOS·Linux</p>
                   <CommandLine
                     command={setupCommand}
                     copied={copiedId === 'cmd'}
                     onCopy={() => copy('cmd', setupCommand)}
+                  />
+                  <p className="mt-2 text-sm font-medium">Windows (Git Bash)</p>
+                  <CommandLine
+                    command={windowsSetupCommand}
+                    copied={copiedId === 'cmd-win'}
+                    onCopy={() => copy('cmd-win', windowsSetupCommand)}
                   />
                 </li>
                 <li>
@@ -221,6 +237,9 @@ export function TeamManagementTab({
               </ol>
             </div>
 
+            <p role="note" className="text-sm font-medium">
+              설치가 끝나면 받은 키 파일은 지우세요. 메신저로 키 파일을 보낼 때는 개인 대화로만 보내세요.
+            </p>
             <p className="text-sm text-muted-foreground">
               팀원에게 아래 시작하기 링크와 설정 명령을 개인 채널로 보냅니다.
             </p>
