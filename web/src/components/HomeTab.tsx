@@ -31,6 +31,7 @@ import type {
 } from '@/types';
 import { Avatar } from './Avatar';
 import { EmptyState, ErrorAlert } from './common';
+import { FileChip } from './FileChip';
 import { StatusBadge, type CardStatus } from './StatusBadge';
 
 /** 홈 화면 구역 안에서 쓰는 작은 표시(아이콘 + 글자 + 색). */
@@ -356,10 +357,10 @@ function LiveSection({
         >
           <Layers aria-hidden="true" className="size-3.5" />
           <strong>겹침</strong>
-          <code className="min-w-0 rounded-sm border border-signal-overlap-border bg-card px-1.5 font-mono text-sm break-all">
+          <FileChip path={line.path} className="min-w-0 rounded-sm border border-signal-overlap-border bg-card px-1.5">
             {line.path}
             {line.planned && ' (예정 범위)'}
-          </code>
+          </FileChip>
           <span className="min-w-0">{line.workers.map(workerText).join(' · ')}</span>
           {more > 0 && (
             <button type="button" className="underline underline-offset-2" onClick={onOpenWorkingNow}>
@@ -501,9 +502,9 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
         {p.file ? (
           <>
             <FileText aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-            <span className="truncate font-mono" title={p.file}>
+            <FileChip path={p.file} className="truncate">
               {baseName(p.file)}
-            </span>
+            </FileChip>
             {p.filePlanned && <span className="text-muted-foreground">· 예정</span>}
             {p.fileCount > 1 && <span className="font-mono text-muted-foreground">+{p.fileCount - 1}</span>}
             {p.overlap && <span className="sr-only">겹침</span>}
@@ -894,7 +895,17 @@ function RecordItem({ row, open, onToggle }: { row: HomeRecordRow; open: boolean
   if (s.testsPassed + s.testsFailed > 0) fields.push(['테스트', `통과 ${s.testsPassed} · 실패 ${s.testsFailed}`]);
   if (s.changedFiles.length) {
     const extra = s.changedFiles.length > 3 ? ` 외 ${s.changedFiles.length - 3}` : '';
-    fields.push(['바뀐 파일', <span className="font-mono">{s.changedFiles.slice(0, 3).map(baseName).join(', ') + extra}</span>]);
+    fields.push([
+      '바뀐 파일',
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        {s.changedFiles.slice(0, 3).map((f) => (
+          <FileChip key={f} path={f}>
+            {baseName(f)}
+          </FileChip>
+        ))}
+        {extra && <span className="text-muted-foreground">{extra.trim()}</span>}
+      </span>,
+    ]);
   }
   if (!st && s.summary && !s.commit) fields.unshift(['요약', s.summary]);
   return (

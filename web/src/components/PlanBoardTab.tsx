@@ -21,6 +21,7 @@ import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse,
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeftName } from './common';
 import { SignalNotice } from './SignalNotice';
+import { FileChip } from './FileChip';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
 import { GitHubIssuePicker } from './GitHubIssuePicker';
@@ -397,9 +398,7 @@ function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandof
             <span className="flex flex-wrap gap-1">
               {handoff.changedFiles.length === 0 && <span>(없음)</span>}
               {handoff.changedFiles.map((f) => (
-                <Mono key={f} className="text-xs">
-                  {f}
-                </Mono>
+                <FileChip key={f} path={f} className="text-xs" />
               ))}
               {handoff.truncatedFiles > 0 && <span className="text-muted-foreground">외 {handoff.truncatedFiles}개</span>}
             </span>
@@ -588,9 +587,7 @@ function BoardCard({
             <dt className="sr-only">건드릴 파일 범위</dt>
             <dd className="flex flex-wrap gap-1">
               {card.fileScope.map((p) => (
-                <Mono key={p} className="text-xs">
-                  {p}
-                </Mono>
+                <FileChip key={p} path={p} className="text-xs" />
               ))}
             </dd>
           </div>
