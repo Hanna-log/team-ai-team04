@@ -6,12 +6,17 @@
 
 **막힘 관계:** [03](03-windows-python.md) 다음
 
-**상태:** `doing`
+**상태:** `done`
 
 ## 완료 기준
-- [ ] 웹: 발급·재발급 화면에 '키 파일 받기'(파일 내용 = 키 + 줄바꿈, 안전한 파일 이름, 서버 요청 없음), `--key-file` 명령(macOS·Linux, Windows Git Bash 예시), 지우기·개인 대화 안내
-- [ ] 웹: '시작하기' 화면 설정 명령 안내가 키 파일 방식을 먼저, `--key`는 대안
-- [ ] `setup.sh --key-file`: 첫 줄 앞뒤 공백·CRLF 제거, 모양 확인, 끝 4글자만 출력, 없음·빈 파일·모양 틀림 안내 후 멈춤, `/c/...`·`C:\...`·`~`·한글 이름
-- [ ] 끝나면 지울지 묻기(대화형일 때만), `--delete-key-file`, `--key` 경고
-- [ ] README 팀원 설치
-- [ ] 시험: `scripts/tests/test_install.sh`, 웹 화면 테스트
+- [x] 웹: 발급·재발급 화면에 '키 파일 받기'(파일 내용 = 키 + 줄바꿈, 안전한 파일 이름, 서버 요청 없음), `--key-file` 명령(macOS·Linux, Windows Git Bash 예시), 지우기·개인 대화 안내
+- [x] 웹: '시작하기' 화면 설정 명령 안내가 키 파일 방식을 먼저, `--key`는 대안(접어 둠)
+- [x] `setup.sh --key-file`: 첫 줄 앞뒤 공백·CRLF·BOM 제거, 모양 확인(팀 키 거절), 끝 4글자만 출력, 없음·빈 파일·모양 틀림 안내 후 멈춤, `/c/...`·`C:\...`(cygpath 있으면 그것)·`~`·한글 이름
+- [x] 끝나면 지울지 묻기(대화형일 때만), `--delete-key-file`, `--key` 경고, `--key`·`--key-file` 같이 쓰면 멈춤
+- [x] README 팀원 설치
+- [x] 시험: `scripts/tests/test_install.sh`(89개), 웹 `setupCommand.test.ts`·`App.test.tsx`·`GettingStartedTab.test.tsx`
+
+## 만든 것
+- `.teamai/setup.sh`: `--key-file`, `--delete-key-file`, `resolve_key_path`(시험용 `TEAMAI_DRIVE_ROOT`)
+- `web/src/setupCommand.ts`: `keyFileName`, `keyFileContent`, `downloadKeyFile`, `keyFilePaths`, `buildKeyFileSetupCommand`
+- 대화형 "지울까요?" 물음은 tty가 필요해 자동 시험이 없다(수동 확인 대상).

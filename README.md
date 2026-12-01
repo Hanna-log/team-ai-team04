@@ -75,7 +75,7 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run -
    - 저장소를 서버 `~/team-ai`에 rsync로 올리고(키·local.json·빌드 결과 제외), 서버에 `deploy/.env`가 없으면 `.env.example`로 만들며 DB 비밀번호 두 개를 무작위로 채운다(출력 안 함). IP면 `TEAMAI_TLS=ip`.
    - `docker compose -f deploy/compose.prod.yaml up -d --build` 뒤 `https://<주소>/actuator/health`가 UP인지 알려 준다. 업데이트 배포도 같은 명령이다.
    - 설정을 바꾸려면 서버의 `~/team-ai/deploy/.env`를 고치고 다시 배포한다. 주소가 확정되면 `TEAMAI_HSTS_MAX_AGE=31536000`.
-5. **팀원 설정 명령**: 웹·서버 주소 모두 `https://<주소>` 하나 — `bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key <기록 키>`. 웹 빌드는 같은 주소를 쓰므로 `VITE_TEAMAI_SERVER_URL`이 필요 없다.
+5. **팀원 설정 명령**: 웹·서버 주소 모두 `https://<주소>` 하나 — `bash .teamai/setup.sh --server https://<주소> --web https://<주소> --key-file <받은 키 파일>`. 웹 빌드는 같은 주소를 쓰므로 `VITE_TEAMAI_SERVER_URL`이 필요 없다.
 
 **백업(서버에서)**: `bash ~/team-ai/deploy/backup.sh` — `pg_dump`를 gpg(AES256 대칭키)로 암호화해 `~/team-ai/deploy/backups/teamai-<날짜>.sql.gz.gpg`로 남기고 7일 지난 것은 지운다. cron(매일 03:30):
 
@@ -131,15 +131,21 @@ bash scripts/install-kit.sh <팀 저장소 경로>
 
 AI 없이도 Git 훅으로 시작할 수 있습니다. IntelliJ를 쓴다면 선택 사항인 [확장 ZIP 설치](#intellij-확장-설치-ai를-쓰지-않는-팀원-포함)를 따라 하세요. 겹침은 웹 **지금 작업 중**, IntelliJ 알림, 팀에서 설정한 디스코드 채널에서 확인합니다. 팀은 작업 기록과 파일 경로를 볼 수 있습니다. AI에 보낸 원문은 기본으로 공유하지 않으며, 원문 공유를 켠 경우에만 팀에 전송합니다.
 
-팀 저장소 맨 위에서 팀장이 보내 준 명령을 실행합니다.
+팀장은 팀·키 관리에서 키를 발급(재발급)한 화면의 **키 파일 받기**로 `teamai-key-<팀원 이름>.txt`(키 한 줄)를 받아 팀원에게 **개인 대화로만** 보냅니다. 파일은 브라우저 안에서만 만들어지고 키는 여전히 한 번만 보입니다. 팀원은 그 파일을 받아 팀 저장소 맨 위에서 실행합니다.
 ```bash
-bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>
+# macOS·Linux
+bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file ~/Downloads/teamai-key-<이름>.txt
+# Windows(Git Bash): /c/Users/<사용자>/Downloads/... 또는 'C:\Users\<사용자>\Downloads\...'(따옴표로 감싸기)
+bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file /c/Users/<사용자>/Downloads/teamai-key-<이름>.txt
 ```
+- 키 파일은 첫 줄만 읽고 앞뒤 공백·CRLF를 지운 뒤 `tai_m_` 모양인지 확인합니다. 파일이 없거나 비었거나 모양이 틀리면(팀 키 `tai_t_` 포함) 고치는 법을 알려 주고 멈춥니다. `~`, 한글 파일 이름도 됩니다.
+- 끝나면 "받은 키 파일을 지울까요? [y/N]"를 묻습니다(대화형이 아니면 묻지 않고 지우라는 안내만). `--delete-key-file`을 붙이면 묻지 않고 지웁니다. **설치가 끝나면 받은 키 파일은 지우세요.**
+- `--key <기록 키>`도 계속 되지만 키가 셸 기록에 남을 수 있어 경고를 한 줄 보여 줍니다.
 - `.teamai/key`(권한 600)와 `.teamai/local.json`(`serverUrl`·`webUrl`, 원문 공유 등 다른 값은 그대로)을 만들고 git 훅(`core.hooksPath=.teamai/githooks`)을 켭니다.
 - 이 컴퓨터의 `claude`·`codex`·`agy`를 찾아 할 일을 알려 줍니다(Codex는 처음 한 번 `/hooks`에서 신뢰). AI를 쓰지 않으면 Git 훅으로 시작할 수 있으며 IntelliJ 확장은 선택 사항입니다.
 - 기록 키로 서버(`GET /api/me`) 연결을 확인해 알려 줍니다. 실패해도 설정은 남고, 기록은 아웃박스에 쌓였다가 연결되면 보냅니다.
 - IntelliJ 확장 받는 곳을 알려 줍니다(`TEAMAI_PLUGIN_URL` 또는 `local.json`의 `pluginUrl`, 없고 `--server`가 있으면 `<서버>/downloads/team-ai-intellij-latest.zip`과 `.sha256` 주소·`curl -fLO` 받기 명령·`shasum -a 256 -c` 확인 명령, 그것도 없으면 저장소 안 빌드 zip, 마지막으로 팀장에게 받기).
-- 키는 화면에 끝 4글자만 보입니다. `--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
+- 키는 화면에 끝 4글자만 보입니다. `--key-file`·`--key` 없이 돌리면 물어보고(Enter면 지금 키 유지), 다시 돌려도 안전합니다. 사용자 전역 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 건드리지 않습니다.
 - 맨 앞에서 bash·파이썬 3·curl·git을 확인하고, 없으면 무엇이 없고 어떻게 설치하는지 알려 주고 아무것도 쓰지 않고 멈춥니다. 중간에 실패하면 어느 단계에서 멈췄는지 보여 줍니다.
 - 파이썬은 `TEAMAI_PYTHON` → `local.json`의 `python` → `python3` → `python` → `py -3` 순서로, 실제로 돌아가는 것을 찾아(`.teamai/hooks/py.sh`) `local.json`의 `python`에 저장합니다. 모든 훅이 같은 방법으로 찾습니다.
 - 진단: `bash .teamai/setup.sh --check` — 키 끝 4글자, git 훅 경로, 파이썬, curl, 서버·웹 주소, 서버 연결, outbox에 쌓인 이벤트 수, AI 안에서 실행 중인지(`CLAUDECODE`), CRLF·실행 권한, 시험 이벤트(`SetupCheck`) 결과를 보여 줍니다. 서버에서 진단 수신 상태에만 씁니다. 키트를 갱신하기 전에 서버가 이 형식을 지원하는지 확인하세요.
