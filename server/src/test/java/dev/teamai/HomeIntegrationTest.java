@@ -1,0 +1,275 @@
+package dev.teamai;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+
+import dev.teamai.board.CardView;
+import dev.teamai.home.HomeView;
+import dev.teamai.ingest.IncomingEvent;
+import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 홈(오늘) 화면 묶음 API: 팀 키·기록 키 읽기, 다른 팀 막기, 나간 팀원 빼기, 겹침 한 줄 묶기와 '알고 진행', 나에게 온 것 처리 뒤 빠짐,
+ * 다음 세션 문맥이 실제 세션 시작 문맥({@code GET /api/cards/{id}})과 같음.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class HomeIntegrationTest {
+
+	@LocalServerPort
+	int port;
+
+	RestClient http;
+
+	@BeforeEach
+	void setUp() {
+		http = RestClient.builder().baseUrl("http://localhost:" + port).build();
+	}
+
+	@Test
+	void teamKeyAndMemberKeyReadHomeAndOtherTeamsAreRejected() {
+		TeamInfo.Created team = createTeam("홈팀");
+		MemberInfo yejun = addMember(team, "김예준");
+		String yejunKey = issueKey(team, yejun);
+		MemberInfo gone = addMember(team, "나간이");
+		String goneKey = issueKey(team, gone);
+		humanWork(goneKey, "git-human", List.of("README.md"));
+		call(HttpMethod.DELETE, "/api/teams/" + team.id() + "/members/" + gone.id(), team.teamKey(), null, Void.class);
+
+		HomeView asTeam = home(team, team.teamKey());
+		assertThat(asTeam.viewer().kind()).isEqualTo("TEAM");
+		assertThat(asTeam.myCards()).isEmpty();
+		assertThat(asTeam.memberCount()).isEqualTo(1);
+		assertThat(asTeam.people()).extracting(HomeView.Person::name).containsExactly("김예준");
+
+		HomeView asMember = home(team, yejunKey);
+		assertThat(asMember.viewer().kind()).isEqualTo("MEMBER");
+		assertThat(asMember.viewer().memberName()).isEqualTo("김예준");
+		assertThat(asMember.people()).extracting(HomeView.Person::name).containsExactly("김예준");
+		assertThat(asMember.people().getFirst().working()).isFalse();
+
+		TeamInfo.Created other = createTeam("남의팀");
+		String otherMemberKey = issueKey(other, addMember(other, "외부인"));
+		for (String key : List.of(other.teamKey(), otherMemberKey)) {
+			assertThat(status(HttpMethod.GET, "/api/teams/" + team.id() + "/home", key, null)).isIn(403, 404);
+			assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/done", key,
+					Map.of("key", "mention:" + UUID.randomUUID())))
+				.isIn(403, 404);
+			assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/overlaps/continue", key,
+					Map.of("path", "README.md")))
+				.isIn(403, 404);
+		}
+		// 처리 표시와 알고 진행은 기록 키만 쓴다.
+		assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/done", team.teamKey(),
+				Map.of("key", "mention:" + UUID.randomUUID())))
+			.isEqualTo(403);
+		assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/done", yejunKey,
+				Map.of("key", "anything")))
+			.isEqualTo(400);
+	}
+
+	@Test
+	void overlapsAreGroupedIntoOneLinePerFileAndContinueHidesItAndRecordsCardActivity() {
+		TeamInfo.Created team = createTeam("겹침홈팀");
+		MemberInfo yejun = addMember(team, "김예준");
+		MemberInfo harin = addMember(team, "최하린");
+		String yejunKey = issueKey(team, yejun);
+		String harinKey = issueKey(team, harin);
+
+		CardView login = createCard(team, "쿠키 로그인", yejun.id(), List.of());
+		move(team, login.id(), "IN_PROGRESS");
+		String s = "s-" + UUID.randomUUID();
+		event(yejunKey, "SessionStart", s, null, login.id());
+		event(yejunKey, "Stop", s, List.of("config/SecurityConfig.java"), null);
+		// 최하린은 IntelliJ에서 같은 파일을 편집 중이다.
+		humanWork(harinKey, "ide-editing", List.of("config/SecurityConfig.java"));
+
+		HomeView forYejun = home(team, yejunKey);
+		assertThat(forYejun.workingCount()).isEqualTo(2);
+		assertThat(forYejun.overlaps()).singleElement().satisfies(line -> {
+			assertThat(line.path()).isEqualTo("config/SecurityConfig.java");
+			assertThat(line.mine()).isTrue();
+			assertThat(line.workers()).extracting(w -> w.memberName()).containsExactlyInAnyOrder("김예준", "최하린");
+		});
+		HomeView.Person harinNow = forYejun.people()
+			.stream()
+			.filter(p -> p.name().equals("최하린"))
+			.findFirst()
+			.orElseThrow();
+		assertThat(harinNow.kind()).isEqualTo("HUMAN_WORK");
+		assertThat(harinNow.source()).isEqualTo("ide");
+		assertThat(harinNow.overlap()).isTrue();
+		HomeView.Person yejunNow = forYejun.people()
+			.stream()
+			.filter(p -> p.name().equals("김예준"))
+			.findFirst()
+			.orElseThrow();
+		assertThat(yejunNow.agent()).isEqualTo("claude-code");
+		assertThat(yejunNow.card().number()).isEqualTo(login.number());
+		assertThat(yejunNow.file()).isEqualTo("config/SecurityConfig.java");
+		assertThat(forYejun.myCards()).singleElement().satisfies(c -> {
+			assertThat(c.overlap()).isTrue();
+			assertThat(c.next().overlaps()).singleElement().satisfies(n -> {
+				assertThat(n.withMemberName()).isEqualTo("최하린");
+				assertThat(n.path()).isEqualTo("config/SecurityConfig.java");
+			});
+		});
+
+		Map<?, ?> recorded = call(HttpMethod.POST, "/api/teams/" + team.id() + "/home/overlaps/continue", yejunKey,
+				Map.of("path", "config/SecurityConfig.java"), Map.class);
+		assertThat(recorded.get("recorded")).isEqualTo(1);
+		assertThat(home(team, yejunKey).overlaps()).isEmpty();
+		// 다른 팀원 화면에는 그대로 남는다.
+		assertThat(home(team, harinKey).overlaps()).hasSize(1);
+		CardView after = call(HttpMethod.GET, "/api/cards/" + login.id(), team.teamKey(), null, CardView.class);
+		assertThat(after.activities()).anySatisfy(a -> {
+			assertThat(a.kind()).isEqualTo("OVERLAP_CONTINUED");
+			assertThat(a.filePath()).isEqualTo("config/SecurityConfig.java");
+			assertThat(a.memberName()).isEqualTo("김예준");
+		});
+		// 내 작업과 겹치지 않은 파일은 알고 진행할 수 없다.
+		assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/overlaps/continue", yejunKey,
+				Map.of("path", "docs/none.md")))
+			.isEqualTo(404);
+	}
+
+	@Test
+	void inboxItemsLeaveWhenHandledAndNextSessionContextMatchesCardContext() {
+		TeamInfo.Created team = createTeam("받은팀");
+		MemberInfo doyun = addMember(team, "이도윤");
+		MemberInfo seojun = addMember(team, "서준");
+		String doyunKey = issueKey(team, doyun);
+		String seojunKey = issueKey(team, seojun);
+
+		// 이도윤이 일하던 카드를 서준에게 넘긴다.
+		CardView card = createCard(team, "목록 N+1 고치기", doyun.id(), List.of());
+		move(team, card.id(), "IN_PROGRESS");
+		String s = "s-" + UUID.randomUUID();
+		event(doyunKey, "SessionStart", s, null, card.id());
+		event(doyunKey, "SessionEnd", s, null, null);
+		call(HttpMethod.PATCH, "/api/cards/" + card.id() + "/assignee", team.teamKey(),
+				Map.of("assigneeId", seojun.id()), CardView.class);
+		// 이도윤이 카드 대화에서 서준을 부르고, PR 리뷰 수정 요청이 들어온다.
+		call(HttpMethod.POST, "/api/cards/" + card.id() + "/comments", doyunKey,
+				Map.of("body", "@서준 fetch join 부분 봐 주세요"), Map.class);
+		String integrationKey = call(HttpMethod.POST, "/api/teams/" + team.id() + "/integration-key", team.teamKey(),
+				null, TeamInfo.IntegrationKey.class)
+			.key();
+		call(HttpMethod.POST, "/v1/reviews", integrationKey,
+				Map.of("prNumber", 14, "branch", "card-" + card.number() + "-n1", "reviewId", 990001L, "author",
+						"coderabbit[bot]", "state", "changes_requested", "body", "페이지 크기 테스트가 필요해요"),
+				Map.class);
+
+		HomeView home = home(team, seojunKey);
+		assertThat(home.inbox()).extracting(HomeView.InboxItem::kind)
+			.containsExactlyInAnyOrder(HomeView.MENTION, HomeView.HANDOFF);
+		HomeView.InboxItem mention = item(home, HomeView.MENTION);
+		assertThat(mention.fromName()).isEqualTo("이도윤");
+		assertThat(mention.card().number()).isEqualTo(card.number());
+		assertThat(mention.text()).contains("fetch join");
+		HomeView.InboxItem handoff = item(home, HomeView.HANDOFF);
+		assertThat(handoff.fromName()).isEqualTo("이도윤");
+		assertThat(handoff.card().id()).isEqualTo(card.id());
+		// 부른 사람(이도윤)의 나에게 온 것에는 없다.
+		assertThat(home(team, doyunKey).inbox()).isEmpty();
+
+		// 다음 세션 문맥은 훅이 세션 시작 때 읽는 카드 문맥과 같다.
+		CardView context = call(HttpMethod.GET, "/api/cards/" + card.id(), seojunKey, null, CardView.class);
+		assertThat(home.myCards()).singleElement().satisfies(c -> {
+			assertThat(c.next().comments()).isEqualTo(context.recentComments()).hasSize(1);
+			assertThat(c.next().reviewTodos()).isEqualTo(context.reviewTodos()).hasSize(1);
+			assertThat(c.next().handoff()).isEqualTo(context.handoff());
+			assertThat(c.next().handoff()).isNotNull();
+		});
+
+		// 답 댓글을 쓰면 @부름이, 받기를 누르면 인수인계가 빠진다.
+		call(HttpMethod.POST, "/api/cards/" + card.id() + "/comments", seojunKey, Map.of("body", "네 볼게요"),
+				Map.class);
+		assertThat(home(team, seojunKey).inbox()).extracting(HomeView.InboxItem::kind)
+			.containsExactly(HomeView.HANDOFF);
+		assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/done", seojunKey,
+				Map.of("key", handoff.key())))
+			.isEqualTo(204);
+		assertThat(home(team, seojunKey).inbox()).isEmpty();
+	}
+
+	private static HomeView.InboxItem item(HomeView home, String kind) {
+		return home.inbox().stream().filter(i -> i.kind().equals(kind)).findFirst().orElseThrow();
+	}
+
+	private HomeView home(TeamInfo.Created team, String key) {
+		return call(HttpMethod.GET, "/api/teams/" + team.id() + "/home", key, null, HomeView.class);
+	}
+
+	private void humanWork(String key, String sessionId, List<String> files) {
+		call(HttpMethod.POST, "/v1/events", key, new IncomingEvent("h-" + UUID.randomUUID(), "HumanWork", "git",
+				sessionId, Instant.now(), null, null, null, null, null, null, null, files), Map.class);
+	}
+
+	private void event(String key, String type, String sessionId, List<String> changedFiles, UUID cardId) {
+		call(HttpMethod.POST, "/v1/events", key, new IncomingEvent("e-" + UUID.randomUUID(), type, "claude-code",
+				sessionId, Instant.now(), null, null, null, null, null, null, null, changedFiles,
+				cardId == null ? null : cardId.toString()), Map.class);
+	}
+
+	private TeamInfo.Created createTeam(String name) {
+		return call(HttpMethod.POST, "/api/teams", null, Map.of("name", name + "-" + UUID.randomUUID()),
+				TeamInfo.Created.class);
+	}
+
+	private MemberInfo addMember(TeamInfo.Created team, String name) {
+		return call(HttpMethod.POST, "/api/teams/" + team.id() + "/members", team.teamKey(),
+				Map.of("name", name, "agent", "claude-code"), MemberInfo.class);
+	}
+
+	private String issueKey(TeamInfo.Created team, MemberInfo member) {
+		return call(HttpMethod.POST, "/api/teams/" + team.id() + "/members/" + member.id() + "/keys", team.teamKey(),
+				null, TeamInfo.IssuedKey.class)
+			.key();
+	}
+
+	private CardView createCard(TeamInfo.Created team, String title, UUID assigneeId, List<String> scope) {
+		return call(HttpMethod.POST, "/api/teams/" + team.id() + "/cards", team.teamKey(),
+				Map.of("title", title, "assigneeId", assigneeId, "fileScope", scope), CardView.class);
+	}
+
+	private void move(TeamInfo.Created team, UUID cardId, String status) {
+		call(HttpMethod.PATCH, "/api/cards/" + cardId + "/status", team.teamKey(), Map.of("status", status),
+				CardView.class);
+	}
+
+	private int status(HttpMethod method, String path, String key, Object body) {
+		var spec = http.method(method).uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + key);
+		if (body != null) {
+			spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
+		}
+		return spec.exchange((req, res) -> res.getStatusCode().value());
+	}
+
+	private <T> T call(HttpMethod method, String path, String key, Object body, Class<T> type) {
+		var spec = http.method(method).uri(path);
+		if (key != null) {
+			spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + key);
+		}
+		if (body != null) {
+			spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
+		}
+		return spec.retrieve().body(type);
+	}
+
+}
