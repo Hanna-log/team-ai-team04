@@ -356,7 +356,7 @@ function LiveSection({
         >
           <Layers aria-hidden="true" className="size-3.5" />
           <strong>겹침</strong>
-          <code className="rounded-sm border border-signal-overlap-border bg-card px-1.5 font-mono text-sm">
+          <code className="min-w-0 rounded-sm border border-signal-overlap-border bg-card px-1.5 font-mono text-sm break-all">
             {line.path}
             {line.planned && ' (예정 범위)'}
           </code>
@@ -407,7 +407,7 @@ function LiveSection({
           </label>
           <textarea
             id={`${draftId}-text`}
-            rows={2}
+            rows={3}
             maxLength={2000}
             autoFocus
             value={draft}
