@@ -322,10 +322,11 @@ export function App() {
             type="button"
             disabled={loggingOut}
             onClick={handleDisconnect}
+            aria-label="키 변경(로그아웃)"
             className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-foreground-2 hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <LogOut aria-hidden="true" className="size-3.5" />
-            키 변경(로그아웃)
+            <span className="hidden sm:inline">키 변경(로그아웃)</span>
           </button>
         </>
       }

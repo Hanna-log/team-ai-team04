@@ -22,6 +22,7 @@
 - **Styling**: Tailwind CSS 4.3.5 (`tailwindcss`, `@tailwindcss/vite` 4.3.5), `tw-animate-css` 1.4.0 — [ADR 0008](../docs/adr/0008-tailwind-shadcn-ui.md)
 - **UI 부품**: shadcn/ui CLI 4.23.0 (`shadcn`, 스타일 `base-nova`, 기본 바탕 Base UI `@base-ui/react` 1.9.0), `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1
 - **아이콘**: `lucide-react` 1.79.0 (shadcn 기본값)
+- **글꼴**: `pretendard` 1.3.9(dynamic subset), `@fontsource-variable/jetbrains-mono` 5.3.0 — 같은 주소에서 내려준다, [ADR 0016](../docs/adr/0016-self-hosted-fonts.md)
 - **경로 별칭**: `@/*` → `web/src/*` (Vite `resolve.alias` + `tsconfig` `paths`)
 - **디자인 규칙**: [`docs/design.md`](../docs/design.md) — 웹 의존성은 `package.json`에 정확한 버전으로 고정한다(`^`·`~` 금지)
 
@@ -40,6 +41,7 @@
 4. `dev.teamai.session` — `AgentEventRecorded`를 구독해 세션·바뀐 파일·테스트 실행을 집계하고 요약 저장 및 조회 API를 제공. `common`, `team`, `ingest`에만 의존한다.
 5. `dev.teamai.board` — 계획판의 작업 카드(담당자, 마감일, 건드릴 파일 범위, 상태 4가지) 만들기·옮기기·조회(`BoardService`). 담당자의 AI 세션 연결 상태는 `SessionService`로 읽는다. `common`, `team`, `session`에만 의존한다.
 6. `dev.teamai.observability` — 팀 관측 설정, 수집 전용 키, 앱의 30초 지표와 보관 기한. `common`, `team`에만 의존한다.
+7. `dev.teamai.home` — 홈(오늘) 화면 묶음 API(`HomeService`)와 '나에게 온 것' 처리 표시. `common`, `team`, `session`, `board`, `rules`에만 의존하고, 다른 모듈은 `home`에 의존하지 않는다([ADR 0016](../docs/adr/0016-self-hosted-fonts.md)).
 
 ### 계층·경계 제약 (자동 검사)
 - `ApplicationModules.of(TeamAiServerApplication.class).verify()` 통과 필수
