@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { HomeTab } from './HomeTab';
-import { personColorIndex, initials } from './Avatar';
+import { Avatar, personColorIndex, initials } from './Avatar';
 import type { HomeView, MeResponse } from '@/types';
 
 const NOW = new Date(2026, 11, 1, 11, 42);
@@ -151,15 +153,33 @@ describe('홈(오늘) 화면', () => {
     mockFetch(fullHome());
     renderHome();
     const strip = await screen.findByRole('list', { name: '팀원별 지금 작업' });
-    const yejun = within(strip).getByRole('listitem', { name: '김예준 · 작업 중' });
+    // 사람 칸의 이름은 이름 글자를 가리키고(aria-labelledby), 상태·카드·파일은 칸 안 글자로 읽힌다.
+    const yejun = within(strip).getByRole('listitem', { name: '김예준' });
+    expect(yejun).not.toHaveAttribute('aria-label');
     expect(within(yejun).getByText('Claude Code')).toBeInTheDocument();
     expect(within(yejun).getByText('#12')).toBeInTheDocument();
     expect(within(yejun).getByText('SecurityConfig.java')).toBeInTheDocument();
     expect(within(yejun).getByText('+1')).toBeInTheDocument();
-    const harin = within(strip).getByRole('listitem', { name: '최하린 · 작업 중' });
+    expect(within(yejun).getByText('AI 세션')).toBeInTheDocument();
+    const harin = within(strip).getByRole('listitem', { name: '최하린' });
     expect(within(harin).getByText('IntelliJ · AI 안 씀')).toBeInTheDocument();
-    const seoyeon = within(strip).getByRole('listitem', { name: '박서연 · 쉬는 중' });
+    const seoyeon = within(strip).getByRole('listitem', { name: '박서연' });
+    expect(within(seoyeon).getByText('쉬는 중')).toBeInTheDocument();
     expect(within(seoyeon).getByText('지금 여는 파일 없음')).toBeInTheDocument();
+  });
+
+  it('카드 대화에 알리기는 보낼 문장을 먼저 보여 주고, 취소하면 아무것도 보내지 않는다', async () => {
+    const fetchSpy = mockFetch(fullHome());
+    renderHome();
+    const [line] = await screen.findAllByTestId('overlap-line');
+    const notify = within(line).getByRole('button', { name: '#12 대화에 알리기' });
+    fireEvent.click(notify);
+    expect(notify).toHaveAttribute('aria-expanded', 'true');
+    const box = screen.getByLabelText('#12 카드 대화에 이렇게 보내요');
+    expect(box).toHaveValue('@최하린 config/SecurityConfig.java 파일을 같이 고치고 있어요. 순서를 맞춰요.');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('#12 카드 대화에 이렇게 보내요')).toBeNull();
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/comments'))).toBe(false);
   });
 
   it('겹침은 스트립 위 한 줄에만 모이고, 카드 대화에 알리기와 알고 진행을 고른다', async () => {
@@ -183,10 +203,16 @@ describe('홈(오늘) 화면', () => {
     expect(within(lines[0]).getByText('김예준(#12, Claude Code) · 최하린(직접 작업)')).toBeInTheDocument();
 
     fireEvent.click(within(lines[0]).getByRole('button', { name: '#12 대화에 알리기' }));
+    // 미리 보기에서 문장을 고친 뒤 보낸다. 보내기 전에는 아무것도 쓰지 않는다.
+    expect(comment).toBeNull();
+    fireEvent.change(screen.getByLabelText('#12 카드 대화에 이렇게 보내요'), {
+      target: { value: '@최하린 SecurityConfig 먼저 끝낼게요' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     await waitFor(() => expect(comment).not.toBeNull());
-    expect(comment!.body).toContain('@최하린');
-    expect(comment!.body).toContain('config/SecurityConfig.java');
+    expect(comment!.body).toBe('@최하린 SecurityConfig 먼저 끝낼게요');
     expect(await screen.findByText('#12 카드 대화에 알렸어요.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('#12 카드 대화에 이렇게 보내요')).toBeNull();
 
     fireEvent.click(within(lines[0]).getByRole('button', { name: '알고 진행' }));
     await waitFor(() => expect(continued).toBe('config/SecurityConfig.java'));
@@ -269,6 +295,45 @@ describe('홈(오늘) 화면', () => {
     fireEvent.click(within(records).getByRole('button', { name: '팀 기록에서 더 보기' }));
     expect(h.onOpenTimeline).toHaveBeenCalled();
   });
+
+  it('팀 기록 줄의 상태는 좁은 화면에서도 아이콘과 낭독용 글자로 남는다', async () => {
+    mockFetch(fullHome());
+    renderHome();
+    const records = await screen.findByRole('region', { name: '팀 기록' });
+    const failed = within(records).getByRole('button', { name: /웹훅 재시도 적용 중 계층 규칙 위반/ });
+    // 줄의 이름(낭독)에 상태 글자가 들어 있고, 그 글자는 좁은 화면에서 sr-only, 넓은 화면에서 보인다.
+    expect(failed).toHaveAccessibleName(/테스트 실패/);
+    const label = within(failed).getByText('테스트 실패');
+    expect(label).toHaveClass('sr-only', 'sm:not-sr-only');
+    expect(label.closest('[data-tone]')).toHaveAttribute('data-tone', 'fail');
+    expect(label.closest('[data-tone]')?.querySelector('svg')).not.toBeNull();
+    expect(label.closest('.hidden')).toBeNull();
+  });
+
+  it('홈의 메타 글자는 12px(text-sm)이고 11px(text-xs)은 배지·숫자에만 쓴다', async () => {
+    mockFetch(fullHome());
+    const { container } = render(
+      <HomeTab me={ME} accessKey="" members={[]} now={() => NOW} onOpenCard={vi.fn()} onOpenRule={vi.fn()}
+        onOpenTimeline={vi.fn()} onOpenBoard={vi.fn()} onOpenWorkingNow={vi.fn()} />,
+    );
+    await screen.findByRole('region', { name: '팀 기록' });
+    for (const text of ['처리하면 사라져요', '계획판에서 보기', '오늘', 'AI 세션']) {
+      const el = screen.getAllByText(text)[0];
+      expect(el.closest('.text-xs')).toBeNull();
+    }
+    expect(screen.getAllByText(/다음 AI 세션에 자동으로 넘어갈 것/)[0].closest('.text-xs')).toBeNull();
+    // 11px이 남은 곳은 배지(신호 data-tone, 카드 상태 data-status)·도구 칩·숫자·큰 아바타 글자뿐이다.
+    const xs = [...container.querySelectorAll('.text-xs')];
+    const notBadge = xs.filter(
+      (el) =>
+        !el.hasAttribute('data-tone') &&
+        !el.hasAttribute('data-status') &&
+        !el.hasAttribute('data-person-color') &&
+        !el.classList.contains('font-mono') &&
+        !el.classList.contains('rounded-sm'),
+    );
+    expect(notBadge.map((el) => el.textContent)).toEqual([]);
+  });
 });
 
 describe('사람별 색', () => {
@@ -279,5 +344,12 @@ describe('사람별 색', () => {
     expect(personColorIndex('AB')).toBe(4); // 65 + 66 = 131, 131 % 8 = 3 → 4번
     expect(initials('김예준')).toBe('예준');
     expect(initials('서준')).toBe('서준');
+  });
+
+  it('작은 아바타 글자는 10px 토큰(text-2xs)을 쓴다', () => {
+    render(<Avatar name="최하린" size="sm" />);
+    const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
+    expect(css).toContain('--text-2xs: 0.625rem;');
+    expect(screen.getByText('하린')).toHaveClass('text-2xs');
   });
 });

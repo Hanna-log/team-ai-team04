@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
 import {
   ArrowRight,
   AtSign,
@@ -45,17 +45,31 @@ const TONE: Record<Tone, string> = {
   neutral: 'text-foreground-2 bg-muted border-border font-medium',
 };
 
-function Tag({ tone, icon: Icon, children }: { tone: Tone; icon: ComponentType<SVGProps<SVGSVGElement>>; children: ReactNode }) {
+function Tag({
+  tone,
+  icon: Icon,
+  compact = false,
+  children,
+}: {
+  tone: Tone;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  /** true면 좁은 화면(640px 미만)에서 아이콘만 보이고 글자는 `sr-only`로 남긴다. */
+  compact?: boolean;
+  children: ReactNode;
+}) {
   return (
     <span
       data-tone={tone}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs leading-5 font-semibold whitespace-nowrap',
+        'inline-flex shrink-0 items-center justify-center gap-1 rounded-full border text-xs leading-5 font-semibold whitespace-nowrap',
+        compact ? 'size-5.5 sm:size-auto sm:px-2' : 'px-2',
         TONE[tone],
       )}
     >
       <Icon aria-hidden="true" className="size-3" />
-      {children}
+      <span data-tag-label className={compact ? 'sr-only sm:not-sr-only' : undefined}>
+        {children}
+      </span>
     </span>
   );
 }
@@ -163,20 +177,18 @@ export function HomeTab({
   const isMember = me.kind === 'MEMBER';
   const at = now();
 
-  async function handleNotify(line: HomeOverlapLine) {
+  /** 미리 보기에서 고친 문장을 내 카드 대화에 보낸다. 보냈으면 true. */
+  async function handleNotify(line: HomeOverlapLine, body: string): Promise<boolean> {
     const mine = line.workers.find((w) => w.memberId === me.member?.id && w.card);
-    if (!mine?.card) return;
-    const others = line.workers.filter((w) => w.memberId !== me.member?.id).map((w) => `@${w.memberName}`);
+    if (!mine?.card || !body.trim()) return false;
     setBusy('notify');
     try {
-      await api.writeComment(
-        mine.card.id,
-        `${others.join(' ')} ${line.path} 파일을 같이 고치고 있어요. 순서를 맞춰요.`,
-        accessKey,
-      );
+      await api.writeComment(mine.card.id, body.trim(), accessKey);
       setNotice(`#${mine.card.number} 카드 대화에 알렸어요.`);
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '카드 대화에 알리지 못했습니다.');
+      return false;
     } finally {
       setBusy(null);
     }
@@ -284,6 +296,12 @@ function normalize(raw: unknown): HomeView {
   };
 }
 
+/** "카드 대화에 알리기" 미리 보기의 처음 문장: 겹친 팀원을 @로 부르고 파일을 적는다. */
+export function notifyText(line: HomeOverlapLine, myId: string | null): string {
+  const others = line.workers.filter((w) => w.memberId !== myId).map((w) => `@${w.memberName}`);
+  return `${others.join(' ')} ${line.path} 파일을 같이 고치고 있어요. 순서를 맞춰요.`;
+}
+
 function workerText(w: WorkingNowWorker) {
   const tool = w.kind === 'HUMAN_WORK' ? '직접 작업' : toolLabel(w.kind, w.agent, null);
   const parts = [w.card ? `#${w.card.number}` : null, tool].filter(Boolean);
@@ -303,13 +321,22 @@ function LiveSection({
   me: MeResponse;
   members: MemberInfo[];
   busy: string | null;
-  onNotify: (line: HomeOverlapLine) => void;
+  onNotify: (line: HomeOverlapLine, body: string) => Promise<boolean>;
   onContinue: (line: HomeOverlapLine) => void;
   onOpenWorkingNow: () => void;
 }) {
   const line = home.overlaps[0];
   const more = home.overlaps.length - 1;
   const myCard = line?.workers.find((w) => w.memberId === me.member?.id && w.card)?.card ?? null;
+  /** 알리기 미리 보기: 보낼 문장(열려 있지 않으면 null). */
+  const [draft, setDraft] = useState<string | null>(null);
+  const draftId = useId();
+
+  async function send() {
+    if (!line || draft === null) return;
+    if (await onNotify(line, draft)) setDraft(null);
+  }
+
   return (
     <section aria-labelledby="home-live-h">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -329,7 +356,7 @@ function LiveSection({
         >
           <Layers aria-hidden="true" className="size-3.5" />
           <strong>겹침</strong>
-          <code className="rounded-sm border border-signal-overlap-border bg-card px-1.5 font-mono text-xs">
+          <code className="rounded-sm border border-signal-overlap-border bg-card px-1.5 font-mono text-sm">
             {line.path}
             {line.planned && ' (예정 범위)'}
           </code>
@@ -346,7 +373,9 @@ function LiveSection({
                   type="button"
                   className={cn(SMALL_BUTTON, 'border-signal-overlap-border text-signal-overlap')}
                   disabled={busy !== null}
-                  onClick={() => onNotify(line)}
+                  aria-expanded={draft !== null}
+                  aria-controls={draftId}
+                  onClick={() => setDraft((d) => (d === null ? notifyText(line, me.member?.id ?? null) : null))}
                 >
                   #{myCard.number} 대화에 알리기
                 </button>
@@ -362,6 +391,48 @@ function LiveSection({
             </div>
           )}
         </div>
+      )}
+      {line && myCard && draft !== null && (
+        <form
+          id={draftId}
+          aria-label={`#${myCard.number} 카드 대화에 보낼 문장`}
+          className="flex flex-col gap-2 border-x border-signal-overlap-border bg-card px-3 py-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <label htmlFor={`${draftId}-text`} className="text-sm font-semibold text-foreground-2">
+            #{myCard.number} 카드 대화에 이렇게 보내요
+          </label>
+          <textarea
+            id={`${draftId}-text`}
+            rows={2}
+            maxLength={2000}
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setDraft(null);
+              }
+            }}
+            className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-base outline-none focus-visible:border-ring"
+          />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" className={SMALL_BUTTON} onClick={() => setDraft(null)}>
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={busy !== null || !draft.trim()}
+              className={cn(SMALL_BUTTON, 'border-transparent bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground hover:opacity-90')}
+            >
+              보내기
+            </button>
+          </div>
+        </form>
       )}
       {home.people.length === 0 ? (
         <EmptyState className={cn(line && 'rounded-t-none')}>아직 팀원이 없어요. 설정에서 팀원을 추가해요.</EmptyState>
@@ -391,9 +462,11 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
       : p.kind === 'HUMAN_WORK'
         ? '직접 작업'
         : '세션 없음';
+  const nameId = useId();
   return (
+    // 이름만 가리켜서 칸 안의 카드·파일·상태 글자를 낭독기가 그대로 읽게 한다.
     <li
-      aria-label={`${p.name} · ${p.working ? '작업 중' : status}`}
+      aria-labelledby={nameId}
       className={cn(
         'relative flex flex-col gap-1.5 border-b border-border px-3.5 py-3 sm:border-r',
         p.overlap && 'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-signal-overlap-border',
@@ -401,7 +474,9 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
     >
       <div className="flex items-center gap-2">
         <Avatar name={p.name} live={p.working} />
-        <span className={cn('font-semibold', !p.working && 'text-muted-foreground')}>{p.name}</span>
+        <span id={nameId} className={cn('font-semibold', !p.working && 'text-muted-foreground')}>
+          {p.name}
+        </span>
         {tool && (
           <span
             className={cn(
@@ -437,7 +512,7 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
           <span className="text-muted-foreground">지금 여는 파일 없음</span>
         )}
       </div>
-      <div className="flex justify-between gap-1.5 text-xs text-muted-foreground">
+      <div className="flex justify-between gap-1.5 text-sm text-muted-foreground">
         <span>{status}</span>
         {p.lastActiveAt && (
           <time className="font-mono" dateTime={p.lastActiveAt}>
@@ -498,7 +573,7 @@ function InboxPanel({
       id="home-inbox-h"
       title={isMember ? '나에게 온 것' : '팀에 온 것'}
       count={items.length}
-      side={<span className="text-xs text-muted-foreground">처리하면 사라져요</span>}
+      side={<span className="text-sm text-muted-foreground">처리하면 사라져요</span>}
     >
       {items.length === 0 ? (
         <EmptyState className="m-3">
@@ -584,7 +659,7 @@ function MyCardsPanel({
       title="내 카드"
       count={isMember ? cards.length : undefined}
       side={
-        <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={onOpenBoard}>
+        <button type="button" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={onOpenBoard}>
           계획판에서 보기
         </button>
       }
@@ -653,7 +728,7 @@ function NextContext({ card }: { card: HomeMyCard }) {
   if (items.length === 0) return null;
   return (
     <div className="rounded-md border border-dashed border-signal-context-border bg-signal-context-bg px-2.5 py-2 text-sm text-foreground">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-signal-context">
+      <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-signal-context">
         <ArrowRight aria-hidden="true" className="size-3" />
         다음 AI 세션에 자동으로 넘어갈 것 <span className="font-mono">{items.length}</span>
       </div>
@@ -777,7 +852,7 @@ function RecordsPanel({ records, now, onMore }: { records: HomeRecordRow[]; now:
         <div>
           {days.map((day) => (
             <div key={day.label}>
-              <div className="border-b border-border bg-muted px-3.5 py-1.5 text-xs font-semibold text-muted-foreground">{day.label}</div>
+              <div className="border-b border-border bg-muted px-3.5 py-1.5 text-sm font-semibold text-muted-foreground">{day.label}</div>
               <ul className="m-0 list-none p-0">
                 {day.rows.map((r) => (
                   <RecordItem
@@ -829,7 +904,7 @@ function RecordItem({ row, open, onToggle }: { row: HomeRecordRow; open: boolean
         aria-expanded={open}
         aria-controls={detailId}
         onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[2.75rem_1.375rem_minmax(0,1fr)] items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent focus-visible:outline-offset-[-2px] sm:grid-cols-[3.375rem_1.375rem_minmax(0,1fr)_auto_auto]"
+        className="grid w-full cursor-pointer grid-cols-[2.75rem_1.375rem_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent focus-visible:outline-offset-[-2px] sm:grid-cols-[3.375rem_1.375rem_minmax(0,1fr)_auto_auto]"
       >
         <time className="font-mono text-sm text-muted-foreground" dateTime={s.lastEventAt}>
           {clock(s.lastEventAt)}
@@ -842,11 +917,10 @@ function RecordItem({ row, open, onToggle }: { row: HomeRecordRow; open: boolean
           </span>
           <span className="block truncate text-sm text-muted-foreground">{sub.join(' · ')}</span>
         </span>
-        <span className="hidden sm:inline-flex">
-          <Tag tone={tag.tone} icon={tag.icon}>
-            {tag.label}
-          </Tag>
-        </span>
+        {/* 좁은 화면에서는 아이콘만 보이고 글자는 낭독기에만 남긴다(상태를 잃지 않게). */}
+        <Tag tone={tag.tone} icon={tag.icon} compact>
+          {tag.label}
+        </Tag>
         <ChevronRight aria-hidden="true" className={cn('hidden size-3.5 text-muted-foreground transition-transform sm:block', open && 'rotate-90')} />
       </button>
       {open && (
