@@ -685,7 +685,7 @@ function MyCardItem({ card, onOpen }: { card: HomeMyCard; onOpen: () => void }) 
         {card.lastSession ? (
           <>
             <span className="text-muted-foreground">{card.lastSession.active ? '지금 세션 ·' : '마지막 세션 ·'}</span>{' '}
-            {card.lastSession.text ?? '요약 없음'}
+            {card.lastSession.text ?? (card.lastSession.active ? '진행 중이에요. 끝나면 요약이 붙어요' : '요약 없음')}
           </>
         ) : (
           <span className="text-muted-foreground">아직 세션 없음</span>
@@ -724,7 +724,7 @@ function recordTag(r: HomeRecordRow): { tone: Tone; icon: ComponentType<SVGProps
 function recordTitle(r: HomeRecordRow) {
   const s = r.session;
   if (s.commit) return s.commit.message ?? '(메시지 없음)';
-  return s.structured?.headline ?? s.summary ?? '요약 없음';
+  return s.structured?.headline ?? s.summary ?? (s.closed ? '요약 없음' : '세션 진행 중 · 끝나면 요약이 붙어요');
 }
 
 function RecordsPanel({ records, now, onMore }: { records: HomeRecordRow[]; now: Date; onMore: () => void }) {
