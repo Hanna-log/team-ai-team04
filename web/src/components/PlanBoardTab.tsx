@@ -45,7 +45,10 @@ const SELECT_CLASS =
 interface PlanBoardTabProps {
   me: MeResponse;
   accessKey: string;
+  /** 나간 팀원까지(지난 기록의 '나간 팀원' 표시용) */
   members: MemberInfo[];
+  /** 지금 팀원만(서버가 거른 담당자·@부르기 후보). 없으면 `members`에서 나간 팀원을 뺀다. */
+  currentMembers?: MemberInfo[];
   onOpenSession?: (sessionPk: string) => void;
   /** 이 번호의 카드 대화를 열어 둔다(홈 화면의 답장·받기). 없으면 `?card=` 링크를 따른다. */
   focusCardNumber?: number | null;
@@ -54,7 +57,16 @@ interface PlanBoardTabProps {
 }
 
 /** 계획판: 작업 카드를 만들고 할 일 → 진행 중 → 리뷰 중 → 완료로 옮긴다. */
-export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardNumber, createRequest }: PlanBoardTabProps) {
+export function PlanBoardTab({
+  me,
+  accessKey,
+  members,
+  currentMembers,
+  onOpenSession,
+  focusCardNumber,
+  createRequest,
+}: PlanBoardTabProps) {
+  const current = currentMembers ?? members.filter((m) => !m.removedAt);
   const [cards, setCards] = useState<WorkCard[]>([]);
   const [focusCard] = useState<number | null>(() => {
     if (focusCardNumber) return focusCardNumber;
@@ -236,7 +248,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
                 className={SELECT_CLASS}
               >
                 <option value="">담당자 없음</option>
-                {members.filter((m) => !m.removedAt).map((m) => (
+                {current.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} · {agentLabel(m.agent)}
                   </option>
@@ -289,6 +301,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
                     copiedKey={copiedCardId}
                     onMove={(s) => handleMove(card, s)}
                     members={members}
+                    currentMembers={current}
                     onAssign={(id) => handleAssign(card, id)}
                     onCopyCommand={handleCopyStartCommand}
                     onOpenSession={onOpenSession}
@@ -419,6 +432,8 @@ interface BoardCardProps {
   onMove: (status: CardStatusApi) => void;
   onGitHubChange: (action: 'refresh' | 'disconnect') => Promise<void>;
   members: MemberInfo[];
+  /** 지금 팀원만(담당자·@부르기 후보) */
+  currentMembers: MemberInfo[];
   onAssign: (assigneeId: string | null) => void;
   onCopyCommand: (cardId: string, command: string) => void;
   onOpenSession?: (sessionPk: string) => void;
@@ -449,6 +464,7 @@ function BoardCard({
   onMove,
   onGitHubChange,
   members,
+  currentMembers,
   onAssign,
   onCopyCommand,
   onOpenSession,
@@ -550,6 +566,7 @@ function BoardCard({
         accessKey={accessKey}
         canWrite={canComment}
         members={members}
+        mentionCandidates={currentMembers}
         defaultOpen={focused}
       />
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -567,7 +584,7 @@ function BoardCard({
               <option value="" disabled={card.status === 'IN_PROGRESS'}>
                 담당자 없음
               </option>
-              {members.filter((m) => !m.removedAt).map((m) => (
+              {currentMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
