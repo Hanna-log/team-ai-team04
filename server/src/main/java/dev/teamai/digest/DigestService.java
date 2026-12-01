@@ -25,6 +25,7 @@ import dev.teamai.digest.internal.DigestSettingRepository;
 import dev.teamai.rules.RulesService;
 import dev.teamai.session.SessionService;
 import dev.teamai.team.Caller;
+import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
 
 /** 매일 진행 요약 설정(팀 키 전용)과 보내기. */
@@ -163,7 +164,11 @@ public class DigestService {
 		Instant since = now.minus(WINDOW);
 		return DigestComposer.compose(teams.team(teamId).name(), today(now), sessions.activeSince(teamId, since),
 				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since), rules.pending(teamId),
-				reviews.reviewCountSince(teamId, since));
+				reviews.reviewCountSince(teamId, since), teams.members(teamId)
+					.stream()
+					.filter(MemberInfo::removed)
+					.map(MemberInfo::id)
+					.collect(java.util.stream.Collectors.toSet()));
 	}
 
 	private static LocalDate today(Instant now) {
