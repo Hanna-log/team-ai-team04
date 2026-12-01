@@ -197,7 +197,8 @@ describe('team-ai 웹 화면', () => {
     render(<App />);
     await screen.findByText('도움팀');
     fireEvent.click(screen.getByRole('button', { name: '자료실' }));
-    expect(screen.getByRole('article', { name: 'team-ai 설명서' })).toBeInTheDocument();
+    // 자료실은 화면별 코드 나누기로 열 때 받는다(ui/02).
+    expect(await screen.findByRole('article', { name: 'team-ai 설명서' })).toBeInTheDocument();
     cleanup();
 
     window.history.replaceState(null, '', '/?tab=help&doc=troubleshooting');

@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
 import { Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -25,10 +25,31 @@ interface AppShellProps<T extends string> {
   children: ReactNode;
 }
 
-/** 위 가로 메뉴 + 본문으로 된 공통 앱 틀(시안 C). 좁은 화면에서는 메뉴가 '메뉴' 단추 아래로 접힌다. */
+const MAIN_ID = 'main-content';
+
+/**
+ * 위 가로 메뉴 + 본문으로 된 공통 앱 틀(시안 C). 좁은 화면에서는 메뉴가 '메뉴' 단추 아래로 접힌다. 맨 앞의 '본문 바로가기'가 메뉴를
+ * 건너뛰고, 접힌 메뉴는 열면 첫 항목으로 포커스가 가고 Esc로 닫으면 '메뉴' 단추로 돌아온다.
+ */
 export function AppShell<T extends string>({ navItems, current, onNavigate, brand, actions, children }: AppShellProps<T>) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        toggleRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   function go(id: T) {
     setOpen(false);
@@ -47,7 +68,7 @@ export function AppShell<T extends string>({ navItems, current, onNavigate, bran
           onClick={() => go(item.id)}
           className={cn(
             'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-base font-medium whitespace-nowrap text-foreground-2 transition-colors hover:bg-accent hover:text-foreground',
-            vertical && 'w-full justify-start',
+            vertical && 'h-10 w-full justify-start',
             active && 'bg-muted font-semibold text-foreground',
           )}
         >
@@ -65,6 +86,12 @@ export function AppShell<T extends string>({ navItems, current, onNavigate, bran
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <a
+        href={`#${MAIN_ID}`}
+        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        본문 바로가기
+      </a>
       <header className="sticky top-0 z-30 border-b border-border bg-card">
         <div className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-1.5 md:px-5">
           <div className="flex min-w-0 items-center gap-2">{brand}</div>
@@ -74,6 +101,7 @@ export function AppShell<T extends string>({ navItems, current, onNavigate, bran
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {actions}
             <button
+              ref={toggleRef}
               type="button"
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm font-medium text-foreground-2 hover:bg-accent md:hidden"
               aria-expanded={open}
@@ -86,12 +114,17 @@ export function AppShell<T extends string>({ navItems, current, onNavigate, bran
           </div>
         </div>
         {open && (
-          <nav id={menuId} aria-label="주요 메뉴(접힘)" className="flex flex-col gap-0.5 border-t border-border px-3 py-2 md:hidden">
+          <nav
+            ref={menuRef}
+            id={menuId}
+            aria-label="주요 메뉴(접힘)"
+            className="flex flex-col gap-0.5 border-t border-border px-3 py-2 md:hidden"
+          >
             {links(true)}
           </nav>
         )}
       </header>
-      <main className="min-w-0 flex-1">
+      <main id={MAIN_ID} tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-4.5 pb-7 md:px-5">{children}</div>
       </main>
     </div>

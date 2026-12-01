@@ -30,8 +30,9 @@ import type {
   WorkingNowWorker,
 } from '@/types';
 import { Avatar } from './Avatar';
-import { EmptyState, ErrorAlert } from './common';
+import { EmptyState, ErrorAlert, isLeft, isLeftName, LeftBadge } from './common';
 import { StatusBadge, type CardStatus } from './StatusBadge';
+import { UndoToast, type Undoable } from './UndoToast';
 
 /** 홈 화면 구역 안에서 쓰는 작은 표시(아이콘 + 글자 + 색). */
 type Tone = 'overlap' | 'rule' | 'fail' | 'ok' | 'context' | 'neutral';
@@ -137,6 +138,8 @@ interface HomeTabProps {
   onOpenTimeline: () => void;
   onOpenBoard: () => void;
   onOpenWorkingNow: () => void;
+  /** '받기'·'알고 진행' 뒤 되돌리기 알림을 화면 틀에 띄운다(화면을 옮겨도 남게). 없으면 홈 안에 띄운다. */
+  onUndoable?: (item: Undoable) => void;
   /** 시계(테스트용) */
   now?: () => Date;
 }
@@ -151,12 +154,16 @@ export function HomeTab({
   onOpenTimeline,
   onOpenBoard,
   onOpenWorkingNow,
+  onUndoable,
   now = () => new Date(),
 }: HomeTabProps) {
   const [home, setHome] = useState<HomeView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // 되돌리기 알림: 화면 틀(App)이 주면 화면을 옮겨도 남고, 없으면(단독 렌더) 여기서 보인다.
+  const [localUndo, setLocalUndo] = useState<Undoable | null>(null);
+  const showUndo = onUndoable ?? setLocalUndo;
 
   const load = useCallback(async () => {
     try {
@@ -197,9 +204,21 @@ export function HomeTab({
   async function handleContinue(line: HomeOverlapLine) {
     setBusy('continue');
     try {
-      await api.continueOverlap(me.team.id, line.path, accessKey);
+      const res = await api.continueOverlap(me.team.id, line.path, accessKey);
       setHome((h) => (h ? { ...h, overlaps: h.overlaps.filter((o) => o.path !== line.path) } : h));
-      setNotice('알고 진행한다고 카드 활동에 남겼어요.');
+      const undoIds = Array.isArray(res?.undoIds) ? res.undoIds : [];
+      if (undoIds.length > 0) {
+        setNotice(null);
+        showUndo({
+          message: '알고 진행한다고 카드 활동에 남겼어요.',
+          undo: async () => {
+            await api.undoContinueOverlap(me.team.id, undoIds, accessKey);
+            void load();
+          },
+        });
+      } else {
+        setNotice('알고 진행한다고 카드 활동에 남겼어요.');
+      }
       void load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '알고 진행을 남기지 못했습니다.');
@@ -214,16 +233,24 @@ export function HomeTab({
       return;
     }
     if (item.kind === 'HANDOFF' && item.key) {
-      setBusy(item.key);
+      const key = item.key;
+      setBusy(key);
       try {
-        await api.markInboxDone(me.team.id, item.key, accessKey);
-        setHome((h) => (h ? { ...h, inbox: h.inbox.filter((i) => i.key !== item.key) } : h));
+        await api.markInboxDone(me.team.id, key, accessKey);
+        setHome((h) => (h ? { ...h, inbox: h.inbox.filter((i) => i.key !== key) } : h));
       } catch (err) {
         setError(err instanceof ApiError ? err.message : '받기를 남기지 못했습니다.');
         setBusy(null);
         return;
       }
       setBusy(null);
+      showUndo({
+        message: item.card ? `#${item.card.number} 인수인계를 받았어요.` : '인수인계를 받았어요.',
+        undo: async () => {
+          await api.undoInboxDone(me.team.id, key, accessKey);
+          void load();
+        },
+      });
     }
     if (item.card) onOpenCard(item.card.number);
   }
@@ -261,22 +288,30 @@ export function HomeTab({
         </p>
       )}
 
-      <LiveSection
-        home={home}
-        me={me}
-        members={members}
-        busy={busy}
-        onNotify={handleNotify}
-        onContinue={handleContinue}
-        onOpenWorkingNow={onOpenWorkingNow}
-      />
-
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <InboxPanel items={home.inbox} isMember={isMember} busy={busy} onAct={handleInbox} />
-        <MyCardsPanel cards={home.myCards} isMember={isMember} onOpenBoard={onOpenBoard} onOpenCard={onOpenCard} />
-      </section>
-
-      <RecordsPanel records={home.records} now={at} onMore={onOpenTimeline} />
+      {/* 좁은 화면(640px 미만)에서는 할 일(나에게 온 것)이 먼저, 넓은 화면은 시안 C 순서(지금 작업 중 → 나에게 온 것·내 카드). */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-testid="home-layout">
+        <div className="order-2 min-w-0 sm:order-1 lg:col-span-2">
+          <LiveSection
+            home={home}
+            me={me}
+            members={members}
+            busy={busy}
+            onNotify={handleNotify}
+            onContinue={handleContinue}
+            onOpenWorkingNow={onOpenWorkingNow}
+          />
+        </div>
+        <div className="order-1 flex min-w-0 flex-col sm:order-2">
+          <InboxPanel items={home.inbox} isMember={isMember} busy={busy} members={members} onAct={handleInbox} />
+        </div>
+        <div className="order-3 flex min-w-0 flex-col">
+          <MyCardsPanel cards={home.myCards} isMember={isMember} onOpenBoard={onOpenBoard} onOpenCard={onOpenCard} />
+        </div>
+        <div className="order-4 min-w-0 lg:col-span-2">
+          <RecordsPanel records={home.records} now={at} members={members} onMore={onOpenTimeline} />
+        </div>
+      </div>
+      {!onUndoable && <UndoToast item={localUndo} onClose={() => setLocalUndo(null)} />}
     </div>
   );
 }
@@ -437,10 +472,12 @@ function LiveSection({
       {home.people.length === 0 ? (
         <EmptyState className={cn(line && 'rounded-t-none')}>아직 팀원이 없어요. 설정에서 팀원을 추가해요.</EmptyState>
       ) : (
+        // 좁은 화면에서는 한 줄 가로 스크롤(키보드로도 넘기게 포커스 가능), 넓은 화면은 칸 나눔.
         <ul
           aria-label="팀원별 지금 작업"
+          tabIndex={0}
           className={cn(
-            'm-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(13.75rem,100%),1fr))] overflow-hidden rounded-lg border border-border bg-card p-0',
+            'm-0 flex list-none snap-x snap-mandatory overflow-x-auto rounded-lg border border-border bg-card p-0 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(min(13.75rem,100%),1fr))] sm:overflow-hidden',
             line && 'rounded-t-none border-t-0',
           )}
         >
@@ -468,7 +505,7 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
     <li
       aria-labelledby={nameId}
       className={cn(
-        'relative flex flex-col gap-1.5 border-b border-border px-3.5 py-3 sm:border-r',
+        'relative flex w-60 shrink-0 snap-start flex-col gap-1.5 border-r border-border px-3.5 py-3 last:border-r-0 sm:w-auto sm:border-b sm:last:border-r',
         p.overlap && 'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-signal-overlap-border',
       )}
     >
@@ -561,11 +598,14 @@ function InboxPanel({
   items,
   isMember,
   busy,
+  members,
   onAct,
 }: {
   items: HomeInboxItem[];
   isMember: boolean;
   busy: string | null;
+  /** 나간 팀원까지('나간 팀원' 표시용) */
+  members: MemberInfo[];
   onAct: (item: HomeInboxItem) => void;
 }) {
   return (
@@ -612,6 +652,7 @@ function InboxPanel({
                     {item.fromName && <Avatar name={item.fromName} size="xs" />}
                     <span className="truncate">
                       {item.fromName ?? '알 수 없음'}
+                      {isLeftName(members, item.fromName) && <LeftBadge />}
                       {item.kind === 'MENTION' && item.card && (
                         <>
                           {' · '}
@@ -804,7 +845,18 @@ function recordTitle(r: HomeRecordRow) {
   return s.structured?.headline ?? s.summary ?? (s.closed ? '요약 없음' : '세션 진행 중 · 끝나면 요약이 붙어요');
 }
 
-function RecordsPanel({ records, now, onMore }: { records: HomeRecordRow[]; now: Date; onMore: () => void }) {
+function RecordsPanel({
+  records,
+  now,
+  members,
+  onMore,
+}: {
+  records: HomeRecordRow[];
+  now: Date;
+  /** 나간 팀원까지('나간 팀원' 표시용) */
+  members: MemberInfo[];
+  onMore: () => void;
+}) {
   const [filter, setFilter] = useState<RecordFilter>('all');
   const [open, setOpen] = useState<string | null>(null);
   const shown = useMemo(
@@ -858,6 +910,7 @@ function RecordsPanel({ records, now, onMore }: { records: HomeRecordRow[]; now:
                   <RecordItem
                     key={r.session.id}
                     row={r}
+                    left={isLeft(members, r.session.memberId)}
                     open={open === r.session.id}
                     onToggle={() => setOpen((o) => (o === r.session.id ? null : r.session.id))}
                   />
@@ -876,13 +929,25 @@ function RecordsPanel({ records, now, onMore }: { records: HomeRecordRow[]; now:
   );
 }
 
-function RecordItem({ row, open, onToggle }: { row: HomeRecordRow; open: boolean; onToggle: () => void }) {
+function RecordItem({
+  row,
+  left = false,
+  open,
+  onToggle,
+}: {
+  row: HomeRecordRow;
+  /** 나간 팀원의 기록이면 이름 뒤에 '(나간 팀원)' */
+  left?: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const s = row.session;
   const tag = recordTag(row);
   const detailId = `rec-${s.id}`;
+  const who = left ? `${s.memberName}(나간 팀원)` : s.memberName;
   const sub = s.commit
-    ? [s.memberName, '직접 커밋', `파일 ${s.changedFiles.length}개`]
-    : [s.memberName, agentLabel(s.agent), `파일 ${s.changedFiles.length}개`];
+    ? [who, '직접 커밋', `파일 ${s.changedFiles.length}개`]
+    : [who, agentLabel(s.agent), `파일 ${s.changedFiles.length}개`];
   const st = s.structured;
   const fields: [string, ReactNode][] = [];
   if (st?.done?.length) fields.push(['한 일', st.done.join(' / ')]);
