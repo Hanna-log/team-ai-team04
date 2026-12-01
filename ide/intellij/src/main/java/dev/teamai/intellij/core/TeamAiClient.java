@@ -68,10 +68,16 @@ public final class TeamAiClient {
 	public void sendEditing(List<String> files, Instant at) throws IOException {
 		send(HttpRequest.newBuilder(URI.create(config.serverUrl() + "/v1/events"))
 			.header("Content-Type", "application/json")
-			.POST(HttpRequest.BodyPublishers.ofString(editingEvent(files, at, UUID.randomUUID().toString()))));
+			.POST(HttpRequest.BodyPublishers.ofString(
+					editingEvent(files, at, UUID.randomUUID().toString(), config.kitVersion()))));
 	}
 
 	static String editingEvent(List<String> files, Instant at, String eventId) {
+		return editingEvent(files, at, eventId, null);
+	}
+
+	/** {@code kitVersion}이 있으면 함께 싣는다(서버가 팀원별 키트 버전을 기억한다). */
+	static String editingEvent(List<String> files, Instant at, String eventId, String kitVersion) {
 		JsonObject o = new JsonObject();
 		o.addProperty("eventId", "ide-" + eventId);
 		o.addProperty("event", "HumanWork");
@@ -81,6 +87,9 @@ public final class TeamAiClient {
 		JsonArray a = new JsonArray();
 		files.forEach(a::add);
 		o.add("changedFiles", a);
+		if (kitVersion != null) {
+			o.addProperty("kitVersion", kitVersion);
+		}
 		return o.toString();
 	}
 

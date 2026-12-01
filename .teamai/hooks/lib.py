@@ -891,6 +891,26 @@ def cmd_path_cases(cases_path):
     return 1 if bad else 0
 
 
+def kit_version(project_root):
+    """키트 버전(.teamai/VERSION의 첫 줄). 없거나 모양이 이상하면 None(서버는 옛 키트로 본다)."""
+    try:
+        with open(os.path.join(project_root, ".teamai", "VERSION"), "r", encoding="utf-8") as f:
+            value = f.readline().strip()
+    except Exception:
+        return None
+    if value and len(value) <= 30 and re.fullmatch(r"[0-9A-Za-z.+-]+", value):
+        return value
+    return None
+
+
+def add_kit_fields(payload, project_root, share_prompts):
+    """키트 버전과 원문 공유 상태(켬·끔만, 원문 자체는 아님)를 이벤트에 싣는다(ops/01)."""
+    version = kit_version(project_root)
+    if version:
+        payload["kitVersion"] = version
+    payload["sharePrompts"] = bool(share_prompts)
+
+
 def cmd_parse(event_arg, project_root, local_cfg_path):
     cfg = {}
     if os.path.isfile(local_cfg_path):
@@ -945,6 +965,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         rule_files = changed_rule_files(project_root)
         if rule_files:
             payload["ruleFiles"] = rule_files
+        add_kit_fields(payload, project_root, share_prompts)
         print(server_url)
         print("0")
         print("git-human-work")
@@ -1048,6 +1069,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         rule_files = changed_rule_files(project_root)
         if rule_files:
             payload["ruleFiles"] = rule_files
+    add_kit_fields(payload, project_root, share_prompts)
 
     transcript_path = single_line(data.get("transcript_path"))
     stop_hook_active = data.get("stop_hook_active") is True

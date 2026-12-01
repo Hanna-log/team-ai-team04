@@ -2,7 +2,7 @@
 # 팀원용: 이 저장소에서 team-ai를 쓰도록 한 번에 설정한다(다시 돌려도 안전).
 #   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file <웹에서 받은 키 파일> [--delete-key-file]
 #   (--key <기록 키>도 되지만 키가 셸 기록에 남을 수 있어요)
-#   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요). 공유 전에 키·주소·경로를 확인해 주세요.
+#   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요, 키트가 옛 버전이면 갱신 방법도). 공유 전에 키·주소·경로를 확인해 주세요.
 # 하는 일: 필요한 도구(bash·파이썬 3·curl·git) 확인, .teamai/key(권한 600),
 #          .teamai/local.json(serverUrl·webUrl·python, 다른 값은 유지), git 훅 켜기,
 #          이 컴퓨터의 에이전트(claude·codex·agy) 안내, 서버 연결 확인, IntelliJ 확장 안내.
@@ -143,15 +143,45 @@ if [ "$MODE" = "check" ]; then
   else
     echo "  local.json: 없음"
   fi
+  KIT_MINE=""
+  if [ -f "$TEAMAI_DIR/VERSION" ]; then KIT_MINE="$(head -n1 "$TEAMAI_DIR/VERSION" | tr -d '[:space:]')"; fi
+  KIT_LATEST=""
   if [ -n "$CURL_BIN" ] && [ -n "$SURL" ] && [ -n "$KEYV" ]; then
-    CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEYV" "$SURL/api/me" 2>/dev/null)"
+    ME_FILE="$(mktemp 2>/dev/null || echo "$TEAMAI_DIR/.me.tmp")"
+    CODE="$(curl -sS -m 5 -o "$ME_FILE" -w '%{http_code}' -H "Authorization: Bearer $KEYV" "$SURL/api/me" 2>/dev/null)"
     case "$CODE" in
-      200) echo "  서버 연결: 성공(HTTP 200)" ;;
+      200) echo "  서버 연결: 성공(HTTP 200)"
+        if [ "$HAVE_PY" = 1 ]; then
+          KIT_LATEST="$(teamai_py -c 'import json,sys; v=json.load(open(sys.argv[1], encoding="utf-8")).get("latestKitVersion") or ""; print(v if isinstance(v, str) else "")' "$ME_FILE" 2>/dev/null)"
+        fi ;;
       401|403) echo "  서버 연결: 서버는 닿았지만 키가 맞지 않아요(HTTP $CODE)" ;;
       *) echo "  서버 연결: 실패(${CODE:-000})" ;;
     esac
+    rm -f "$ME_FILE"
   else
     echo "  서버 연결: 확인 못 함(curl·서버 주소·키 중 없는 것이 있어요)"
+  fi
+  # 키트 버전: 이 저장소의 .teamai/VERSION과 서버가 아는 최신 키트를 견준다(ops/01).
+  KIT_OLD=0
+  if [ -n "$KIT_LATEST" ] && [ "$HAVE_PY" = 1 ]; then
+    KIT_OLD="$(teamai_py -c '
+import re, sys
+def nums(v):
+    return [int(p[:12]) for p in re.split(r"[^0-9]+", v) if p]
+mine, latest = sys.argv[1], sys.argv[2]
+a, b = nums(mine), nums(latest)
+n = max(len(a), len(b))
+a += [0] * (n - len(a)); b += [0] * (n - len(b))
+print(1 if not mine or a < b else 0)' "$KIT_MINE" "$KIT_LATEST" 2>/dev/null)"
+  fi
+  if [ "$KIT_OLD" = 1 ]; then
+    echo "  키트: 키트가 옛 버전이에요(이 저장소 ${KIT_MINE:-버전 없음}, 최신 $KIT_LATEST)."
+    echo "    갱신 방법: 팀 저장소 맨 위에서 git pull 뒤 bash .teamai/setup.sh 를 다시 실행해요."
+    echo "    git pull 뒤에도 그대로면 팀장에게 키트를 새로 넣어 달라고 해 주세요(자료실 '데이터 보관과 삭제'·'시작하기' 참고)."
+  elif [ -n "$KIT_LATEST" ]; then
+    echo "  키트: 최신이에요(${KIT_MINE})"
+  else
+    echo "  키트: ${KIT_MINE:-버전 없음}(최신 버전은 서버에 연결해야 알 수 있어요)"
   fi
   OB=0
   if [ -f "$TEAMAI_DIR/outbox.jsonl" ]; then OB="$(grep -c . "$TEAMAI_DIR/outbox.jsonl" 2>/dev/null)"; fi
@@ -165,7 +195,9 @@ if [ "$MODE" = "check" ]; then
   echo "  CRLF 셸 파일: ${CRLF_FILES:- 없음}"
   echo "  실행 권한 없는 훅: ${NOEXEC_FILES:- 없음}"
   if [ "$HAVE_PY" = 1 ] && [ -n "$CURL_BIN" ] && [ -n "$SURL" ] && [ -n "$KEYV" ]; then
-    EV="$(teamai_py -c 'import json,uuid,datetime; print(json.dumps({"eventId":str(uuid.uuid4()),"event":"SetupCheck","sessionId":"setup-check","occurredAt":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z"}))' 2>/dev/null)"
+    EV="$(teamai_py -c 'import json,re,sys,uuid,datetime; e={"eventId":str(uuid.uuid4()),"event":"SetupCheck","sessionId":"setup-check","occurredAt":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]+"Z"}; v=sys.argv[1]
+if v and len(v) <= 30 and re.fullmatch(r"[0-9A-Za-z.+-]+", v): e["kitVersion"]=v
+print(json.dumps(e))' "$KIT_MINE" 2>/dev/null)"
     TCODE="$(printf '%s' "$EV" | curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEYV" -H "Content-Type: application/json" -X POST --data-binary @- "$SURL/v1/events" 2>/dev/null)"
     case "$TCODE" in
       2*) echo "  시험 이벤트: 보냄(HTTP $TCODE)" ;;
