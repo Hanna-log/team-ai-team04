@@ -71,6 +71,30 @@ public class Team {
 		return integrationKeyCreatedAt;
 	}
 
+	/** 삭제 예정으로 둔 때. 있으면 모든 키가 막히고, 30일 뒤 실제로 지운다. */
+	@Column(name = "deletion_scheduled_at")
+	private Instant deletionScheduledAt;
+
+	/** 원문 보존 기간(일). 없으면 무기한. */
+	@Column(name = "prompt_retention_days")
+	private Integer promptRetentionDays;
+
+	public Instant getDeletionScheduledAt() {
+		return deletionScheduledAt;
+	}
+
+	public void scheduleDeletion(Instant at) {
+		this.deletionScheduledAt = at;
+	}
+
+	public Integer getPromptRetentionDays() {
+		return promptRetentionDays;
+	}
+
+	public void changePromptRetentionDays(Integer days) {
+		this.promptRetentionDays = days;
+	}
+
 	/** 연동 키를 바꾸거나({@code hash} 있음) 폐기한다({@code null}). */
 	public void changeIntegrationKey(String hash, String prefix, Instant createdAt) {
 		this.integrationKeyHash = hash;

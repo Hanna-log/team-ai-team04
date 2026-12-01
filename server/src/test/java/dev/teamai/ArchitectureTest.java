@@ -21,7 +21,7 @@ class ArchitectureTest {
 		.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 		.importPackages("dev.teamai");
 
-	private static final List<String> MODULES = List.of("common", "team", "ingest", "session", "board");
+	private static final List<String> MODULES = List.of("common", "team", "ingest", "session", "board", "teamdata");
 
 	@Test
 	void verifiesSpringModulithBoundaries() {

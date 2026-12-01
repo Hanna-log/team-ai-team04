@@ -37,8 +37,11 @@ class TeamController {
 	record AddMemberRequest(@NotBlank @Size(max = 50) String name, @NotBlank String agent) {
 	}
 
-	/** 키 하나로 내가 누구인지 확인한다. 웹 화면이 접속할 때 쓴다. */
-	record Me(String kind, TeamInfo team, MemberInfo member) {
+	/**
+	 * 키 하나로 내가 누구인지 확인한다. 웹 화면이 접속할 때 쓴다. {@code latestKitVersion}은 서버가 아는 최신 키트 버전으로,
+	 * {@code setup.sh --check}가 이 저장소의 {@code .teamai/VERSION}과 견준다(ops/01).
+	 */
+	record Me(String kind, TeamInfo team, MemberInfo member, String latestKitVersion) {
 	}
 
 	@PostMapping("/api/teams")
@@ -56,7 +59,7 @@ class TeamController {
 			.filter(m -> m.id().equals(caller.memberId()))
 			.findFirst()
 			.orElse(null) : null;
-		return new Me(caller.kind().name(), team, member);
+		return new Me(caller.kind().name(), team, member, teams.latestKitVersion());
 	}
 
 	@GetMapping("/api/teams/{teamId}/members")
@@ -84,8 +87,7 @@ class TeamController {
 	@ResponseStatus(HttpStatus.CREATED)
 	MemberInfo addMember(@PathVariable UUID teamId, @Valid @RequestBody AddMemberRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		teams.resolve(auth).requireTeamKey(teamId);
-		return teams.addMember(teamId, request.name(), request.agent());
+		return teams.addMember(teams.resolve(auth), teamId, request.name(), request.agent());
 	}
 
 	/** 팀원 내보내기(팀 키 전용). 키와 웹 로그인은 바로 401, 기록은 '나간 팀원'으로 남는다. 다시 불러도 204. */
@@ -101,8 +103,7 @@ class TeamController {
 	@ResponseStatus(HttpStatus.CREATED)
 	TeamInfo.Created reissueTeamKey(@PathVariable UUID teamId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		teams.resolve(auth).requireTeamKey(teamId);
-		return teams.reissueTeamKey(teamId);
+		return teams.reissueTeamKey(teams.resolve(auth), teamId);
 	}
 
 	/** 연동 키 상태(팀 키 전용, 원문 없음). */
@@ -132,8 +133,15 @@ class TeamController {
 	@ResponseStatus(HttpStatus.CREATED)
 	TeamInfo.IssuedKey issueKey(@PathVariable UUID teamId, @PathVariable UUID memberId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		teams.resolve(auth).requireTeamKey(teamId);
-		return teams.issueKey(teamId, memberId);
+		return teams.issueKey(teams.resolve(auth), teamId, memberId);
+	}
+
+	/** 발급 화면에서 키 파일을 받았다고 감사 기록에 남긴다(팀 키 전용, 파일은 브라우저에서 만든다). */
+	@PostMapping("/api/teams/{teamId}/members/{memberId}/key-file-downloaded")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void keyFileDownloaded(@PathVariable UUID teamId, @PathVariable UUID memberId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.keyFileDownloaded(teams.resolve(auth), teamId, memberId);
 	}
 
 }

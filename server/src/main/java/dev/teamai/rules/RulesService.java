@@ -37,8 +37,11 @@ public class RulesService {
 
 	private final org.springframework.context.ApplicationEventPublisher publisher;
 
+	private final dev.teamai.team.AuditLog audit;
+
 	RulesService(RuleVersionRepository versions, RuleVersionInserter inserter, Optional<Clock> clock,
-			org.springframework.context.ApplicationEventPublisher publisher) {
+			org.springframework.context.ApplicationEventPublisher publisher, dev.teamai.team.AuditLog audit) {
+		this.audit = audit;
 		this.publisher = publisher;
 		this.versions = versions;
 		this.inserter = inserter;
@@ -124,6 +127,8 @@ public class RulesService {
 				superseded++;
 			}
 		}
+		audit.record(caller, dev.teamai.team.AuditLog.Action.RULE_APPROVED, v.getPath(),
+				"v" + v.getVersionNo() + " 승인" + (v.getMemberName() == null ? "" : "(바꾼 사람 " + v.getMemberName() + ")"));
 		return new RuleViews.Approval(v.getId(), v.getStatus(), v.getApprovedByName(), v.getApprovedAt(), superseded);
 	}
 

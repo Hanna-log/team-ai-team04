@@ -35,7 +35,39 @@ public class Member {
 	@Column(name = "removed_at")
 	private Instant removedAt;
 
+	/** 마지막으로 보낸 키트 버전. {@link #kitSeenAt}만 있고 이 값이 없으면 버전을 싣지 않는 옛 키트다. */
+	@Column(name = "kit_version")
+	private String kitVersion;
+
+	@Column(name = "kit_seen_at")
+	private Instant kitSeenAt;
+
+	/** 훅이 마지막으로 알려 준 원문 공유 상태. 아직 모르면 {@code null}. */
+	@Column(name = "share_prompts")
+	private Boolean sharePrompts;
+
 	protected Member() {
+	}
+
+	public String getKitVersion() {
+		return kitVersion;
+	}
+
+	public Instant getKitSeenAt() {
+		return kitSeenAt;
+	}
+
+	public Boolean getSharePrompts() {
+		return sharePrompts;
+	}
+
+	public void seeKit(String version, Instant now) {
+		this.kitVersion = version;
+		this.kitSeenAt = now;
+	}
+
+	public void changeSharePrompts(boolean sharePrompts) {
+		this.sharePrompts = sharePrompts;
 	}
 
 	public Instant getRemovedAt() {

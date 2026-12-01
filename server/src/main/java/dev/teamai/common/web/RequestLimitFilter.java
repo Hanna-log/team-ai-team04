@@ -19,11 +19,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+
+import dev.teamai.common.KeyFailuresBlocked;
 
 /**
  * 요청 수 상한(키별·IP별, 분 단위 고정 창)과 틀린 키 막기(같은 IP에서 짧은 시간에 401이 여러 번 나면 잠시 막기).
@@ -57,10 +60,14 @@ class RequestLimitFilter extends OncePerRequestFilter {
 
 	private volatile long lastPurge;
 
+	private final ApplicationEventPublisher events;
+
 	RequestLimitFilter(@Value("${teamai.rate-limit.per-key-per-minute:600}") int perKey,
 			@Value("${teamai.rate-limit.per-ip-per-minute:3000}") int perIp,
 			@Value("${teamai.rate-limit.bad-key-per-minute:10}") int badKeyLimit,
-			@Value("${teamai.rate-limit.bad-key-block-minutes:10}") long badKeyBlockMinutes, ObjectProvider<Clock> clock) {
+			@Value("${teamai.rate-limit.bad-key-block-minutes:10}") long badKeyBlockMinutes, ObjectProvider<Clock> clock,
+			ApplicationEventPublisher events) {
+		this.events = events;
 		this.perKey = perKey;
 		this.perIp = perIp;
 		this.badKeyLimit = badKeyLimit;
@@ -107,7 +114,8 @@ class RequestLimitFilter extends OncePerRequestFilter {
 		}
 
 		// 웹 로그인(POST /api/session)은 키를 본문으로 받으므로 틀린 키 막기에 함께 센다.
-		boolean login = "POST".equals(request.getMethod()) && "/api/session".equals(request.getRequestURI());
+		boolean login = "POST".equals(request.getMethod()) && ("/api/session".equals(request.getRequestURI())
+				|| "/api/team-restore".equals(request.getRequestURI()));
 
 		chain.doFilter(request, response);
 		if ((hasKey || login) && response.getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
@@ -117,6 +125,13 @@ class RequestLimitFilter extends OncePerRequestFilter {
 				blockedUntil.put(ip, blockEnd);
 				badKeyWindows.remove(ip);
 				log.warn("틀린 키 막기: ip={} failures>={} until={}", ip, badKeyLimit, blockEnd);
+				try {
+					events.publishEvent(new KeyFailuresBlocked(ip, blockEnd));
+				}
+				catch (RuntimeException e) {
+					// 감사 기록을 못 남겨도 막기는 그대로 둔다.
+					log.warn("틀린 키 막기 감사 기록 실패: {}", e.toString());
+				}
 			}
 		}
 	}

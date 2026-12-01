@@ -20,4 +20,13 @@ public record TeamInfo(UUID id, String name, Instant createdAt) {
 	public record IntegrationKey(boolean active, String keyPrefix, Instant issuedAt, String key) {
 	}
 
+	/**
+	 * 팀 데이터 보관 정책(ops/01).
+	 * @param promptRetentionDays 원문 보존 기간(30·90·180일), {@code null}이면 무기한.
+	 * @param deletionScheduledAt 삭제 예정으로 둔 때, 아니면 {@code null}.
+	 * @param deleteAfter 이때가 지나면 실제로 지운다({@code deletionScheduledAt} + 30일).
+	 */
+	public record DataPolicy(Integer promptRetentionDays, Instant deletionScheduledAt, Instant deleteAfter) {
+	}
+
 }

@@ -30,9 +30,12 @@ public class ObservabilityService {
 	private final boolean enabled;
 	private final int slots;
 
+	private final dev.teamai.team.TeamService teams;
+
 	public ObservabilityService(JdbcClient sql, Optional<Clock> clock,
 			@Value("${teamai.observability.enabled:false}") boolean enabled,
-			@Value("${teamai.observability.slots:3}") int slots) {
+			@Value("${teamai.observability.slots:3}") int slots, dev.teamai.team.TeamService teams) {
+		this.teams = teams;
 		if (slots < 0 || slots > 5) {
 			throw new IllegalArgumentException("teamai.observability.slots must be between 0 and 5");
 		}
@@ -141,6 +144,8 @@ public class ObservabilityService {
 				where key_hash = encode(sha256(convert_to(:key, 'UTF8')), 'hex') and mode = 'BASIC' for update
 				""").param("key", authorization.substring(7)).query(UUID.class).optional()
 				.orElseThrow(ApiException::unauthorized);
+		// 삭제 예정 팀의 수집 전용 키도 막는다(ops/01).
+		teams.requireActiveTeam(teamId);
 		long now = clock.instant().getEpochSecond();
 		if (bucket.startSecond() < now - RETENTION_SECONDS
 				|| bucket.startSecond() > now - MetricBucket.WINDOW_SECONDS + 5) {
