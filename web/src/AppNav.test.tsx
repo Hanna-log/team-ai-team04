@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { ThemeProvider } from './theme';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -75,7 +76,7 @@ describe('위 가로 메뉴와 빠른 이동', () => {
   it('⌘K로 빠른 이동 창을 열어 화면을 옮기고, Esc로 닫으면 포커스가 돌아온다', async () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: /김예준 님/ });
-    const opener = screen.getByRole('button', { name: /빠른 이동 열기/ });
+    const opener = screen.getByRole('button', { name: /^화면 이동·새 카드/ });
     opener.focus();
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     const dialog = await screen.findByRole('dialog', { name: '빠른 이동' });
@@ -111,5 +112,53 @@ describe('위 가로 메뉴와 빠른 이동', () => {
     fireEvent.keyDown(description, { key: 'c' });
     await new Promise((r) => setTimeout(r, 20));
     expect(description).toHaveFocus();
+  });
+
+  it('위 메뉴 단추의 접근 이름은 보이는 글자를 담는다(WCAG 2.5.3)', async () => {
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: /김예준 님/ });
+    const theme = screen.getByRole('button', { name: '어둡게' });
+    expect(theme).not.toHaveAttribute('aria-label');
+    fireEvent.click(theme);
+    expect(screen.getByRole('button', { name: '밝게' })).toBeInTheDocument();
+    const quick = screen.getByRole('button', { name: /^화면 이동·새 카드 (⌘K|Ctrl K)$/ });
+    expect(quick.textContent).toContain('화면 이동·새 카드');
+    expect(screen.getByRole('button', { name: '키 변경(로그아웃)' })).toBeInTheDocument();
+  });
+
+  it('한 글자 단축키는 설정에서 끄면 C가 동작하지 않고, 브라우저에 기억된다', async () => {
+    const first = render(<App />);
+    await screen.findByRole('heading', { level: 1, name: /김예준 님/ });
+    fireEvent.click(within(nav()).getByRole('button', { name: '설정' }));
+    const toggle = await screen.findByRole('checkbox', { name: '한 글자 단축키 켜기(C로 새 카드)' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(localStorage.getItem('teamai_single_key_shortcuts')).toBe('off');
+
+    fireEvent.keyDown(document.body, { key: 'c' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(nav()).getByRole('button', { name: '설정' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByLabelText('카드 제목')).toBeNull();
+    // 새 카드 단추에서도 C 표시가 빠진다.
+    expect(screen.getByRole('button', { name: '새 카드' })).toBeInTheDocument();
+    first.unmount();
+
+    // 다시 열어도 꺼져 있고, ⌘K 창에서 다시 켤 수 있다.
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: /김예준 님/ });
+    fireEvent.keyDown(document.body, { key: 'c' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByLabelText('카드 제목')).toBeNull();
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    const dialog = await screen.findByRole('dialog', { name: '빠른 이동' });
+    fireEvent.click(within(dialog).getByRole('option', { name: '한 글자 단축키(C) 켜기' }));
+    expect(localStorage.getItem('teamai_single_key_shortcuts')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'c' });
+    expect(await screen.findByLabelText('카드 제목')).toBeInTheDocument();
   });
 });

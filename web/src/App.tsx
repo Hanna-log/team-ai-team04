@@ -11,6 +11,7 @@ import { RulesTab } from './components/RulesTab';
 import { HelpTab } from './components/HelpTab';
 import { HomeTab } from './components/HomeTab';
 import { CommandPalette, isTypingTarget, type PaletteAction } from './components/CommandPalette';
+import { useSingleKeyShortcuts } from './shortcuts';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
 import {
   Activity,
@@ -18,6 +19,7 @@ import {
   History,
   House,
   KanbanSquare,
+  Keyboard,
   KeyRound,
   LifeBuoy,
   LogOut,
@@ -92,6 +94,7 @@ export function App() {
   const [createRequest, setCreateRequest] = useState(0);
   const [boardKey, setBoardKey] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [singleKey, setSingleKey] = useSingleKeyShortcuts();
   const [pendingRules, setPendingRules] = useState<PendingRuleChange[]>([]);
   const [rulePath, setRulePath] = useState<string | null>(null);
   const [booting, setBooting] = useState<boolean>(true);
@@ -219,7 +222,7 @@ export function App() {
     setCreateRequest((n) => n + 1);
   }, []);
 
-  // ⌘K(맥)·Ctrl+K로 빠른 이동 창, 입력 칸 밖에서 `C`로 새 카드.
+  // ⌘K(맥)·Ctrl+K로 빠른 이동 창, 입력 칸 밖에서 `C`로 새 카드(한 글자 단축키를 켰을 때만).
   useEffect(() => {
     if (!me) return;
     function onKey(e: KeyboardEvent) {
@@ -228,7 +231,7 @@ export function App() {
         setPaletteOpen((v) => !v);
         return;
       }
-      if (paletteOpen || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (!singleKey || paletteOpen || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       if ((e.key === 'c' || e.key === 'C') && !isTypingTarget(e.target)) {
         e.preventDefault();
         newCard();
@@ -236,7 +239,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [me, paletteOpen, newCard]);
+  }, [me, paletteOpen, newCard, singleKey]);
 
   const pendingCount = pendingRules.filter((p) => (p.status ?? 'PENDING') === 'PENDING').length;
 
@@ -261,10 +264,17 @@ export function App() {
         icon: n.icon,
         run: () => handleNav(n.id),
       })),
-      { id: 'new-card', label: '새 카드', group: '만들기', icon: Plus, hint: 'C', run: newCard },
+      { id: 'new-card', label: '새 카드', group: '만들기', icon: Plus, hint: singleKey ? 'C' : undefined, run: newCard },
+      {
+        id: 'single-key',
+        label: singleKey ? '한 글자 단축키(C) 끄기' : '한 글자 단축키(C) 켜기',
+        group: '설정',
+        icon: Keyboard,
+        run: () => setSingleKey(!singleKey),
+      },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navItems, newCard],
+    [navItems, newCard, singleKey],
   );
 
   if (booting) {
@@ -302,11 +312,12 @@ export function App() {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            aria-label={`빠른 이동 열기 (${shortcut})`}
+            // 접근 이름은 보이는 글자를 그대로 담는다(WCAG 2.5.3). 좁은 화면에서는 글자가 숨어도 이름은 같다.
+            aria-label={`화면 이동·새 카드 ${shortcut}`}
             className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm text-muted-foreground hover:text-foreground sm:min-w-48"
           >
             <Search aria-hidden="true" className="size-3.5" />
-            <span className="hidden sm:inline">화면 이동·새 카드</span>
+            <span aria-hidden="true" className="hidden sm:inline">화면 이동·새 카드</span>
             <kbd className="ml-auto rounded-sm border border-border bg-card px-1.5 font-mono text-xs">{shortcut}</kbd>
           </button>
           <ThemeButton />
@@ -316,7 +327,7 @@ export function App() {
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"
           >
             <Plus aria-hidden="true" className="size-3.5" />
-            새 카드 <kbd className="font-mono text-xs opacity-60">C</kbd>
+            새 카드 {singleKey && <kbd className="font-mono text-xs opacity-60">C</kbd>}
           </button>
           <button
             type="button"
@@ -337,7 +348,8 @@ export function App() {
         <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
       )}
       {navOf(tab) === 'settings' && (
-        <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1 border-b border-border pb-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
+        <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1">
           {SETTINGS_TABS.map((s) => {
             const Icon = s.icon;
             return (
@@ -357,6 +369,16 @@ export function App() {
             );
           })}
         </nav>
+          <label className="ml-auto inline-flex h-8 cursor-pointer items-center gap-2 px-1 text-sm text-foreground-2">
+            <input
+              type="checkbox"
+              checked={singleKey}
+              onChange={(e) => setSingleKey(e.target.checked)}
+              className="size-4 accent-emphasis"
+            />
+            한 글자 단축키 켜기(C로 새 카드)
+          </label>
+        </div>
       )}
       {tab === 'home' && (
         <HomeTab
