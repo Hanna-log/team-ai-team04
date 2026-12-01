@@ -10,7 +10,10 @@ import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
 import { HelpTab } from './components/HelpTab';
 import { HomeTab } from './components/HomeTab';
-import { CommandPalette, isTypingTarget, type PaletteAction } from './components/CommandPalette';
+import { CommandPalette, isTypingTarget, type PaletteAction, type PaletteSearch } from './components/CommandPalette';
+import { SearchTab } from './components/SearchTab';
+import { FileHistoryContext } from './components/FileChip';
+import { EMPTY_SEARCH, readSearchState, type SearchHit, type SearchState } from './search';
 import { useSingleKeyShortcuts } from './shortcuts';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
 import {
@@ -38,7 +41,7 @@ import { cn } from '@/lib/utils';
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'home' | 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help';
+type Tab = 'home' | 'start' | 'now' | 'timeline' | 'search' | 'board' | 'rules' | 'check' | 'team' | 'help';
 
 /** 위 가로 메뉴 칸. 지금 작업 중(now)은 오늘에, 시작하기·기록 연결 확인·팀·키 관리는 설정에 묶인다. */
 type NavId = 'home' | 'board' | 'timeline' | 'rules' | 'help' | 'settings';
@@ -49,14 +52,21 @@ const SETTINGS_TABS: readonly { id: Tab; label: string; icon: typeof KeyRound }[
   { id: 'start', label: '시작하기', icon: BookOpen },
 ];
 
+/** 팀 기록 안의 탭: 날짜별 기록 목록과 기록 검색(`?tab=search`). */
+const TIMELINE_TABS: readonly { id: Tab; label: string; icon: typeof KeyRound }[] = [
+  { id: 'timeline', label: '기록 목록', icon: History },
+  { id: 'search', label: '검색', icon: Search },
+];
+
 function navOf(tab: Tab): NavId {
   if (tab === 'now') return 'home';
+  if (tab === 'search') return 'timeline';
   if (tab === 'start' || tab === 'check' || tab === 'team') return 'settings';
   return tab;
 }
 
 /** `?tab=` 링크로 바로 열 수 있는 화면(IntelliJ 확장 `now`, 디스코드 알림 `board`·`rules`, 도움말 `help` 포함). */
-const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'board', 'rules', 'check', 'team', 'help'];
+const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'search', 'board', 'rules', 'check', 'team', 'help'];
 
 /** 도움말 링크(`?tab=help&doc=<slug>`)가 바로 열 문서 */
 function linkedDoc(): string | null {
@@ -101,6 +111,9 @@ export function App() {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  // 검색 화면의 처음 상태(주소 `?tab=search&q=…`, ⌘K 'Enter', 파일 칩). 바뀔 때마다 검색 화면을 새로 연다.
+  const [searchSeed, setSearchSeed] = useState<SearchState>(() => readSearchState(window.location.search));
+  const [searchKey, setSearchKey] = useState(0);
 
   /** 세션 쿠키로 내 정보와 팀원 목록을 읽는다. */
   const enter = useCallback(async () => {
@@ -189,6 +202,10 @@ export function App() {
   }
 
   const handleNavigate = useCallback((nextTab: Tab) => {
+    // 검색 화면을 떠나면 주소의 검색 상태를 지운다(새로 고침이 검색 화면으로 돌아가지 않게).
+    if (nextTab !== 'search' && new URLSearchParams(window.location.search).get('tab') === 'search') {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     if (nextTab !== 'timeline') setFocusSessionPk(null);
     if (nextTab === 'rules') setRulePath(null);
     setFocusCardNumber(null);
@@ -205,16 +222,55 @@ export function App() {
     setTab('rules');
   }
 
-  function openSessionFromBoard(sessionPk: string) {
-    setFocusSessionPk(sessionPk);
-    setTab('timeline');
-  }
+  const openSessionFromBoard = useCallback(
+    (sessionPk: string) => {
+      handleNavigate('timeline');
+      setFocusSessionPk(sessionPk);
+    },
+    [handleNavigate],
+  );
 
-  function openCard(cardNumber: number) {
-    setFocusCardNumber(cardNumber);
-    setBoardKey((k) => k + 1);
-    setTab('board');
-  }
+  const openCard = useCallback(
+    (cardNumber: number) => {
+      handleNavigate('board');
+      setFocusCardNumber(cardNumber);
+      setBoardKey((k) => k + 1);
+    },
+    [handleNavigate],
+  );
+
+  const openSearch = useCallback(
+    (state: SearchState) => {
+      handleNavigate('search');
+      setSearchSeed(state);
+      setSearchKey((k) => k + 1);
+    },
+    [handleNavigate],
+  );
+
+  /** 파일 칩: "이 파일의 기록"(그 파일로 거른 검색 화면). */
+  const openFileHistory = useCallback((path: string) => openSearch({ ...EMPTY_SEARCH, file: path }), [openSearch]);
+
+  const openHit = useCallback(
+    (hit: SearchHit) => {
+      if (hit.target.sessionPk) openSessionFromBoard(hit.target.sessionPk);
+      else if (hit.target.cardNumber != null) openCard(hit.target.cardNumber);
+    },
+    [openSessionFromBoard, openCard],
+  );
+
+  const paletteSearch: PaletteSearch | undefined = useMemo(() => {
+    if (!me) return undefined;
+    return {
+      preview: async (query, signal) => {
+        const params = new URLSearchParams({ q: query, limit: '6' });
+        const res = await api.searchRecords(me.team.id, params, accessKey, signal);
+        return Array.isArray(res?.items) ? res.items : [];
+      },
+      openAll: (query) => openSearch({ ...EMPTY_SEARCH, q: query }),
+      openHit,
+    };
+  }, [me, accessKey, openSearch, openHit]);
 
   const newCard = useCallback(() => {
     setFocusCardNumber(null);
@@ -264,6 +320,7 @@ export function App() {
         icon: n.icon,
         run: () => handleNav(n.id),
       })),
+      { id: 'go-search', label: '기록 검색', group: '화면 이동', icon: Search, run: () => openSearch(EMPTY_SEARCH) },
       { id: 'new-card', label: '새 카드', group: '만들기', icon: Plus, hint: singleKey ? 'C' : undefined, run: newCard },
       {
         id: 'single-key',
@@ -274,7 +331,7 @@ export function App() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navItems, newCard, singleKey],
+    [navItems, newCard, singleKey, openSearch],
   );
 
   if (booting) {
@@ -313,11 +370,11 @@ export function App() {
             type="button"
             onClick={() => setPaletteOpen(true)}
             // 접근 이름은 보이는 글자를 그대로 담는다(WCAG 2.5.3). 좁은 화면에서는 글자가 숨어도 이름은 같다.
-            aria-label={`화면 이동·새 카드 ${shortcut}`}
+            aria-label={`기록 검색·화면 이동 ${shortcut}`}
             className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm text-muted-foreground hover:text-foreground sm:min-w-48"
           >
             <Search aria-hidden="true" className="size-3.5" />
-            <span aria-hidden="true" className="hidden sm:inline">화면 이동·새 카드</span>
+            <span aria-hidden="true" className="hidden sm:inline">기록 검색·화면 이동</span>
             <kbd className="ml-auto rounded-sm border border-border bg-card px-1.5 font-mono text-xs">{shortcut}</kbd>
           </button>
           <ThemeButton />
@@ -342,10 +399,44 @@ export function App() {
         </>
       }
     >
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} />
+      <FileHistoryContext.Provider value={openFileHistory}>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} search={paletteSearch} />
       {logoutError && <ErrorAlert>{logoutError}</ErrorAlert>}
       {(tab === 'timeline' || tab === 'board') && (
         <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
+      )}
+      {navOf(tab) === 'timeline' && (
+        <nav aria-label="팀 기록 메뉴" className="flex flex-wrap gap-1 border-b border-border pb-2">
+          {TIMELINE_TABS.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={tab === s.id ? 'page' : undefined}
+                onClick={() => (s.id === 'search' ? openSearch(EMPTY_SEARCH) : handleNavigate(s.id))}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-base text-foreground-2 hover:bg-accent hover:text-foreground',
+                  tab === s.id && 'bg-muted font-semibold text-foreground',
+                )}
+              >
+                <Icon aria-hidden="true" className="size-3.5" />
+                {s.label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {tab === 'search' && (
+        <SearchTab
+          key={searchKey}
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          initial={searchSeed}
+          onOpenSession={openSessionFromBoard}
+          onOpenCard={openCard}
+        />
       )}
       {navOf(tab) === 'settings' && (
         <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
@@ -428,6 +519,7 @@ export function App() {
           onSwitchKey={loadSession}
         />
       )}
+      </FileHistoryContext.Provider>
     </AppShell>
   );
 }
