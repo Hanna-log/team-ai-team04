@@ -110,6 +110,11 @@ class TeamBoundaryIntegrationTest {
 						Map.of("key", "mention:" + bCommentId)),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/home/overlaps/continue",
 						Map.of("path", "README.md")),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/home/done/undo",
+						Map.of("key", "mention:" + bCommentId)),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/home/overlaps/continue/undo",
+						Map.of("undoIds", List.of(UUID.randomUUID()))),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/members?current=true", null),
 				// 알림 설정
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/alerts", null),
 				new Call(HttpMethod.PATCH, "/api/teams/" + b.id() + "/alerts", Map.of("overlap", false)),

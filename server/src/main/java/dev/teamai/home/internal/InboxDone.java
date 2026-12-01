@@ -43,4 +43,12 @@ public class InboxDone {
 		return itemKey;
 	}
 
+	public UUID getTeamId() {
+		return teamId;
+	}
+
+	public Instant getDoneAt() {
+		return doneAt;
+	}
+
 }

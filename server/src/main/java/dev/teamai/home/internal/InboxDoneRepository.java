@@ -11,4 +11,6 @@ public interface InboxDoneRepository extends JpaRepository<InboxDone, UUID> {
 
 	boolean existsByMemberIdAndItemKey(UUID memberId, String itemKey);
 
+	java.util.Optional<InboxDone> findByMemberIdAndItemKey(UUID memberId, String itemKey);
+
 }

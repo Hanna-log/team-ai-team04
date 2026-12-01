@@ -1,10 +1,12 @@
 package dev.teamai.home.web;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpHeaders;
@@ -54,11 +56,33 @@ class HomeController {
 		home.markDone(teams.resolve(auth), teamId, request.key());
 	}
 
-	/** 겹침 한 줄의 '알고 진행'(기록 키만). 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다. */
-	@PostMapping("/api/teams/{teamId}/home/overlaps/continue")
-	Map<String, Integer> continueOverlap(@PathVariable UUID teamId, @Valid @RequestBody ContinueRequest request,
+	/** '받기' 되돌리기(기록 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
+	@PostMapping("/api/teams/{teamId}/home/done/undo")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void undoDone(@PathVariable UUID teamId, @Valid @RequestBody DoneRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-		return Map.of("recorded", home.continueOverlap(teams.resolve(auth), teamId, request.path()));
+		home.undoDone(teams.resolve(auth), teamId, request.key());
+	}
+
+	/**
+	 * 겹침 한 줄의 '알고 진행'(기록 키만). 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다. {@code undoIds}는 되돌리기에 그대로 보낸다.
+	 */
+	@PostMapping("/api/teams/{teamId}/home/overlaps/continue")
+	Map<String, Object> continueOverlap(@PathVariable UUID teamId, @Valid @RequestBody ContinueRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		List<UUID> ids = home.continueOverlap(teams.resolve(auth), teamId, request.path());
+		return Map.of("recorded", ids.size(), "undoIds", ids);
+	}
+
+	record UndoContinueRequest(@NotNull @Size(max = 50) List<UUID> undoIds) {
+	}
+
+	/** '알고 진행' 되돌리기(기록 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
+	@PostMapping("/api/teams/{teamId}/home/overlaps/continue/undo")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void undoContinueOverlap(@PathVariable UUID teamId, @Valid @RequestBody UndoContinueRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		home.undoContinueOverlap(teams.resolve(auth), teamId, request.undoIds());
 	}
 
 }

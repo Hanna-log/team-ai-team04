@@ -108,6 +108,10 @@ public class CardActivity {
 		return toMemberId;
 	}
 
+	public UUID getId() {
+		return id;
+	}
+
 	public UUID getTeamId() {
 		return teamId;
 	}
