@@ -67,3 +67,24 @@ export function CommandLine({ command, copied, onCopy }: { command: string; copi
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
   return <code className={cn('font-mono text-sm break-all', className)}>{children}</code>;
 }
+
+/** 내보낸 팀원 이름 옆 표시(team/01). */
+export function LeftBadge() {
+  return (
+    <span className="ml-1 rounded border border-border px-1 text-xs font-normal text-muted-foreground">나간 팀원</span>
+  );
+}
+
+/** 아이디가 없는 응답(카드 세션·활동)용: 그 이름이 나간 팀원에만 있고 지금 팀원에는 없으면 true. */
+export function isLeftName(members: { name: string; removedAt?: string | null }[], name: string | null | undefined) {
+  return (
+    !!name &&
+    members.some((m) => m.name === name && !!m.removedAt) &&
+    !members.some((m) => m.name === name && !m.removedAt)
+  );
+}
+
+/** 이 아이디가 나간 팀원이면 true. */
+export function isLeft(members: { id: string; removedAt?: string | null }[], memberId: string | null | undefined) {
+  return !!memberId && members.some((m) => m.id === memberId && !!m.removedAt);
+}

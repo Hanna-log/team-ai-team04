@@ -7,7 +7,7 @@ import { DigestSettingsCard } from './DigestSettingsCard';
 import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { ObservabilityCard } from './ObservabilityCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
-import { CommandLine, EmptyState, ErrorAlert, Mono, SecretBox } from './common';
+import { CommandLine, EmptyState, ErrorAlert, LeftBadge, Mono, SecretBox } from './common';
 import { currentSetupCommand } from '../setupCommand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,7 +41,25 @@ export function TeamManagementTab({
   const [newTeamKey, setNewTeamKey] = useState<string | null>(null);
   const [reissuing, setReissuing] = useState(false);
 
+  const [removing, setRemoving] = useState<MemberInfo | null>(null);
+
   const isTeamAdmin = me.kind === 'TEAM';
+  const current = members.filter((m) => !m.removedAt);
+  const left = members.filter((m) => m.removedAt);
+
+  async function handleRemoveMember(member: MemberInfo) {
+    setError(null);
+    setBusyMemberId(member.id);
+    try {
+      await api.removeMember(me.team.id, member.id, accessKey);
+      setRemoving(null);
+      await onMembersChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '팀원 내보내기에 실패했습니다.');
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
 
   async function handleAddMember(e: FormEvent) {
     e.preventDefault();
@@ -113,6 +131,37 @@ export function TeamManagementTab({
   return (
     <div className="flex flex-col gap-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
+
+      {removing && (
+        <Card role="alertdialog" aria-label="팀원 내보내기 확인" className="ring-destructive/40">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg font-semibold">{removing.name} 님을 내보낼까요?</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              <li>기록 키와 웹 로그인이 바로 막힙니다.</li>
+              <li>지난 세션·직접 작업·댓글·리뷰·요약은 남고, 이름 옆에 '나간 팀원'이 보입니다.</li>
+              <li>맡은 카드는 담당 없음이 됩니다.</li>
+              <li>디스코드 알림에서 더는 부르지 않습니다.</li>
+            </ul>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busyMemberId === removing.id}
+                onClick={() => handleRemoveMember(removing)}
+              >
+                {busyMemberId === removing.id ? '내보내는 중…' : '내보내기'}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setRemoving(null)}>
+                취소
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {issued && (
         <Card role="region" aria-label="발급된 기록 키 및 연결 안내" className="ring-primary/40">
@@ -188,14 +237,14 @@ export function TeamManagementTab({
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-lg font-semibold">팀원 목록 ({members.length}명)</h2>
+              <h2 className="text-lg font-semibold">팀원 목록 ({current.length}명)</h2>
             </CardTitle>
             <CardAction>
               <span className="text-sm text-muted-foreground">팀: {me.team.name}</span>
             </CardAction>
           </CardHeader>
           <CardContent>
-            {members.length === 0 ? (
+            {current.length === 0 ? (
               <EmptyState>아직 등록된 팀원이 없습니다. 오른쪽에서 첫 팀원을 추가해 주세요.</EmptyState>
             ) : (
               <Table>
@@ -209,7 +258,7 @@ export function TeamManagementTab({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {members.map((m) => (
+                  {current.map((m) => (
                     <TableRow key={m.id}>
                       <TableCell>
                         <strong>{m.name}</strong>
@@ -251,12 +300,34 @@ export function TeamManagementTab({
                           >
                             {busyMemberId === m.id ? '발급 중…' : m.keyPrefix ? '키 재발급' : '키 발급'}
                           </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="ml-1"
+                            disabled={busyMemberId === m.id}
+                            onClick={() => setRemoving(m)}
+                          >
+                            내보내기
+                          </Button>
                         </TableCell>
                       )}
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+            )}
+            {left.length > 0 && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm text-muted-foreground">나간 팀원 ({left.length}명)</summary>
+                <ul className="mt-2 flex flex-col gap-1 text-sm" aria-label="나간 팀원 목록">
+                  {left.map((m) => (
+                    <li key={m.id}>
+                      {m.name} <LeftBadge /> <span className="text-muted-foreground">({formatShortTime(m.removedAt)})</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </CardContent>
         </Card>

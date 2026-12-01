@@ -84,6 +84,8 @@ export interface MemberInfo {
   keyIssuedAt: string | null;
   /** 알림에서 @로 부를 디스코드 아이디. 팀 키와 본인에게만 보인다. */
   discordUserId?: string | null;
+  /** 내보낸 때. 있으면 '나간 팀원'이다. */
+  removedAt?: string | null;
 }
 
 export interface IssuedKey {

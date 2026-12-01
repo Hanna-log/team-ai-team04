@@ -137,6 +137,11 @@ export const api = {
     );
   },
 
+  /** 팀원 내보내기(팀 키 전용). 키·로그인은 바로 막히고 기록은 '나간 팀원'으로 남는다. */
+  removeMember(teamId: string, memberId: string, teamKey: string): Promise<void> {
+    return request<void>(`/api/teams/${teamId}/members/${memberId}`, { method: 'DELETE' }, teamKey);
+  },
+
   /** 팀 키 다시 발급. 옛 팀 키는 바로 쓸 수 없게 된다. */
   reissueTeamKey(teamId: string, teamKey: string): Promise<TeamCreated> {
     return request<TeamCreated>(`/api/teams/${teamId}/team-key`, { method: 'POST' }, teamKey);

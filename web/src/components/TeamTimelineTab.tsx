@@ -3,7 +3,7 @@ import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
-import { EmptyState, ErrorAlert, Mono } from './common';
+import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeft } from './common';
 import { SignalNotice } from './SignalNotice';
 import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 
 /** 팀 기록의 '직접 작업' 줄: AI 없이 팀원이 한 커밋. 펼치면 그 커밋이 바꾼 파일 목록이 보인다. */
-function HumanWorkRow({ item, cardTitle }: { item: SessionItem; cardTitle: string | null }) {
+function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle: string | null; left: boolean }) {
   const [open, setOpen] = useState(false);
   const commit = item.commit!;
   const listId = `human-files-${item.id}`;
@@ -26,6 +26,7 @@ function HumanWorkRow({ item, cardTitle }: { item: SessionItem; cardTitle: strin
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <strong>{item.memberName}</strong>
+          {left && <LeftBadge />}
           <Badge variant="outline">
             <GitCommitHorizontal aria-hidden="true" />
             {agentLabel('human')}
@@ -180,6 +181,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
             {members.map((m) => (
               <ToggleGroupItem key={m.id} value={m.id}>
                 {m.name}
+                {m.removedAt && <LeftBadge />}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -205,6 +207,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                   <HumanWorkRow
                     key={s.id}
                     item={s}
+                    left={isLeft(members, s.memberId)}
                     cardTitle={s.cardId ? (cardTitles[s.cardId] ?? null) : null}
                   />
                 );
@@ -224,6 +227,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <strong>{s.memberName}</strong>
+                      {isLeft(members, s.memberId) && <LeftBadge />}
                       <Badge variant="outline">{agentLabel(s.agent)}</Badge>
                       <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
                     </div>
@@ -278,6 +282,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="text-lg font-semibold">{detail.session.memberName}의 세션</h2>
+                      {isLeft(members, detail.session.memberId) && <LeftBadge />}
                       <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>
                       {detail.owner && <Badge variant="secondary">내 세션</Badge>}
                     </div>

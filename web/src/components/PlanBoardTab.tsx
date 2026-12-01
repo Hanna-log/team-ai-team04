@@ -19,7 +19,7 @@ import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
-import { EmptyState, ErrorAlert, Mono } from './common';
+import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeftName } from './common';
 import { SignalNotice } from './SignalNotice';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
@@ -225,7 +225,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession }: PlanBoar
                 className={SELECT_CLASS}
               >
                 <option value="">담당자 없음</option>
-                {members.map((m) => (
+                {members.filter((m) => !m.removedAt).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} · {agentLabel(m.agent)}
                   </option>
@@ -307,9 +307,10 @@ function overlapLabel(o: CardOverlap): string {
   return o.withCardTitle ? `겹침 · ${o.withMemberName}의 ${o.withCardTitle}` : `겹침 · ${o.withMemberName}의 세션`;
 }
 
-function activityText(a: CardActivity): string {
+function activityText(a: CardActivity, members: MemberInfo[]): string {
+  const label = (name: string | null | undefined) => (name && isLeftName(members, name) ? `${name}(나간 팀원)` : name);
   if (a.kind === 'ASSIGNEE_CHANGED') {
-    return `${a.memberName ?? '팀 키'} · 담당자 변경 ${a.fromMemberName ?? '(없음)'} → ${a.toMemberName ?? '(없음)'}`;
+    return `${a.memberName ?? '팀 키'} · 담당자 변경 ${label(a.fromMemberName) ?? '(없음)'} → ${label(a.toMemberName) ?? '(없음)'}`;
   }
   const other = a.withCardTitle
     ? `${a.withMemberName ?? '(알 수 없음)'}의 ${a.withCardTitle}`
@@ -524,7 +525,7 @@ function BoardCard({
                   <time dateTime={a.occurredAt} className="font-mono">
                     {formatShortTime(a.occurredAt)}
                   </time>{' '}
-                  · {activityText(a)}
+                  · {activityText(a, members)}
                 </span>
                 {a.filePath && <Mono className="text-xs">{a.filePath}</Mono>}
               </li>
@@ -555,7 +556,7 @@ function BoardCard({
               <option value="" disabled={card.status === 'IN_PROGRESS'}>
                 담당자 없음
               </option>
-              {members.map((m) => (
+              {members.filter((m) => !m.removedAt).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -645,7 +646,8 @@ function BoardCard({
                     </span>
                   </span>
                   <span>
-                    {s.memberName} · {s.commit.message ?? '(메시지 없음)'}
+                    {s.memberName}
+                    {isLeftName(members, s.memberName) && <LeftBadge />} · {s.commit.message ?? '(메시지 없음)'}
                   </span>
                   <span className="text-muted-foreground">
                     <Mono className="text-xs">{s.commit.hash}</Mono>
