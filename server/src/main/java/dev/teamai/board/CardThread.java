@@ -79,6 +79,14 @@ public record CardThread(UUID cardId, int cardNumber, List<Item> items) {
 			Instant editedAt, boolean mine, List<String> mentions) {
 	}
 
+	/**
+	 * 아직 답하지 않은 @부름 하나(홈 화면 '나에게 온 것').
+	 * @param excerpt 댓글 앞부분(한 줄, 최대 100자)
+	 */
+	public record Mention(UUID commentId, WorkingNowView.CardRef card, UUID fromMemberId, String fromName,
+			String excerpt, Instant at) {
+	}
+
 	/** 다음 AI 세션에 넣을 댓글(오래된 것 먼저). 훅이 숨은 지시 검사와 2000자 자르기를 한다. */
 	public record ContextComment(String memberName, Instant createdAt, String body) {
 	}

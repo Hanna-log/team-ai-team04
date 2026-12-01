@@ -46,6 +46,8 @@ final class WorkingNowAssembler {
 
 		final java.time.Instant lastActiveAt;
 
+		String source;
+
 		Draft(UUID memberId, String kind, String agent, CardRef card, List<String> changed,
 				java.time.Instant lastActiveAt) {
 			this.memberId = memberId;
@@ -67,8 +69,10 @@ final class WorkingNowAssembler {
 			}
 			List<String> changed = w.files().stream().map(PathPatterns::normalize).filter(f -> !f.isEmpty()).distinct()
 				.toList();
-			drafts.add(new Draft(w.memberId(), w.humanWork() ? WorkingNowView.HUMAN_WORK : WorkingNowView.AI_SESSION,
-					w.agent(), w.cardId() == null ? null : sessionCards.get(w.cardId()), changed, w.lastActiveAt()));
+			Draft draft = new Draft(w.memberId(), w.humanWork() ? WorkingNowView.HUMAN_WORK : WorkingNowView.AI_SESSION,
+					w.agent(), w.cardId() == null ? null : sessionCards.get(w.cardId()), changed, w.lastActiveAt());
+			draft.source = w.humanWork() ? w.source() : null;
+			drafts.add(draft);
 		}
 		for (ScopeCard sc : scopeCards) {
 			if (sc.scope().isEmpty() || !members.containsKey(sc.assigneeId())) {
@@ -120,7 +124,7 @@ final class WorkingNowAssembler {
 				}
 			}
 			entries.add(new Entry(d.memberId, members.get(d.memberId).name(), d.kind, d.agent, d.card, items,
-					d.lastActiveAt));
+					d.lastActiveAt, d.source));
 		}
 		List<FileRow> rows = new ArrayList<>();
 		changedRows.forEach((path, workers) -> rows.add(new FileRow(path, false, overlapChanged.contains(path), workers)));

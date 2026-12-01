@@ -226,6 +226,52 @@ public class CardThreadService {
 				reviews.todosForContext(cardId, since));
 	}
 
+	/**
+	 * 기록 키 주인을 {@code @이름}으로 부른 {@code since} 뒤 댓글 가운데 아직 답하지 않은 것(최근 먼저). 그 카드에 부른 뒤 내가 댓글을
+	 * 쓰면 답한 것으로 보고 뺀다. 나간 팀원이 쓴 댓글도 뺀다.
+	 */
+	public List<CardThread.Mention> openMentions(Caller caller, UUID teamId, Instant since) {
+		caller.requireTeam(teamId);
+		caller.requireMemberKey();
+		Map<UUID, MemberInfo> members = members(teamId);
+		MemberInfo me = members.get(caller.memberId());
+		if (me == null) {
+			return List.of();
+		}
+		List<MemberInfo> active = members.values().stream().filter(m -> !m.removed()).toList();
+		List<CardComment> recent = comments.findByTeamIdAndCreatedAtAfterOrderByCreatedAtDesc(teamId, since);
+		Map<UUID, Instant> myLastReply = new java.util.HashMap<>();
+		for (CardComment c : recent) {
+			if (c.getMemberId().equals(me.id())) {
+				myLastReply.merge(c.getCardId(), c.getCreatedAt(), (a, b) -> a.isAfter(b) ? a : b);
+			}
+		}
+		List<CardComment> calling = recent.stream()
+			.filter(c -> !c.getMemberId().equals(me.id()))
+			.filter(c -> members.containsKey(c.getMemberId()) && !members.get(c.getMemberId()).removed())
+			.filter(c -> mentioned(c.getBody(), active).stream().anyMatch(m -> m.id().equals(me.id())))
+			.filter(c -> {
+				Instant replied = myLastReply.get(c.getCardId());
+				return replied == null || !replied.isAfter(c.getCreatedAt());
+			})
+			.toList();
+		if (calling.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, WorkCard> byId = cards.findAllById(calling.stream().map(CardComment::getCardId).distinct().toList())
+			.stream()
+			.collect(Collectors.toMap(WorkCard::getId, Function.identity()));
+		return calling.stream()
+			.filter(c -> byId.containsKey(c.getCardId()))
+			.map(c -> {
+				WorkCard card = byId.get(c.getCardId());
+				return new CardThread.Mention(c.getId(),
+						new WorkingNowView.CardRef(card.getId(), card.getNumber(), card.getTitle()), c.getMemberId(),
+						name(members, c.getMemberId()), excerpt(c.getBody()), c.getCreatedAt());
+			})
+			.toList();
+	}
+
 	/** 다음 AI 세션에 넣을 댓글: {@code since} 이후(없으면 최근) 최대 10개, 오래된 것 먼저. */
 	List<CardThread.ContextComment> recentForContext(UUID cardId, Instant since, Map<UUID, MemberInfo> members) {
 		List<CardComment> found = since == null ? comments.findTop10ByCardIdOrderByCreatedAtDesc(cardId)

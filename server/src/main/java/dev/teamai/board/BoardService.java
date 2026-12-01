@@ -185,6 +185,89 @@ public class BoardService {
 		return WorkingNowAssembler.assemble(members, active, refs, scopes, path);
 	}
 
+	/**
+	 * 홈 화면 '알고 진행': 지금 작업 중에서 {@code path}가 겹친 상대 카드와 내 카드에 '겹침 경고 뒤 계속 고침' 기록을 남긴다. 훅의
+	 * 작업 전 겹침 경고 뒤 계속하기와 같은 카드 활동 기록이다. 기록 키만 쓸 수 있고, 내 작업과 겹친 파일이어야 한다.
+	 * @return 남긴 카드 활동 기록 수(겹친 양쪽 모두 카드가 없으면 0)
+	 */
+	@Transactional
+	public int continueOverlap(Caller caller, UUID teamId, String path) {
+		caller.requireTeam(teamId);
+		caller.requireMemberKey();
+		String target = PathPatterns.normalize(path);
+		WorkingNowView.FileRow row = workingNow(caller, teamId, null).files()
+			.stream()
+			.filter(r -> r.overlap() && r.path().equals(target))
+			.findFirst()
+			.orElseThrow(() -> ApiException.notFound("지금 겹친 파일이 아닙니다."));
+		List<WorkingNowView.Worker> mine = row.workers().stream().filter(w -> caller.isMember(w.memberId())).toList();
+		if (mine.isEmpty()) {
+			throw ApiException.forbidden("내 작업과 겹친 파일이 아닙니다.");
+		}
+		UUID own = mine.stream().map(w -> w.card() == null ? null : w.card().id()).filter(Objects::nonNull)
+			.findFirst().orElse(null);
+		Map<UUID, WorkCard> byId = cardMap(row.workers().stream()
+			.filter(w -> !caller.isMember(w.memberId()) && w.card() != null)
+			.map(w -> w.card().id())
+			.distinct()
+			.toList());
+		Instant now = clock.instant();
+		int saved = 0;
+		java.util.Set<UUID> humanOthers = new java.util.LinkedHashSet<>();
+		for (WorkingNowView.Worker w : row.workers()) {
+			if (!caller.isMember(w.memberId()) && w.card() == null) {
+				humanOthers.add(w.memberId());
+			}
+		}
+		for (WorkCard other : byId.values()) {
+			if (other.getId().equals(own)) {
+				continue;
+			}
+			activities.save(new CardActivity(teamId, other.getId(), CardActivity.OVERLAP_CONTINUED, caller.memberId(),
+					own, caller.memberId(), target, now));
+			saved++;
+			if (own != null) {
+				activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(),
+						other.getId(), other.getAssigneeId(), target, now));
+				saved++;
+			}
+		}
+		if (own != null) {
+			for (UUID other : humanOthers) {
+				activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(), null,
+						other, target, now));
+				saved++;
+			}
+		}
+		return saved;
+	}
+
+	/** 카드마다 이 팀원에게 담당자가 바뀐 가장 최근 때(그런 기록이 없는 카드는 빠진다). 홈 화면의 '나에게 온 인수인계'에 쓴다. */
+	public Map<UUID, Instant> lastAssignedTo(UUID teamId, UUID memberId, java.util.Collection<UUID> cardIds) {
+		if (cardIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, Instant> result = new HashMap<>();
+		for (CardActivity a : activities.findByCardIdInOrderByOccurredAtDesc(cardIds)) {
+			if (a.getTeamId().equals(teamId) && CardActivity.ASSIGNEE_CHANGED.equals(a.getKind())
+					&& memberId.equals(a.getToMemberId())) {
+				result.putIfAbsent(a.getCardId(), a.getOccurredAt());
+			}
+		}
+		return result;
+	}
+
+	/** 이 팀원이 {@code since} 뒤에 '겹침 경고 뒤 계속 고침'을 남긴 파일(홈 화면이 이미 알고 진행한 겹침을 숨길 때 쓴다). */
+	public java.util.Set<String> continuedPaths(UUID teamId, UUID memberId, Instant since) {
+		return activities
+			.findByTeamIdAndKindAndOccurredAtGreaterThanEqualOrderByOccurredAtAsc(teamId,
+					CardActivity.OVERLAP_CONTINUED, since)
+			.stream()
+			.filter(a -> memberId.equals(a.getMemberId()) && a.getFilePath() != null)
+			.map(CardActivity::getFilePath)
+			.collect(Collectors.toSet());
+	}
+
 	@Transactional
 	public CardView create(Caller caller, UUID teamId, NewCard input) {
 		caller.requireTeam(teamId);

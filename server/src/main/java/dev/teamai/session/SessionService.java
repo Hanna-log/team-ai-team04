@@ -224,7 +224,8 @@ public class SessionService {
 		return result;
 	}
 
-	private record HumanSnap(Set<String> files, Instant at) {
+	/** @param source 가장 최근 스냅숏의 출처: {@link ActiveWork#IDE}(IDE 편집 중) 또는 {@link ActiveWork#GIT}(git 훅). */
+	private record HumanSnap(Set<String> files, Instant at, String source) {
 	}
 
 	/** git 훅 스냅숏({@link #HUMAN_WORK_TTL})과 IDE 편집 중 스냅숏({@link #HUMAN_EDITING_TTL})을 팀원별로 합친다. 쿼리 두 번. */
@@ -238,13 +239,15 @@ public class SessionService {
 			result.merge(member, snap, (a, b) -> {
 				Set<String> all = new TreeSet<>(a.files());
 				all.addAll(b.files());
-				return new HumanSnap(all, a.at().isAfter(b.at()) ? a.at() : b.at());
+				return a.at().isAfter(b.at()) ? new HumanSnap(all, a.at(), a.source()) : new HumanSnap(all, b.at(), b.source());
 			});
 		};
 		humanWork.findByTeamIdAndRecordedAtAfter(teamId, now.minus(HUMAN_WORK_TTL))
-			.forEach(h -> merge.accept(h.getMemberId(), new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt())));
+			.forEach(h -> merge.accept(h.getMemberId(),
+					new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt(), ActiveWork.GIT)));
 		humanEditing.findByTeamIdAndRecordedAtAfter(teamId, now.minus(HUMAN_EDITING_TTL))
-			.forEach(h -> merge.accept(h.getMemberId(), new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt())));
+			.forEach(h -> merge.accept(h.getMemberId(),
+					new HumanSnap(splitFiles(h.getFiles()), h.getRecordedAt(), ActiveWork.IDE)));
 		return result;
 	}
 
@@ -269,7 +272,7 @@ public class SessionService {
 		open.forEach(s -> result.add(new ActiveWork(s.getMemberId(), false, s.getAgent(), s.getSessionId(),
 				s.getCardId(), files.getOrDefault(s.getId(), List.of()).stream().sorted().toList(), s.getLastEventAt())));
 		recentHuman(teamId).forEach((member, snap) -> result
-			.add(new ActiveWork(member, true, null, null, null, List.copyOf(snap.files()), snap.at())));
+			.add(new ActiveWork(member, true, null, null, null, List.copyOf(snap.files()), snap.at(), snap.source())));
 		result.sort(Comparator.comparing(ActiveWork::lastActiveAt).reversed());
 		return result;
 	}

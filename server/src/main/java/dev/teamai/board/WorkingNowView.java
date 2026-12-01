@@ -22,9 +22,18 @@ public record WorkingNowView(List<Entry> entries, List<FileRow> files, Lookup lo
 	public record CardRef(UUID id, int number, String title) {
 	}
 
-	/** 작업 하나(세션 하나, 팀원의 직접 작업 하나, 또는 카드 범위 하나). {@code agent}는 AI 세션일 때만 있다. */
+	/**
+	 * 작업 하나(세션 하나, 팀원의 직접 작업 하나, 또는 카드 범위 하나). {@code agent}는 AI 세션일 때만 있다. {@code source}는 직접
+	 * 작업일 때만 있다(가장 최근 출처: {@code ide} 또는 {@code git}).
+	 */
 	public record Entry(UUID memberId, String memberName, String kind, String agent, CardRef card,
-			List<FileItem> files, Instant lastActiveAt) {
+			List<FileItem> files, Instant lastActiveAt, String source) {
+
+		public Entry(UUID memberId, String memberName, String kind, String agent, CardRef card, List<FileItem> files,
+				Instant lastActiveAt) {
+			this(memberId, memberName, kind, agent, card, files, lastActiveAt, null);
+		}
+
 	}
 
 	public record FileItem(String path, boolean planned, boolean overlap) {

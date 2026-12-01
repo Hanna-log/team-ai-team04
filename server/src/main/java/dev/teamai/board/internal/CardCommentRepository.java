@@ -13,4 +13,6 @@ public interface CardCommentRepository extends JpaRepository<CardComment, UUID> 
 
 	List<CardComment> findTop10ByCardIdAndCreatedAtAfterOrderByCreatedAtDesc(UUID cardId, java.time.Instant after);
 
+	List<CardComment> findByTeamIdAndCreatedAtAfterOrderByCreatedAtDesc(UUID teamId, java.time.Instant after);
+
 }
