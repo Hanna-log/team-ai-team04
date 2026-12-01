@@ -225,7 +225,9 @@ describe('홈(오늘) 화면', () => {
     expect(within(mine).getByText(/다음 AI 세션에 자동으로 넘어갈 것/)).toBeInTheDocument();
     expect(within(mine).getByText(/PR #14 리뷰의 고칠 것 2개/)).toBeInTheDocument();
     expect(within(mine).getByText(/카드 대화 1개: "세션 만료 30분으로 통일"/)).toBeInTheDocument();
-    expect(within(mine).getByText(/작업 전 겹침 경고/)).toBeInTheDocument();
+    const overlapNote = within(mine).getByText(/작업 전 겹침 경고/).closest('li')!;
+    expect(overlapNote.textContent).toContain('최하린이 SecurityConfig.java를 고치는 중');
+    expect(overlapNote.textContent).not.toContain('(가)');
     expect(within(mine).getByText('아직 세션 없음')).toBeInTheDocument();
   });
 

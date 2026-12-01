@@ -16,6 +16,7 @@ import {
 import { api, ApiError } from '@/api';
 import { agentLabel, formatRelative } from '@/format';
 import { cn } from '@/lib/utils';
+import { josa, withJosa } from '@/lib/josa';
 import type {
   CardStatusApi,
   HomeInboxItem,
@@ -528,7 +529,7 @@ function InboxPanel({
                     )}
                     {item.kind === 'HANDOFF' && item.card && (
                       <>
-                        <span className="font-mono">#{item.card.number}</span> {item.card.title}을(를) 넘겨받았어요
+                        <span className="font-mono">#{item.card.number}</span> {withJosa(item.card.title, '을/를')} 넘겨받았어요
                       </>
                     )}
                   </div>
@@ -624,8 +625,9 @@ function NextContext({ card }: { card: HomeMyCard }) {
   for (const o of overlaps) {
     items.push(
       <>
-        {o.withMemberName}이(가) <span className="font-mono">{baseName(o.path)}</span>
-        {o.withKind === 'CARD_SCOPE' ? '을(를) 맡은 범위에 두고 있어요' : '을(를) 고치는 중'}{' '}
+        {withJosa(o.withMemberName, '이/가')} <span className="font-mono">{baseName(o.path)}</span>
+        {josa(baseName(o.path), '을/를')}
+        {o.withKind === 'CARD_SCOPE' ? ' 맡은 범위에 두고 있어요' : ' 고치는 중'}{' '}
         <span className="text-muted-foreground">· 작업 전 겹침 경고</span>
       </>,
     );
