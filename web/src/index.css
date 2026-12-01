@@ -4,13 +4,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 디자인 값은 docs/design.md의 토큰 표와 같다. 값을 바꾸면 표도 함께 바꾼다. */
 @theme inline {
-    /* 글꼴: GitHub Primer 시스템 글꼴 (웹 글꼴 내려받지 않음) */
-    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+    /* 글꼴: 한글 Pretendard, 숫자·코드 JetBrains Mono (저장소 안에서 내려준다, ADR 0016) */
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
     --font-heading: var(--font-sans);
-    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --font-mono: "JetBrains Mono Variable", "Pretendard Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-    /* 글자 크기: 촘촘한 개발 도구형 */
+    /* 글자 크기 5단계 (2xl은 옛 화면 호환용, 2xs는 작은 아바타 글자 전용) */
+    --text-2xs: 0.5625rem;
+    --text-2xs--line-height: 0.75rem;
     --text-xs: 0.6875rem;
     --text-xs--line-height: 1rem;
     --text-sm: 0.75rem;
@@ -27,7 +30,7 @@
     /* 간격 단위 4px */
     --spacing: 0.25rem;
 
-    /* 모서리 */
+    /* 모서리: sm 4px(코드·kbd) · md 6px(버튼·입력) · lg 8px(구역 상자) · full(배지·칩) */
     --radius-sm: calc(var(--radius) - 2px);
     --radius-md: var(--radius);
     --radius-lg: calc(var(--radius) + 2px);
@@ -38,6 +41,7 @@
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
+    --color-foreground-2: var(--foreground-2);
     --color-card: var(--card);
     --color-card-foreground: var(--card-foreground);
     --color-popover: var(--popover);
@@ -54,6 +58,8 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
+    --color-emphasis: var(--emphasis);
+    --color-live: var(--live);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-primary: var(--sidebar-primary);
@@ -73,126 +79,153 @@
     --color-status-done: var(--status-done);
     --color-status-done-bg: var(--status-done-bg);
 
-    /* 경고·결과 종류 */
+    /* 경고·결과 종류 (글자 · 바탕 · 테두리) */
     --color-signal-overlap: var(--signal-overlap);
     --color-signal-overlap-bg: var(--signal-overlap-bg);
+    --color-signal-overlap-border: var(--signal-overlap-border);
     --color-signal-blocked: var(--signal-blocked);
     --color-signal-blocked-bg: var(--signal-blocked-bg);
     --color-signal-check-failed: var(--signal-check-failed);
     --color-signal-check-failed-bg: var(--signal-check-failed-bg);
+    --color-signal-check-failed-border: var(--signal-check-failed-border);
     --color-signal-n-plus-one: var(--signal-n-plus-one);
     --color-signal-n-plus-one-bg: var(--signal-n-plus-one-bg);
     --color-signal-check-passed: var(--signal-check-passed);
     --color-signal-check-passed-bg: var(--signal-check-passed-bg);
+    --color-signal-check-passed-border: var(--signal-check-passed-border);
     --color-signal-unapproved-rule: var(--signal-unapproved-rule);
     --color-signal-unapproved-rule-bg: var(--signal-unapproved-rule-bg);
+    --color-signal-unapproved-rule-border: var(--signal-unapproved-rule-border);
+    --color-signal-context: var(--signal-context);
+    --color-signal-context-bg: var(--signal-context-bg);
+    --color-signal-context-border: var(--signal-context-border);
+
+    /* 사람별 색 8개 (흰 글자와 4.5:1 이상, 밝은·어두운 화면 같은 값) */
+    --color-person-1: #2e5bd6;
+    --color-person-2: #6941c6;
+    --color-person-3: #b54708;
+    --color-person-4: #0e7c6b;
+    --color-person-5: #c11574;
+    --color-person-6: #3b7c0f;
+    --color-person-7: #0e7090;
+    --color-person-8: #475467;
 }
 
-/* 밝은 화면 (기본) */
+/* 밝은 화면 (기본) — 시안 C `.mc` */
 :root {
     color-scheme: light;
     --radius: 6px;
-    --background: #ffffff;
-    --foreground: #1f2328;
+    /* 회색 단계 */
+    --background: #f7f8fa;
     --card: #ffffff;
-    --card-foreground: #1f2328;
-    --popover: #ffffff;
-    --popover-foreground: #1f2328;
-    --primary: #3b4bb8;
+    --muted: #f2f4f7;
+    --accent: #f0f2f5;
+    --border: #e4e7ec;
+    --input: #d0d5dd;
+    --foreground: #101828;
+    --foreground-2: #475467;
+    --muted-foreground: #5d6677;
+    /* 강조 색 하나: 포커스 테두리·링크·지금 화면 */
+    --emphasis: #2e5bd6;
+    --ring: #2e5bd6;
+    --live: #12a150;
+
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: #101828;
     --primary-foreground: #ffffff;
-    --secondary: #f6f8fa;
-    --secondary-foreground: #1f2328;
-    --muted: #f6f8fa;
-    --muted-foreground: #59636e;
-    --accent: #eef0fb;
-    --accent-foreground: #1f2328;
-    --destructive: #cf222e;
-    --border: #d1d9e0;
-    --input: #d1d9e0;
-    --ring: #3b4bb8;
-    --sidebar: #f6f8fa;
-    --sidebar-foreground: #1f2328;
-    --sidebar-primary: #3b4bb8;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #e6eaf0;
-    --sidebar-accent-foreground: #1f2328;
-    --sidebar-border: #d1d9e0;
-    --sidebar-ring: #3b4bb8;
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --accent-foreground: var(--foreground);
+    --destructive: #b42318;
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--muted);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 
-    --status-todo: #59636e;
-    --status-todo-bg: #eff2f5;
-    --status-in-progress: #0550ae;
-    --status-in-progress-bg: #ddf4ff;
+    --status-todo: #475467;
+    --status-todo-bg: #f2f4f7;
+    --status-in-progress: #2e5bd6;
+    --status-in-progress-bg: #eef3ff;
     --status-in-review: #6639ba;
-    --status-in-review-bg: #fbefff;
-    --status-done: #116329;
-    --status-done-bg: #dafbe1;
+    --status-in-review-bg: #f6f0ff;
+    --status-done: #126b3a;
+    --status-done-bg: #ecfdf3;
 
-    --signal-overlap: #7d4e00;
-    --signal-overlap-bg: #fff8c5;
-    --signal-blocked: #953800;
-    --signal-blocked-bg: #fff1e5;
-    --signal-check-failed: #a40e26;
-    --signal-check-failed-bg: #ffebe9;
+    --signal-overlap: #93370d;
+    --signal-overlap-bg: #fff6ed;
+    --signal-overlap-border: #f9c28b;
+    --signal-unapproved-rule: #7a4d05;
+    --signal-unapproved-rule-bg: #fffaeb;
+    --signal-unapproved-rule-border: #f5d16b;
+    --signal-check-failed: #9f1c1c;
+    --signal-check-failed-bg: #fef3f2;
+    --signal-check-failed-border: #f6b8b3;
+    --signal-blocked: #9f1c1c;
+    --signal-blocked-bg: #fef3f2;
+    --signal-check-passed: #126b3a;
+    --signal-check-passed-bg: #ecfdf3;
+    --signal-check-passed-border: #9ee2b8;
+    --signal-context: #3a3fa8;
+    --signal-context-bg: #f2f3ff;
+    --signal-context-border: #c7caf7;
     --signal-n-plus-one: #99286e;
     --signal-n-plus-one-bg: #ffeff7;
-    --signal-check-passed: #116329;
-    --signal-check-passed-bg: #dafbe1;
-    --signal-unapproved-rule: #6639ba;
-    --signal-unapproved-rule-bg: #fbefff;
 }
 
-/* 어두운 화면 (시안 A의 색 역할) */
+/* 어두운 화면 — 시안 C `.mc.dark` */
 .dark {
     color-scheme: dark;
-    --background: #0f1116;
-    --foreground: #e6e8ec;
-    --card: #161920;
-    --card-foreground: #e6e8ec;
-    --popover: #1f2330;
-    --popover-foreground: #e6e8ec;
-    --primary: #4f5fd0;
-    --primary-foreground: #ffffff;
-    --secondary: #1f2330;
-    --secondary-foreground: #e6e8ec;
-    --muted: #1f2330;
-    --muted-foreground: #9ba3af;
-    --accent: #232a45;
-    --accent-foreground: #e6e8ec;
-    --destructive: #ff7b72;
-    --border: #2e3340;
-    --input: #3a3f55;
-    --ring: #7c8cf0;
-    --sidebar: #161920;
-    --sidebar-foreground: #e6e8ec;
-    --sidebar-primary: #4f5fd0;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #262b36;
-    --sidebar-accent-foreground: #e6e8ec;
-    --sidebar-border: #2e3340;
-    --sidebar-ring: #7c8cf0;
+    --background: #0c0e13;
+    --card: #13161d;
+    --muted: #1a1e27;
+    --accent: #1d222c;
+    --border: #262b36;
+    --input: #353c4a;
+    --foreground: #eef0f4;
+    --foreground-2: #b1b8c5;
+    --muted-foreground: #8f98a8;
+    --emphasis: #8aa8ff;
+    --ring: #8aa8ff;
+    --live: #4ade80;
 
-    --status-todo: #b4bac5;
-    --status-todo-bg: #262b36;
-    --status-in-progress: #79c0ff;
-    --status-in-progress-bg: #0c2d4f;
+    --primary: #eef0f4;
+    --primary-foreground: #0c0e13;
+    --destructive: #fca5a5;
+
+    --status-todo: #b1b8c5;
+    --status-todo-bg: #1a1e27;
+    --status-in-progress: #8aa8ff;
+    --status-in-progress-bg: #16213f;
     --status-in-review: #d2a8ff;
     --status-in-review-bg: #2b1d47;
-    --status-done: #5fcb8a;
-    --status-done-bg: #12301f;
+    --status-done: #86efac;
+    --status-done-bg: #10241a;
 
-    --signal-overlap: #e3b341;
-    --signal-overlap-bg: #2a2410;
-    --signal-blocked: #f5b26b;
-    --signal-blocked-bg: #33200d;
-    --signal-check-failed: #ffa3a3;
-    --signal-check-failed-bg: #2e1b1e;
+    --signal-overlap: #fdba74;
+    --signal-overlap-bg: #2a1a0e;
+    --signal-overlap-border: #6b3b18;
+    --signal-unapproved-rule: #f7d774;
+    --signal-unapproved-rule-bg: #241f0c;
+    --signal-unapproved-rule-border: #5e4e14;
+    --signal-check-failed: #fca5a5;
+    --signal-check-failed-bg: #2b1417;
+    --signal-check-failed-border: #63242b;
+    --signal-blocked: #fca5a5;
+    --signal-blocked-bg: #2b1417;
+    --signal-check-passed: #86efac;
+    --signal-check-passed-bg: #10241a;
+    --signal-check-passed-border: #225435;
+    --signal-context: #b9bdff;
+    --signal-context-bg: #1b1d36;
+    --signal-context-border: #3a3f7a;
     --signal-n-plus-one: #ff9bce;
     --signal-n-plus-one-bg: #3a1229;
-    --signal-check-passed: #5fcb8a;
-    --signal-check-passed-bg: #12301f;
-    --signal-unapproved-rule: #d2a8ff;
-    --signal-unapproved-rule-bg: #2b1d47;
 }
 
 @layer base {
@@ -208,5 +241,14 @@
   }
   code, kbd, pre, samp {
     @apply font-mono;
+  }
+  /* 숫자는 고정폭 정렬 */
+  time, .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* 키보드 포커스 표시: 모든 조작 요소에 강조 색 테두리 */
+  :focus-visible {
+    outline: 2px solid var(--emphasis);
+    outline-offset: 2px;
   }
 }

@@ -23,7 +23,7 @@ export const SIGNAL_STYLES: Record<SignalKind, SignalStyle> = {
   overlap: {
     label: '겹침',
     icon: Layers,
-    className: 'text-signal-overlap bg-signal-overlap-bg border-signal-overlap/40',
+    className: 'text-signal-overlap bg-signal-overlap-bg border-signal-overlap-border',
     warning: true,
   },
   blocked: {
@@ -35,7 +35,7 @@ export const SIGNAL_STYLES: Record<SignalKind, SignalStyle> = {
   'check-failed': {
     label: '검사 실패',
     icon: CircleX,
-    className: 'text-signal-check-failed bg-signal-check-failed-bg border-signal-check-failed/40',
+    className: 'text-signal-check-failed bg-signal-check-failed-bg border-signal-check-failed-border',
     warning: true,
   },
   'n-plus-one': {
@@ -47,13 +47,13 @@ export const SIGNAL_STYLES: Record<SignalKind, SignalStyle> = {
   'check-passed': {
     label: '검사 통과',
     icon: CircleCheck,
-    className: 'text-signal-check-passed bg-signal-check-passed-bg border-signal-check-passed/40',
+    className: 'text-signal-check-passed bg-signal-check-passed-bg border-signal-check-passed-border',
     warning: false,
   },
   'unapproved-rule-change': {
     label: '승인 안 된 규칙 변경',
     icon: ShieldAlert,
-    className: 'text-signal-unapproved-rule bg-signal-unapproved-rule-bg border-signal-unapproved-rule/40',
+    className: 'text-signal-unapproved-rule bg-signal-unapproved-rule-bg border-signal-unapproved-rule-border',
     warning: true,
   },
 };
