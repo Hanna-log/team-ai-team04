@@ -83,6 +83,19 @@ export function PlanBoardTab({
   }, [createRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [focusMissing, setFocusMissing] = useState(false);
+  // 홈의 답장·받기, 알림 링크(?card=N)로 연 카드: 처음 불러온 뒤 한 번만 그 카드로 스크롤하고 키보드 포커스를 옮긴다.
+  // 좁은 화면에서는 열이 세로로 쌓여 완료 열 카드가 한참 아래에 있다.
+  useEffect(() => {
+    if (loading || focusCard === null) return;
+    const el = document.querySelector<HTMLElement>(`[data-card-number="${focusCard}"]`);
+    if (!el) {
+      setFocusMissing(true);
+      return;
+    }
+    el.scrollIntoView?.({ block: 'center' });
+    el.focus({ preventScroll: true });
+  }, [loading, focusCard]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
@@ -273,6 +286,11 @@ export function PlanBoardTab({
         onConnected={upsertCard} />
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
+      {focusMissing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          카드 #{focusCard}을(를) 계획판에서 찾지 못했습니다. 지워졌을 수 있습니다.
+        </p>
+      )}
 
       {loading ? (
         <EmptyState>계획판을 불러오는 중입니다…</EmptyState>
@@ -485,7 +503,18 @@ function BoardCard({
 
   return (
     // min-w-0: 긴 시작 명령(truncate)이 칸을 넓혀 좁은 화면에서 가로로 넘치지 않게 한다.
-    <article aria-label={card.title} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
+    // 홈의 답장·받기, 검색, 알림 링크로 연 카드는 강조 색 테두리로 표시하고 스크롤·포커스 대상(data-card-number, tabIndex)이 된다.
+    <article
+      aria-label={card.title}
+      aria-current={focused ? 'true' : undefined}
+      data-card-number={card.number ?? undefined}
+      tabIndex={focused ? -1 : undefined}
+      className={cn(
+        'flex min-w-0 scroll-mt-20 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground',
+        focused && 'border-ring ring-2 ring-ring outline-none',
+      )}
+    >
+      {focused && <span className="text-xs font-medium text-emphasis">선택한 카드</span>}
       <h3 className="text-sm font-medium">
         {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
         {card.title}

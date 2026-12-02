@@ -697,4 +697,46 @@ describe('계획판', () => {
     const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/cards/card-a/assignee');
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ assigneeId: 'm-2' });
   });
+
+  it('홈의 답장으로 계획판을 열면 그 카드(완료 열이어도)로 스크롤하고 강조·포커스한다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '' };
+    const cards: WorkCard[] = [
+      { ...base, id: 'c1', number: 1, title: '할 일 카드', status: 'TODO' },
+      { ...base, id: 'c15', number: 15, title: '댓글 목록 API', status: 'DONE' },
+    ];
+    const home = {
+      viewer: { kind: 'MEMBER', memberId: member.id, memberName: member.name },
+      memberCount: 1, workingCount: 0, people: [], overlaps: [], myCards: [], records: [],
+      inbox: [{ kind: 'MENTION', key: 'mention:1', at: '2026-11-24T01:00:00Z', fromName: '서준',
+        card: { id: 'c15', number: 15, title: '댓글 목록 API' }, text: '확인 부탁해요', versionId: null,
+        versionNo: 0, suspicious: false, remainingCount: 0 }],
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/home') return json(home);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      if (url.startsWith('/api/cards/') && url.endsWith('/thread')) return json({ cardId: 'c15', cardNumber: 15, items: [] });
+      return json([]);
+    });
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    localStorage.setItem('teamai_access_key', 'tai_m_TEST');
+    render(<App />);
+    const inbox = await screen.findByRole('region', { name: /나에게 온 것/ });
+    fireEvent.click(within(inbox).getByRole('button', { name: '답장' }));
+
+    const target = await screen.findByRole('article', { name: '댓글 목록 API' });
+    await waitFor(() => expect(scrolled).toContain(target));
+    expect(target).toHaveAttribute('aria-current', 'true');
+    expect(target).toHaveFocus();
+    expect(within(target).getByText('선택한 카드')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: '할 일 카드' })).not.toHaveAttribute('aria-current');
+    // jsdom에는 scrollIntoView가 없다: 이 시험에서만 붙였던 것을 뗀다.
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
 });
