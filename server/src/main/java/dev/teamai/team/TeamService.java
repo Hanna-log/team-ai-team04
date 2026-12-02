@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,14 +52,33 @@ public class TeamService {
 
 	private final ApplicationEventPublisher events;
 
+	private final AuditLog audit;
+
+	/** 서버가 아는 최신 키트 버전(`.teamai/VERSION`과 같아야 한다, ops/01). */
+	private final String latestKitVersion;
+
+	/** 삭제 예정으로 둔 뒤 실제로 지우기까지. */
+	public static final Duration DELETION_GRACE = Duration.ofDays(30);
+
+	/** 고를 수 있는 원문 보존 기간(일). {@code null}은 무기한. */
+	public static final Set<Integer> PROMPT_RETENTION_CHOICES = Set.of(30, 90, 180);
+
 	TeamService(TeamRepository teams, MemberRepository members, MemberKeyRepository keys,
-			WebSessionRepository webSessions, ApplicationEventPublisher events, Optional<Clock> clock) {
+			WebSessionRepository webSessions, ApplicationEventPublisher events, Optional<Clock> clock, AuditLog audit,
+			@Value("${teamai.kit.latest-version:}") String latestKitVersion) {
 		this.events = events;
 		this.teams = teams;
 		this.members = members;
 		this.keys = keys;
 		this.webSessions = webSessions;
 		this.clock = clock.orElse(Clock.systemUTC());
+		this.audit = audit;
+		this.latestKitVersion = KitVersions.clean(latestKitVersion);
+	}
+
+	/** 서버가 아는 최신 키트 버전(없으면 {@code null}이고 경고하지 않는다). */
+	public String latestKitVersion() {
+		return latestKitVersion;
 	}
 
 	@Transactional
@@ -69,7 +89,8 @@ public class TeamService {
 	}
 
 	@Transactional
-	public MemberInfo addMember(UUID teamId, String name, String agent) {
+	public MemberInfo addMember(Caller caller, UUID teamId, String name, String agent) {
+		caller.requireTeamKey(teamId);
 		requireTeamExists(teamId);
 		if (!AGENTS.contains(agent)) {
 			throw ApiException.badRequest("agent는 " + AGENTS + " 중 하나여야 합니다.");
@@ -78,12 +99,14 @@ public class TeamService {
 			throw ApiException.badRequest("같은 이름의 팀원이 이미 있습니다.");
 		}
 		Member member = members.save(new Member(teamId, name.strip(), agent, clock.instant()));
+		audit.record(caller, AuditLog.Action.MEMBER_ADDED, member.getName(), agent);
 		return toInfo(member, null);
 	}
 
 	/** 새 키를 발급하고 기존 키는 폐기한다. 원문은 이 응답에서 한 번만 보인다. */
 	@Transactional
-	public TeamInfo.IssuedKey issueKey(UUID teamId, UUID memberId) {
+	public TeamInfo.IssuedKey issueKey(Caller caller, UUID teamId, UUID memberId) {
+		caller.requireTeamKey(teamId);
 		Member member = members.findById(memberId)
 			.filter(m -> m.getTeamId().equals(teamId))
 			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
@@ -91,12 +114,25 @@ public class TeamService {
 			throw ApiException.badRequest("나간 팀원에게는 키를 발급할 수 없습니다. 같은 이름으로 다시 추가하세요.");
 		}
 		Instant now = clock.instant();
-		keys.findByMemberIdAndRevokedAtIsNull(memberId).forEach(k -> k.revoke(now));
+		List<MemberKey> old = keys.findByMemberIdAndRevokedAtIsNull(memberId);
+		old.forEach(k -> k.revoke(now));
 		keys.flush();
 		webSessions.deleteByMemberId(memberId);
 		String raw = Keys.newMemberKey();
 		keys.save(new MemberKey(memberId, Keys.hash(raw), Keys.prefix(raw), now));
+		audit.record(caller, old.isEmpty() ? AuditLog.Action.KEY_ISSUED : AuditLog.Action.KEY_REISSUED,
+				member.getName(), old.isEmpty() ? "기록 키 발급" : "기록 키 재발급(옛 키 폐기)");
 		return new TeamInfo.IssuedKey(member.getId(), member.getName(), raw, now);
+	}
+
+	/** 발급 화면에서 키 파일을 받았다(파일은 브라우저 안에서 만들므로 화면이 알려 준다). 팀 키 전용. */
+	@Transactional
+	public void keyFileDownloaded(Caller caller, UUID teamId, UUID memberId) {
+		caller.requireTeamKey(teamId);
+		Member member = members.findById(memberId)
+			.filter(m -> m.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		audit.record(caller, AuditLog.Action.KEY_FILE_DOWNLOADED, member.getName(), "발급 화면에서 받음");
 	}
 
 	/**
@@ -113,22 +149,29 @@ public class TeamService {
 		boolean first = member.getRemovedAt() == null;
 		member.remove(now);
 		members.saveAndFlush(member);
-		keys.findByMemberIdAndRevokedAtIsNull(memberId).forEach(k -> k.revoke(now));
+		List<MemberKey> active = keys.findByMemberIdAndRevokedAtIsNull(memberId);
+		active.forEach(k -> k.revoke(now));
 		keys.flush();
 		webSessions.deleteByMemberId(memberId);
 		if (first) {
+			audit.record(caller, AuditLog.Action.MEMBER_REMOVED, member.getName(), "팀원 내보내기");
 			events.publishEvent(new MemberRemoved(teamId, memberId, now));
+		}
+		if (!active.isEmpty()) {
+			audit.record(caller, AuditLog.Action.KEY_REVOKED, member.getName(), "팀원 내보내기로 기록 키 폐기");
 		}
 	}
 
 	/** 팀 키를 다시 발급한다. 옛 팀 키는 바로 쓸 수 없고, 새 키 원문은 이 응답에서 한 번만 보인다. */
 	@Transactional
-	public TeamInfo.Created reissueTeamKey(UUID teamId) {
+	public TeamInfo.Created reissueTeamKey(Caller caller, UUID teamId) {
+		caller.requireTeamKey(teamId);
 		Team team = requireTeamExists(teamId);
 		String teamKey = Keys.newTeamKey();
 		team.changeTeamKeyHash(Keys.hash(teamKey));
 		teams.saveAndFlush(team);
 		webSessions.deleteTeamKeySessions(teamId);
+		audit.record(caller, AuditLog.Action.TEAM_KEY_REISSUED, team.getName(), "옛 팀 키 폐기");
 		return new TeamInfo.Created(team.getId(), team.getName(), team.getCreatedAt(), teamKey);
 	}
 
@@ -137,10 +180,13 @@ public class TeamService {
 	public TeamInfo.IntegrationKey issueIntegrationKey(Caller caller, UUID teamId) {
 		caller.requireTeamKey(teamId);
 		Team team = requireTeamExists(teamId);
+		boolean had = team.getIntegrationKeyPrefix() != null;
 		String raw = Keys.newIntegrationKey();
 		Instant now = clock.instant();
 		team.changeIntegrationKey(Keys.hash(raw), Keys.prefix(raw), now);
 		teams.saveAndFlush(team);
+		audit.record(caller, AuditLog.Action.INTEGRATION_KEY_ISSUED, "연동 키",
+				had ? "재발급(옛 연동 키 폐기)" : "발급");
 		return new TeamInfo.IntegrationKey(true, Keys.prefix(raw), now, raw);
 	}
 
@@ -149,8 +195,12 @@ public class TeamService {
 	public void revokeIntegrationKey(Caller caller, UUID teamId) {
 		caller.requireTeamKey(teamId);
 		Team team = requireTeamExists(teamId);
+		boolean had = team.getIntegrationKeyPrefix() != null;
 		team.changeIntegrationKey(null, null, null);
 		teams.saveAndFlush(team);
+		if (had) {
+			audit.record(caller, AuditLog.Action.INTEGRATION_KEY_REVOKED, "연동 키", "폐기");
+		}
 	}
 
 	/** 연동 키 상태(원문 없음, 팀 키 전용). */
@@ -169,10 +219,27 @@ public class TeamService {
 		String raw = bearer(authorizationHeader);
 		if (raw.startsWith(Keys.INTEGRATION_PREFIX)) {
 			return teams.findByIntegrationKeyHash(Keys.hash(raw))
+				.filter(TeamService::active)
 				.map(t -> new Caller(Caller.Kind.INTEGRATION, t.getId(), null, null))
 				.orElseThrow(ApiException::unauthorized);
 		}
 		return resolve(authorizationHeader);
+	}
+
+	/** 삭제 예정이 아닌 팀. 삭제 예정 팀의 키는 모두 막는다. */
+	private static boolean active(Team team) {
+		return team.getDeletionScheduledAt() == null;
+	}
+
+	private boolean teamActive(UUID teamId) {
+		return teams.findById(teamId).map(TeamService::active).orElse(false);
+	}
+
+	/** 다른 모듈(수집 전용 키 등)이 받은 팀이 삭제 예정이면 401로 막는다. */
+	public void requireActiveTeam(UUID teamId) {
+		if (!teamActive(teamId)) {
+			throw ApiException.unauthorized();
+		}
 	}
 
 	public TeamInfo team(UUID teamId) {
@@ -208,19 +275,48 @@ public class TeamService {
 		if (raw.startsWith(Keys.SESSION_PREFIX)) {
 			throw ApiException.unauthorized();
 		}
+		rejectScheduledTeam(raw);
 		Caller caller = resolveKey(raw);
 		Instant now = clock.instant();
 		String token = Keys.newSessionToken();
+		WebSession session;
 		if (caller.isMember()) {
 			UUID keyId = keys.findByKeyHashAndRevokedAtIsNull(Keys.hash(raw)).orElseThrow(ApiException::unauthorized).getId();
-			webSessions.save(new WebSession(Keys.hash(token), caller.teamId(), caller.memberId(), keyId, null, now,
-					now.plus(SESSION_MAX_AGE)));
+			session = new WebSession(Keys.hash(token), caller.teamId(), caller.memberId(), keyId, null, now,
+					now.plus(SESSION_MAX_AGE));
 		}
 		else {
-			webSessions.save(new WebSession(Keys.hash(token), caller.teamId(), null, null, Keys.hash(raw), now,
-					now.plus(SESSION_MAX_AGE)));
+			session = new WebSession(Keys.hash(token), caller.teamId(), null, null, Keys.hash(raw), now,
+					now.plus(SESSION_MAX_AGE));
 		}
+		session.markIpPrefix(AuditLog.ipPrefix(AuditLog.currentIp()));
+		webSessions.save(session);
 		return token;
+	}
+
+	/** 웹 로그인에서만: 삭제 예정 팀의 키면 무엇이 막혔는지 알려 준다(팀 키면 되살리기 안내 코드를 붙인다). */
+	private void rejectScheduledTeam(String raw) {
+		Optional<Team> team = Optional.empty();
+		boolean teamKey = raw.startsWith(Keys.TEAM_PREFIX);
+		if (teamKey) {
+			team = teams.findByTeamKeyHash(Keys.hash(raw));
+		}
+		else if (!raw.startsWith(Keys.INTEGRATION_PREFIX)) {
+			team = keys.findByKeyHashAndRevokedAtIsNull(Keys.hash(raw))
+				.flatMap(k -> members.findById(k.getMemberId()))
+				.flatMap(m -> teams.findById(m.getTeamId()));
+		}
+		team.filter(t -> !active(t)).ifPresent(t -> {
+			String day = t.getDeletionScheduledAt().plus(DELETION_GRACE).atZone(java.time.ZoneId.of("Asia/Seoul"))
+				.toLocalDate().toString();
+			if (teamKey) {
+				throw new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED,
+						"이 팀은 삭제 예정이라 키가 막혔어요(" + day + " 뒤 실제로 지워져요). 팀 키로 되살릴 수 있어요.",
+						"TEAM_DELETION_SCHEDULED");
+			}
+			throw new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED,
+					"이 팀은 삭제 예정이라 키가 막혔어요. 팀장에게 물어봐 주세요.");
+		});
 	}
 
 	/** 웹 로그아웃: 세션을 지운다. 없는 토큰이어도 조용히 끝난다. */
@@ -252,12 +348,13 @@ public class TeamService {
 		if (alive && s.getMemberId() != null) {
 			caller = keys.findById(s.getMemberKeyId())
 				.filter(k -> k.getRevokedAt() == null)
-				.flatMap(k -> members.findById(k.getMemberId()))
+				.flatMap(k -> members.findInActiveTeam(k.getMemberId()))
 				.map(m -> new Caller(Caller.Kind.MEMBER, m.getTeamId(), m.getId(), m.getName()))
 				.orElse(null);
 		}
 		else if (alive) {
 			caller = teams.findById(s.getTeamId())
+				.filter(TeamService::active)
 				.filter(t -> t.getTeamKeyHash().equals(s.getTeamKeyHash()))
 				.map(t -> new Caller(Caller.Kind.TEAM, t.getId(), null, null))
 				.orElse(null);
@@ -274,16 +371,17 @@ public class TeamService {
 	private Caller resolveKey(String raw) {
 		if (raw.startsWith(Keys.INTEGRATION_PREFIX)) {
 			// 연동 키는 PR 요약·리뷰 두 곳(resolveIntegration)에서만 받는다. 맞는 키면 403, 틀리면 401.
-			teams.findByIntegrationKeyHash(Keys.hash(raw)).orElseThrow(ApiException::unauthorized);
+			teams.findByIntegrationKeyHash(Keys.hash(raw)).filter(TeamService::active).orElseThrow(ApiException::unauthorized);
 			throw ApiException.forbidden("연동 키로는 PR 요약 읽기와 리뷰 보내기만 할 수 있습니다.");
 		}
 		if (raw.startsWith(Keys.TEAM_PREFIX)) {
 			return teams.findByTeamKeyHash(Keys.hash(raw))
+				.filter(TeamService::active)
 				.map(t -> new Caller(Caller.Kind.TEAM, t.getId(), null, null))
 				.orElseThrow(ApiException::unauthorized);
 		}
 		return keys.findByKeyHashAndRevokedAtIsNull(Keys.hash(raw))
-			.flatMap(k -> members.findById(k.getMemberId()))
+			.flatMap(k -> members.findInActiveTeam(k.getMemberId()))
 			.map(m -> new Caller(Caller.Kind.MEMBER, m.getTeamId(), m.getId(), m.getName()))
 			.orElseThrow(ApiException::unauthorized);
 	}
@@ -311,9 +409,132 @@ public class TeamService {
 		return teams.findById(teamId).orElseThrow(() -> ApiException.notFound("팀을 찾을 수 없습니다."));
 	}
 
-	private static MemberInfo toInfo(Member m, MemberKey key) {
+	private MemberInfo toInfo(Member m, MemberKey key) {
+		boolean outdated = m.getKitSeenAt() != null && KitVersions.isOlder(m.getKitVersion(), latestKitVersion);
 		return new MemberInfo(m.getId(), m.getTeamId(), m.getName(), m.getAgent(), m.getCreatedAt(),
-				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId(), m.getRemovedAt());
+				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId(),
+				m.getRemovedAt(), m.getKitVersion(), m.getKitSeenAt(), outdated);
+	}
+
+	/**
+	 * 훅·확장이 보낸 키트 버전과 원문 공유 상태를 기억한다(ops/01). 버전이 없으면 옛 키트로 본다. 원문 공유가 앞 값과 달라지면(처음이면
+	 * 켰을 때만) 감사 기록을 남긴다. 같은 값이면 1분에 한 번만 쓴다.
+	 */
+	@Transactional
+	public void recordKit(Caller member, String kitVersion, Boolean sharePrompts) {
+		member.requireMemberKey();
+		Member m = members.findById(member.memberId()).orElse(null);
+		if (m == null) {
+			return;
+		}
+		Instant now = clock.instant();
+		String version = KitVersions.clean(kitVersion);
+		boolean sameVersion = java.util.Objects.equals(version, m.getKitVersion());
+		if (!sameVersion || m.getKitSeenAt() == null || m.getKitSeenAt().isBefore(now.minusSeconds(60))) {
+			m.seeKit(version, now);
+		}
+		if (sharePrompts != null) {
+			boolean before = Boolean.TRUE.equals(m.getSharePrompts());
+			boolean changed = m.getSharePrompts() == null ? sharePrompts : before != sharePrompts;
+			if (!java.util.Objects.equals(m.getSharePrompts(), sharePrompts)) {
+				m.changeSharePrompts(sharePrompts);
+			}
+			if (changed) {
+				audit.record(member, AuditLog.Action.SHARE_PROMPTS_CHANGED, m.getName(),
+						sharePrompts ? "원문 공유 켬" : "원문 공유 끔");
+			}
+		}
+	}
+
+	/** 팀 데이터 보관 정책(같은 팀이면 팀원도 볼 수 있다). */
+	public TeamInfo.DataPolicy dataPolicy(Caller caller, UUID teamId) {
+		caller.requireTeam(teamId);
+		Team team = requireTeamExists(teamId);
+		return policyOf(team);
+	}
+
+	private static TeamInfo.DataPolicy policyOf(Team team) {
+		Instant at = team.getDeletionScheduledAt();
+		return new TeamInfo.DataPolicy(team.getPromptRetentionDays(), at, at == null ? null : at.plus(DELETION_GRACE));
+	}
+
+	/** 원문 보존 기간 바꾸기(팀 키 전용): 30·90·180일 또는 {@code null}(무기한). */
+	@Transactional
+	public TeamInfo.DataPolicy changePromptRetention(Caller caller, UUID teamId, Integer days) {
+		caller.requireTeamKey(teamId);
+		if (days != null && !PROMPT_RETENTION_CHOICES.contains(days)) {
+			throw ApiException.badRequest("원문 보존 기간은 30·90·180일 또는 무기한이에요.");
+		}
+		Team team = requireTeamExists(teamId);
+		if (!java.util.Objects.equals(team.getPromptRetentionDays(), days)) {
+			Integer before = team.getPromptRetentionDays();
+			team.changePromptRetentionDays(days);
+			teams.saveAndFlush(team);
+			audit.record(caller, AuditLog.Action.PROMPT_RETENTION_CHANGED, "원문 보존 기간",
+					retentionLabel(before) + " → " + retentionLabel(days));
+		}
+		return policyOf(team);
+	}
+
+	private static String retentionLabel(Integer days) {
+		return days == null ? "무기한" : days + "일";
+	}
+
+	/** 원문 보존 기간을 정한 팀(삭제 예정 팀 제외)과 그 일수. 스케줄 작업이 쓴다. */
+	public Map<UUID, Integer> promptRetentions() {
+		return teams.findByPromptRetentionDaysIsNotNullAndDeletionScheduledAtIsNull()
+			.stream()
+			.collect(Collectors.toMap(Team::getId, Team::getPromptRetentionDays));
+	}
+
+	/**
+	 * 팀 삭제 예정(팀 키 전용). 팀 이름을 그대로 넣어야 한다. 모든 키와 웹 로그인이 바로 막히고, 30일 안에 팀 키로 되살릴 수 있다.
+	 * 이미 삭제 예정이면 그대로 둔다.
+	 */
+	@Transactional
+	public TeamInfo.DataPolicy scheduleDeletion(Caller caller, UUID teamId, String confirmName) {
+		caller.requireTeamKey(teamId);
+		Team team = requireTeamExists(teamId);
+		if (confirmName == null || !team.getName().equals(confirmName.strip())) {
+			throw ApiException.badRequest("팀 이름이 맞지 않아요. 팀 이름을 그대로 입력해 주세요.");
+		}
+		if (team.getDeletionScheduledAt() == null) {
+			Instant now = clock.instant();
+			audit.record(caller, AuditLog.Action.TEAM_DELETION_SCHEDULED, team.getName(),
+					"30일 뒤 실제 삭제, 그동안 모든 키 막음");
+			team.scheduleDeletion(now);
+			teams.saveAndFlush(team);
+			webSessions.deleteByTeamId(teamId);
+		}
+		return policyOf(team);
+	}
+
+	/**
+	 * 삭제 예정 팀 되살리기. 삭제 예정 팀의 키는 모든 API에서 막히므로 팀 키를 본문으로 한 번 받는다(로그인처럼). 키가 다시 쓰인다.
+	 * @throws ApiException 401 팀 키가 아니거나 틀렸을 때
+	 */
+	@Transactional
+	public TeamInfo restore(String rawTeamKey) {
+		String raw = bearer(rawTeamKey);
+		if (!raw.startsWith(Keys.TEAM_PREFIX)) {
+			throw ApiException.unauthorized();
+		}
+		Team team = teams.findByTeamKeyHash(Keys.hash(raw)).orElseThrow(ApiException::unauthorized);
+		if (team.getDeletionScheduledAt() != null) {
+			team.scheduleDeletion(null);
+			teams.saveAndFlush(team);
+			audit.record(new Caller(Caller.Kind.TEAM, team.getId(), null, null), AuditLog.Action.TEAM_RESTORED,
+					team.getName(), "삭제 예정 취소, 키 다시 쓰임");
+		}
+		return new TeamInfo(team.getId(), team.getName(), team.getCreatedAt());
+	}
+
+	/** 삭제 예정으로 둔 지 30일이 지난 팀(스케줄 작업이 실제로 지운다). */
+	public List<UUID> teamsDueForDeletion() {
+		return teams.findByDeletionScheduledAtLessThanEqual(clock.instant().minus(DELETION_GRACE))
+			.stream()
+			.map(Team::getId)
+			.toList();
 	}
 
 	/** 기록 키 주인이 자기 디스코드 사용자 아이디(17~20자리 숫자)를 넣거나 지운다({@code null}·빈 값이면 지움). */

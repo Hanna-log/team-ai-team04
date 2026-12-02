@@ -8,6 +8,7 @@ import dev.teamai.common.ApiException;
 import dev.teamai.observability.MetricBucket;
 import dev.teamai.observability.ObservabilityService;
 import dev.teamai.observability.ObservabilitySettings;
+import dev.teamai.team.AuditLog;
 import dev.teamai.team.TeamService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
@@ -40,10 +41,12 @@ class ObservabilityController {
 
 	private final TeamService teams;
 	private final ObservabilityService observability;
+	private final AuditLog audit;
 
-	ObservabilityController(TeamService teams, ObservabilityService observability) {
+	ObservabilityController(TeamService teams, ObservabilityService observability, AuditLog audit) {
 		this.teams = teams;
 		this.observability = observability;
+		this.audit = audit;
 	}
 
 	@GetMapping(SETTINGS)
@@ -57,7 +60,7 @@ class ObservabilityController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void configure(@PathVariable UUID teamId, @RequestHeader(name = HttpHeaders.AUTHORIZATION,
 			required = false) String authorization, HttpServletRequest request) throws IOException {
-		teams.resolve(authorization).requireTeamKey(teamId);
+		var caller = teams.resolve(authorization).requireTeamKey(teamId);
 		observability.requireEnabled();
 		ObservabilitySettings settings;
 		try {
@@ -73,22 +76,30 @@ class ObservabilityController {
 			throw ApiException.badRequest("관측 설정을 입력해 주세요.");
 		}
 		observability.configure(teamId, settings);
+		audit.record(caller, AuditLog.Action.OBSERVABILITY_CHANGED, "팀 관측", switch (settings.mode()) {
+			case OFF -> "끔";
+			case BASIC -> "켬(기본 제공)";
+			case EXTERNAL -> "켬(자체 도구 연결)";
+		});
 	}
 
 	@PostMapping(SETTINGS + "/key")
 	ResponseEntity<Map<String, String>> issue(@PathVariable UUID teamId, @RequestHeader(name = HttpHeaders.AUTHORIZATION,
 			required = false) String authorization) {
-		teams.resolve(authorization).requireTeamKey(teamId);
+		var caller = teams.resolve(authorization).requireTeamKey(teamId);
+		String key = observability.issue(teamId);
+		audit.record(caller, AuditLog.Action.INGEST_KEY_ISSUED, "수집 전용 키", "발급(옛 키 폐기)");
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-				.body(Map.of("key", observability.issue(teamId)));
+				.body(Map.of("key", key));
 	}
 
 	@DeleteMapping(SETTINGS + "/key")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void revoke(@PathVariable UUID teamId, @RequestHeader(name = HttpHeaders.AUTHORIZATION,
 			required = false) String authorization) {
-		teams.resolve(authorization).requireTeamKey(teamId);
+		var caller = teams.resolve(authorization).requireTeamKey(teamId);
 		observability.revoke(teamId);
+		audit.record(caller, AuditLog.Action.INGEST_KEY_REVOKED, "수집 전용 키", "폐기");
 	}
 
 	@PostMapping(path = "/v1/observability/buckets", consumes = "application/json")

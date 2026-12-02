@@ -243,4 +243,18 @@ class CoreLogicTest {
 				+ "\"occurredAt\":\"2026-11-26T03:00:00Z\",\"changedFiles\":[\"src/A.java\"]}", json);
 	}
 
+	@Test
+	void editingEventCarriesTheKitVersionFromTheRepository(@TempDir Path dir) throws Exception {
+		Files.createDirectories(dir.resolve(".teamai"));
+		Files.writeString(dir.resolve(".teamai/key"), "tai_m_x\n");
+		assertNull(TeamAiConfig.load(dir).orElseThrow().kitVersion());
+		Files.writeString(dir.resolve(".teamai/VERSION"), "2026.12.01\n");
+		TeamAiConfig c = TeamAiConfig.load(dir).orElseThrow();
+		assertEquals("2026.12.01", c.kitVersion());
+		String json = TeamAiClient.editingEvent(List.of("src/A.java"), NOW, "1", c.kitVersion());
+		assertTrue(json.endsWith(",\"kitVersion\":\"2026.12.01\"}"));
+		Files.writeString(dir.resolve(".teamai/VERSION"), "$(rm -rf /)\n");
+		assertNull(TeamAiConfig.load(dir).orElseThrow().kitVersion());
+	}
+
 }

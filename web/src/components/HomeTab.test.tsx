@@ -168,6 +168,16 @@ describe('홈(오늘) 화면', () => {
     expect(within(seoyeon).getByText('지금 여는 파일 없음')).toBeInTheDocument();
   });
 
+  it('키트가 옛 버전인 팀원 칸에만 작은 키트 갱신 필요 표시가 붙는다(ops/01)', async () => {
+    const home = fullHome();
+    home.people = home.people.map((p) => (p.memberId === 'm-seoyeon' ? { ...p, kitOutdated: true } : p));
+    mockFetch(home);
+    renderHome();
+    const strip = await screen.findByRole('list', { name: '팀원별 지금 작업' });
+    expect(within(within(strip).getByRole('listitem', { name: '박서연' })).getByText('키트 갱신 필요')).toBeInTheDocument();
+    expect(within(within(strip).getByRole('listitem', { name: '김예준' })).queryByText('키트 갱신 필요')).toBeNull();
+  });
+
   it('카드 대화에 알리기는 보낼 문장을 먼저 보여 주고, 취소하면 아무것도 보내지 않는다', async () => {
     const fetchSpy = mockFetch(fullHome());
     renderHome();

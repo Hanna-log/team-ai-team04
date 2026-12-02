@@ -7,7 +7,8 @@ import { DigestSettingsCard } from './DigestSettingsCard';
 import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { ObservabilityCard } from './ObservabilityCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
-import { CommandLine, EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, SecretBox } from './common';
+import { CommandLine, EmptyState, ErrorAlert, HelpLink, KitOutdatedBadge, LeftBadge, Mono, SecretBox } from './common';
+import { TeamDataCard } from './TeamDataCard';
 import { currentKeyFileSetupCommand, downloadKeyFile, keyFileName, keyFilePaths } from '../setupCommand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -199,7 +200,14 @@ export function TeamManagementTab({
               value={issued.key}
               actions={
                 <>
-                  <Button type="button" onClick={() => downloadKeyFile(issued.key, issued.memberName)}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      downloadKeyFile(issued.key, issued.memberName);
+                      // 감사 기록에 '발급 화면에서 받음'을 남긴다(키 값은 보내지 않음). 실패해도 파일 받기는 막지 않는다.
+                      api.keyFileDownloaded(me.team.id, issued.memberId, accessKey).catch(() => undefined);
+                    }}
+                  >
                     키 파일 받기
                   </Button>
                   <Button type="button" variant="outline" onClick={() => copy('raw-key', issued.key)}>
@@ -291,6 +299,7 @@ export function TeamManagementTab({
                             나
                           </Badge>
                         )}
+                        {m.kitOutdated && <KitOutdatedBadge version={m.kitVersion} />}
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline">{agentLabel(m.agent)}</Badge>
@@ -482,6 +491,8 @@ export function TeamManagementTab({
       {isTeamAdmin && <AlertSettingsCard teamId={me.team.id} teamKey={accessKey} />}
 
       {isTeamAdmin && <DigestSettingsCard teamId={me.team.id} teamKey={accessKey} />}
+
+      {isTeamAdmin && <TeamDataCard team={me.team} accessKey={accessKey} />}
 
       {!issued && <PrivacyNotice compact />}
     </div>

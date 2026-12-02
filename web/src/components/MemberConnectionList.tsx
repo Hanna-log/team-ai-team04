@@ -4,7 +4,7 @@ import { api } from '../api';
 import { agentLabel, formatDateTime, formatRelative } from '../format';
 import { currentKeyFileSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MemberInfo, RecordStatus } from '../types';
-import { EmptyState, ErrorAlert, HelpLink } from './common';
+import { EmptyState, ErrorAlert, HelpLink, KitOutdatedBadge } from './common';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -147,7 +147,10 @@ export function MemberConnectionList({
               const name = member?.name ?? '팀원';
               return (
                 <li key={record.memberId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
-                  <strong className="min-w-16 text-base">{name}</strong>
+                  <strong className="min-w-16 text-base">
+                    {name}
+                    {member?.kitOutdated && <KitOutdatedBadge version={member.kitVersion} />}
+                  </strong>
                   <StateMark state={state} />
                   <span className="text-sm text-muted-foreground">
                     마지막 기록{' '}
@@ -159,6 +162,8 @@ export function MemberConnectionList({
                       '없음'
                     )}
                     {' · '}도구 {tools.length > 0 ? tools.join(', ') : '없음'}
+                    {/* 키트 버전(ops/01): 훅이 이벤트마다 싣는다. 옛 키트는 버전을 보내지 않는다. */}
+                    {member?.kitVersion && <span className="font-mono">{` · 키트 ${member.kitVersion}`}</span>}
                   </span>
                   {state !== 'ok' && member && (
                     <Button

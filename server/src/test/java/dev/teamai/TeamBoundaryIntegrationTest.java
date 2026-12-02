@@ -72,6 +72,15 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/integration-key", null),
 				new Call(HttpMethod.DELETE, "/api/teams/" + b.id() + "/integration-key", null),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/members/" + bMember.id() + "/key-file-downloaded",
+						null),
+				// 감사 기록·팀 데이터(ops/01)
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/audit", null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/audit?action=KEY_ISSUED", null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/data-policy", null),
+				new Call(HttpMethod.PUT, "/api/teams/" + b.id() + "/data-policy", Map.of("promptRetentionDays", 30)),
+				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/deletion", Map.of("confirmName", "나팀")),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/export", null),
 				// 관측
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/observability", null),
 				new Call(HttpMethod.PUT, "/api/teams/" + b.id() + "/observability", Map.of("mode", "OFF")),

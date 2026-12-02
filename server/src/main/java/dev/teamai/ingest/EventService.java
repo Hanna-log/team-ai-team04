@@ -22,6 +22,7 @@ import dev.teamai.ingest.internal.AgentEvent;
 import dev.teamai.ingest.internal.AgentEventRepository;
 import dev.teamai.team.Caller;
 import dev.teamai.team.MemberInfo;
+import dev.teamai.team.TeamService;
 
 /** ingest 모듈의 공개 API: 이벤트 저장과 조회. */
 @Service
@@ -44,8 +45,11 @@ public class EventService {
 
 	private final Clock clock;
 
+	private final TeamService teams;
+
 	EventService(AgentEventRepository events, ApplicationEventPublisher publisher, Validator validator,
-			Optional<Clock> clock) {
+			Optional<Clock> clock, TeamService teams) {
+		this.teams = teams;
 		this.events = events;
 		this.publisher = publisher;
 		this.validator = validator;
@@ -66,10 +70,15 @@ public class EventService {
 		int duplicates = 0;
 		int rejected = 0;
 		Instant now = clock.instant();
+		IncomingEvent kit = null;
 		for (IncomingEvent e : incoming) {
 			if (e == null || !validator.validate(e).isEmpty()) {
 				rejected++;
 				continue;
+			}
+			// 키트 버전: 묶음의 마지막 이벤트가 지금 키트다(아웃박스의 옛 이벤트가 앞에 온다). 버전 없는 IntelliJ 이벤트는 키트 판정에 쓰지 않는다.
+			if (e.kitVersion() != null || !"intellij".equals(e.agent())) {
+				kit = e;
 			}
 			if (events.existsByMemberIdAndClientEventId(member.memberId(), e.eventId())) {
 				duplicates++;
@@ -96,7 +105,16 @@ public class EventService {
 			}
 			accepted++;
 		}
+		if (kit != null) {
+			teams.recordKit(member, kit.kitVersion(), kit.sharePrompts());
+		}
 		return new Result(accepted, duplicates, rejected);
+	}
+
+	/** 원문 보존 기간이 지난 원문을 지운다(이벤트는 남긴다, ops/01). 지운 원문 수를 돌려준다. */
+	@Transactional
+	public int clearPromptsBefore(UUID teamId, Instant cutoff) {
+		return events.clearPromptsBefore(teamId, cutoff);
 	}
 
 	/** 내 키로 보낸 최근 이벤트(기록 연결 확인용). 본인 조회이므로 원문도 포함한다. */

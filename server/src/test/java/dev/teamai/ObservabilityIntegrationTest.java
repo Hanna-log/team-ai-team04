@@ -138,6 +138,20 @@ class ObservabilityIntegrationTest {
 			assertThat(call(HttpMethod.DELETE, a.path() + "/key", member, null).status()).isEqualTo(403);
 			assertThat(call(HttpMethod.DELETE, a.path() + "/key", a.key(), null).status()).isEqualTo(204);
 			assertThat(upload(rotated, FIRST)).isEqualTo(401);
+
+			// 감사 기록(ops/01): 관측 켜기와 수집 전용 키 발급·폐기가 남고 키 값은 없다.
+			var audit = call(HttpMethod.GET, "/api/teams/" + a.id() + "/audit", a.key(), null);
+			assertThat(audit.status()).isEqualTo(200);
+			String auditText = audit.body().toString();
+			assertThat(auditText).contains("OBSERVABILITY_CHANGED", "INGEST_KEY_ISSUED", "INGEST_KEY_REVOKED")
+				.doesNotContain(key, rotated, "tai_o_");
+			// 삭제 예정 팀의 수집 전용 키는 바로 막힌다.
+			String bRotated = issue(b);
+			assertThat(call(HttpMethod.POST, "/api/teams/" + b.id() + "/deletion", b.key(),
+					Map.of("confirmName", "관측 팀")).status()).isEqualTo(200);
+			assertThat(upload(bRotated, FIRST.replace("\"errors\":1", "\"errors\":0"))).isEqualTo(401);
+			assertThat(call(HttpMethod.POST, "/api/team-restore", null, Map.of("key", b.key())).status()).isEqualTo(200);
+			assertThat(upload(bRotated, FIRST.replace("\"errors\":1", "\"errors\":0"))).isEqualTo(204);
 		}
 		catch (java.security.NoSuchAlgorithmException e) {
 			throw new AssertionError(e);

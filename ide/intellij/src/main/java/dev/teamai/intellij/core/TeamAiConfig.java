@@ -24,10 +24,18 @@ public final class TeamAiConfig {
 
 	private final String webUrl;
 
+	/** 이 저장소의 키트 버전({@code .teamai/VERSION}, 없으면 {@code null}). 서버가 옛 키트를 알아보게 이벤트에 싣는다. */
+	private final String kitVersion;
+
 	TeamAiConfig(String key, String serverUrl, String webUrl) {
+		this(key, serverUrl, webUrl, null);
+	}
+
+	TeamAiConfig(String key, String serverUrl, String webUrl, String kitVersion) {
 		this.key = key;
 		this.serverUrl = serverUrl;
 		this.webUrl = webUrl;
+		this.kitVersion = kitVersion;
 	}
 
 	/** 키가 없거나 비어 있으면 빈 값(확장은 조용히 쉰다). */
@@ -40,7 +48,25 @@ public final class TeamAiConfig {
 		JsonObject local = readJson(dir.resolve("local.json"));
 		String server = trimSlash(string(local, "serverUrl", DEFAULT_SERVER));
 		String web = trimSlash(string(local, "webUrl", defaultWeb(server)));
-		return Optional.of(new TeamAiConfig(key, server, web));
+		return Optional.of(new TeamAiConfig(key, server, web, readKitVersion(dir.resolve("VERSION"))));
+	}
+
+	/** 훅과 같다: 첫 줄이 {@code [0-9A-Za-z.+-]} 30자 이하일 때만 쓴다. */
+	static String readKitVersion(Path file) {
+		try {
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+				String t = line.strip();
+				return t.matches("[0-9A-Za-z.+-]{1,30}") ? t : null;
+			}
+		}
+		catch (IOException | RuntimeException ignored) {
+			// 옛 키트는 VERSION이 없다.
+		}
+		return null;
+	}
+
+	public String kitVersion() {
+		return kitVersion;
 	}
 
 	/** 훅과 같다: 비어 있지 않고 #로 시작하지 않는 첫 줄. */

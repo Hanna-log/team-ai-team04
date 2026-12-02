@@ -40,7 +40,15 @@ public class WebSession {
 	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
 
+	/** 로그인한 곳의 IP 앞부분(틀린 키 잠금을 이 팀 감사 기록에 남길 때만 쓴다). */
+	@Column(name = "ip_prefix")
+	private String ipPrefix;
+
 	protected WebSession() {
+	}
+
+	public void markIpPrefix(String ipPrefix) {
+		this.ipPrefix = ipPrefix;
 	}
 
 	public WebSession(String tokenHash, UUID teamId, UUID memberId, UUID memberKeyId, String teamKeyHash, Instant now,

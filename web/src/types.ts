@@ -86,6 +86,53 @@ export interface MemberInfo {
   discordUserId?: string | null;
   /** 내보낸 때. 있으면 '나간 팀원'이다. */
   removedAt?: string | null;
+  /** 훅이 마지막으로 알려 준 키트 버전(옛 키트면 null). */
+  kitVersion?: string | null;
+  kitSeenAt?: string | null;
+  /** 서버가 아는 최신 키트보다 낮으면 true('키트 갱신 필요'). */
+  kitOutdated?: boolean;
+}
+
+/** 감사 기록 종류(서버 `AuditLog.Action`과 같은 이름). */
+export type AuditAction =
+  | 'KEY_ISSUED'
+  | 'KEY_REISSUED'
+  | 'KEY_REVOKED'
+  | 'KEY_FILE_DOWNLOADED'
+  | 'TEAM_KEY_REISSUED'
+  | 'MEMBER_ADDED'
+  | 'MEMBER_REMOVED'
+  | 'INTEGRATION_KEY_ISSUED'
+  | 'INTEGRATION_KEY_REVOKED'
+  | 'INGEST_KEY_ISSUED'
+  | 'INGEST_KEY_REVOKED'
+  | 'OBSERVABILITY_CHANGED'
+  | 'RULE_APPROVED'
+  | 'SHARE_PROMPTS_CHANGED'
+  | 'LOGIN_LOCKED'
+  | 'TEAM_EXPORTED'
+  | 'TEAM_DELETION_SCHEDULED'
+  | 'TEAM_RESTORED'
+  | 'PROMPT_RETENTION_CHANGED';
+
+/** 감사 기록 한 줄(키 값 없음). */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actorKind: 'TEAM' | 'MEMBER' | 'SYSTEM';
+  actorName: string | null;
+  action: AuditAction;
+  target: string | null;
+  detail: string | null;
+  ipPrefix: string | null;
+}
+
+/** 팀 데이터 보관 정책. */
+export interface DataPolicy {
+  /** 원문 보존 기간(30·90·180일), null이면 무기한. */
+  promptRetentionDays: number | null;
+  deletionScheduledAt: string | null;
+  deleteAfter: string | null;
 }
 
 export interface IssuedKey {
@@ -99,6 +146,8 @@ export interface MeResponse {
   kind: 'TEAM' | 'MEMBER';
   team: TeamInfo;
   member: MemberInfo | null;
+  /** 서버가 아는 최신 키트 버전. */
+  latestKitVersion?: string | null;
 }
 
 export interface EventView {
@@ -507,6 +556,8 @@ export interface HomePerson {
   fileCount: number;
   overlap: boolean;
   lastActiveAt: string | null;
+  /** 키트가 최신보다 낮으면 true('키트 갱신 필요'). */
+  kitOutdated?: boolean;
 }
 
 export interface HomeOverlapLine {

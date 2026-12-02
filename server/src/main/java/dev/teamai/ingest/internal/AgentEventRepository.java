@@ -37,6 +37,12 @@ public interface AgentEventRepository extends JpaRepository<AgentEvent, UUID> {
 
 	boolean existsByMemberIdAndClientEventId(UUID memberId, String clientEventId);
 
+	/** 원문 보존 기간이 지난 원문만 지운다(이벤트 행은 남긴다, ops/01). */
+	@org.springframework.data.jpa.repository.Modifying
+	@Query("update AgentEvent e set e.prompt = null where e.teamId = :teamId and e.prompt is not null and e.receivedAt < :cutoff")
+	int clearPromptsBefore(@org.springframework.data.repository.query.Param("teamId") UUID teamId,
+			@org.springframework.data.repository.query.Param("cutoff") Instant cutoff);
+
 	List<AgentEvent> findByMemberIdOrderByReceivedAtDesc(UUID memberId, Limit limit);
 
 	List<AgentEvent> findByMemberIdAndSessionIdAndEventTypeNotOrderByOccurredAtAscReceivedAtAsc(UUID memberId,

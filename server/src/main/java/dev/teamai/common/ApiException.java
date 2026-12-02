@@ -7,13 +7,25 @@ public class ApiException extends RuntimeException {
 
 	private final HttpStatus status;
 
+	/** 화면이 갈래를 나눌 때 쓰는 짧은 이름(예: {@code TEAM_DELETION_SCHEDULED}). 없으면 {@code null}. */
+	private final String code;
+
 	public ApiException(HttpStatus status, String message) {
+		this(status, message, null);
+	}
+
+	public ApiException(HttpStatus status, String message, String code) {
 		super(message);
 		this.status = status;
+		this.code = code;
 	}
 
 	public HttpStatus status() {
 		return status;
+	}
+
+	public String code() {
+		return code;
 	}
 
 	public static ApiException unauthorized() {

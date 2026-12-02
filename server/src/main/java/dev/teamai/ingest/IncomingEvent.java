@@ -26,7 +26,20 @@ public record IncomingEvent(@NotBlank @Size(max = 100) String eventId,
 		@Size(max = 100) String reason, @Size(max = 200_000) String prompt,
 		@Size(max = 500) List<@Size(max = 4000) String> changedFiles, @Size(max = 100) String cardId,
 		@Size(max = 20) List<@Size(max = 100) String> overlapContinuedCards,
-		@Size(max = 50) List<@Valid RuleFile> ruleFiles, @Valid ArchCheck archCheck, @Valid Commit commit) {
+		@Size(max = 50) List<@Valid RuleFile> ruleFiles, @Valid ArchCheck archCheck, @Valid Commit commit,
+		@Size(max = 60) String kitVersion, Boolean sharePrompts) {
+
+	/**
+	 * {@code kitVersion}은 키트의 {@code .teamai/VERSION}(옛 키트는 보내지 않음), {@code sharePrompts}는 그 팀원의 원문 공유 상태다
+	 * (ops/01, 둘 다 선택). 모양이 틀린 버전은 버리고 옛 키트처럼 다룬다.
+	 */
+	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
+			String toolName, String filePath, String testCommand, String testResult, String source, String reason,
+			String prompt, List<String> changedFiles, String cardId, List<String> overlapContinuedCards,
+			List<RuleFile> ruleFiles, ArchCheck archCheck, Commit commit) {
+		this(eventId, event, agent, sessionId, occurredAt, toolName, filePath, testCommand, testResult, source, reason,
+				prompt, changedFiles, cardId, overlapContinuedCards, ruleFiles, archCheck, commit, null, null);
+	}
 
 	public IncomingEvent(String eventId, String event, String agent, String sessionId, Instant occurredAt,
 			String toolName, String filePath, String testCommand, String testResult, String source, String reason,

@@ -57,7 +57,9 @@ class SessionCookieFilter extends OncePerRequestFilter {
 			throws ServletException, IOException {
 		boolean unsafe = !SAFE_METHODS.contains(request.getMethod());
 		// 로그인 자체도 다른 사이트에서 부르지 못하게 한다(Origin이 있으면 확인).
-		if (unsafe && "/api/session".equals(request.getRequestURI()) && request.getHeader(HttpHeaders.ORIGIN) != null
+		boolean keyInBody = "/api/session".equals(request.getRequestURI())
+				|| "/api/team-restore".equals(request.getRequestURI());
+		if (unsafe && keyInBody && request.getHeader(HttpHeaders.ORIGIN) != null
 				&& !sameOrigin(request)) {
 			forbid(response);
 			return;

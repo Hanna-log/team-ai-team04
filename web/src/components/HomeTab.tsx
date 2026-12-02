@@ -30,7 +30,7 @@ import type {
   WorkingNowWorker,
 } from '@/types';
 import { Avatar } from './Avatar';
-import { EmptyState, ErrorAlert, isLeft, isLeftName, LeftBadge } from './common';
+import { EmptyState, ErrorAlert, isLeft, isLeftName, KitOutdatedBadge, LeftBadge } from './common';
 import { FileChip } from './FileChip';
 import { StatusBadge, type CardStatus } from './StatusBadge';
 import { UndoToast, type Undoable } from './UndoToast';
@@ -515,6 +515,7 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
         <span id={nameId} className={cn('font-semibold', !p.working && 'text-muted-foreground')}>
           {p.name}
         </span>
+        {p.kitOutdated && <KitOutdatedBadge />}
         {tool && (
           <span
             className={cn(

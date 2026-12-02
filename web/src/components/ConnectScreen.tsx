@@ -24,6 +24,9 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 삭제 예정 팀의 팀 키로 들어오려 했을 때 되살리기 단추를 보인다. */
+  const [restorable, setRestorable] = useState(false);
+  const [restored, setRestored] = useState<string | null>(null);
 
   async function handleConnectSubmit(e: FormEvent) {
     e.preventDefault();
@@ -33,11 +36,30 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
       return;
     }
     setError(null);
+    setRestorable(false);
+    setRestored(null);
     setLoading(true);
     try {
       await onConnect(trimmed);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '키 확인 중 오류가 발생했습니다.');
+      setRestorable(err instanceof ApiError && err.code === 'TEAM_DELETION_SCHEDULED');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRestore() {
+    const trimmed = keyInput.trim();
+    setError(null);
+    setLoading(true);
+    try {
+      const team = await api.restoreTeam(trimmed);
+      setRestorable(false);
+      setRestored(team.name);
+      await onConnect(trimmed);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '팀을 되살리지 못했습니다.');
     } finally {
       setLoading(false);
     }
@@ -124,6 +146,12 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
           </div>
 
           {displayError && <ErrorAlert>{displayError}</ErrorAlert>}
+          {restored && <SuccessAlert>{restored} 팀을 되살렸어요. 모든 키를 다시 쓸 수 있어요.</SuccessAlert>}
+          {mode === 'connect' && restorable && (
+            <Button type="button" variant="outline" className="self-start" disabled={loading} onClick={handleRestore}>
+              {loading ? '되살리는 중…' : '이 팀 되살리기'}
+            </Button>
+          )}
 
           {mode === 'connect' ? (
             <form key="connect-form" onSubmit={handleConnectSubmit} className="flex flex-col gap-3">
