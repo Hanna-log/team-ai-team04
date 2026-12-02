@@ -186,7 +186,7 @@ public class HomeService {
 				.orElse(entries.isEmpty() ? null : entries.getFirst());
 			if (main == null) {
 				result.add(new HomeView.Person(m.id(), m.name(), false, null, null, null, null, null, false, 0, false,
-						lastSeen.get(m.id())));
+						lastSeen.get(m.id()), m.kitOutdated()));
 				continue;
 			}
 			WorkingNowView.FileItem file = main.files()
@@ -200,7 +200,7 @@ public class HomeService {
 			boolean isWorking = !WorkingNowView.CARD_SCOPE.equals(main.kind());
 			result.add(new HomeView.Person(m.id(), m.name(), isWorking, main.kind(), main.agent(), main.source(),
 					main.card(), file == null ? null : file.path(), file != null && file.planned(), main.files().size(),
-					overlap, main.lastActiveAt()));
+					overlap, main.lastActiveAt(), m.kitOutdated()));
 		}
 		result.sort(Comparator.comparing((HomeView.Person p) -> p.working() ? 0 : 1)
 			.thenComparing(HomeView.Person::lastActiveAt, Comparator.nullsLast(Comparator.reverseOrder())));

@@ -41,10 +41,11 @@ public record HomeView(Viewer viewer, int memberCount, int workingCount, List<Pe
 	 * @param file 대표 파일(겹친 파일 먼저). 없으면 {@code null}.
 	 * @param fileCount 그 작업의 파일 수(예정 범위 포함).
 	 * @param lastActiveAt 마지막 활동. 지금 작업이 없으면 최근 팀 기록의 마지막 때(없으면 {@code null}).
+	 * @param kitOutdated 그 팀원의 키트가 서버가 아는 최신보다 낮으면 true('키트 갱신 필요', ops/01).
 	 */
 	public record Person(UUID memberId, String name, boolean working, String kind, String agent, String source,
 			WorkingNowView.CardRef card, String file, boolean filePlanned, int fileCount, boolean overlap,
-			Instant lastActiveAt) {
+			Instant lastActiveAt, boolean kitOutdated) {
 	}
 
 	/**

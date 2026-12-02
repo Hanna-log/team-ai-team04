@@ -56,6 +56,14 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 		assertThat(me.get("latestKitVersion")).isEqualTo("2026.12.01");
 		assertThat(((Map<?, ?>) me.get("member")).get("kitOutdated")).isEqualTo(true);
 
+		// 홈 화면 팀원 칸에도 같은 판정이 실린다.
+		Map<?, ?> home = ok(HttpMethod.GET, "/api/teams/" + team.id() + "/home", team.teamKey(), null, Map.class);
+		Map<String, Object> outdatedByName = new java.util.HashMap<>();
+		for (Object p : (List<?>) home.get("people")) {
+			outdatedByName.put((String) ((Map<?, ?>) p).get("name"), ((Map<?, ?>) p).get("kitOutdated"));
+		}
+		assertThat(outdatedByName).containsEntry("최신", false).containsEntry("옛판", true).containsEntry("안보냄", false);
+
 		// 갱신하면 표시가 사라진다. 묶음으로 보내면 마지막(지금) 이벤트가 이긴다.
 		send(older, "Stop", "s-older", Map.of("kitVersion", "2026.12.01"));
 		assertThat(member(team, "옛판").kitOutdated()).isFalse();
