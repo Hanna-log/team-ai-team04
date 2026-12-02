@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# morca가 실행하는 배포 스크립트. 다시 돌려도 안전하다(업데이트 배포에도 쓴다).
+# 운영자가 실행하는 배포 스크립트. 다시 돌려도 안전하다(업데이트 배포에도 쓴다).
 # 사용: TEAMAI_HOST=<주소> bash deploy/deploy.sh <ssh 별칭> [--with-observability]
 #   TEAMAI_HOST는 서버에 deploy/.env가 처음 만들어질 때만 쓰인다. 그 뒤로는 서버 .env가 기준이다.
 set -euo pipefail

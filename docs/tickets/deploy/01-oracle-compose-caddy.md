@@ -1,6 +1,6 @@
 # 01: 오라클 서버 배포 묶음 (Docker Compose + Caddy)
 
-**무엇을 만드나:** 오너의 오라클 서버(ARM64 Ubuntu 24.04)에 Postgres·서버·웹을 Docker Compose로 계속 띄우고, Caddy가 `TEAMAI_HOST` 하나로 HTTPS·`/api`·`/v1`·웹·`/downloads/`를 맡는다. 저장소에는 배포 파일(`deploy/`)까지만 넣고 실제 배포는 morca가 `deploy/deploy.sh <ssh 별칭>`으로 한다.
+**무엇을 만드나:** 오너의 오라클 서버(ARM64 Ubuntu 24.04)에 Postgres·서버·웹을 Docker Compose로 계속 띄우고, Caddy가 `TEAMAI_HOST` 하나로 HTTPS·`/api`·`/v1`·웹·`/downloads/`를 맡는다. 저장소에는 배포 파일(`deploy/`)까지만 넣고 실제 배포는 운영자가 `deploy/deploy.sh <ssh 별칭>`으로 한다.
 
 **막힘 관계:** `install/01-easy-install` 뒤 — 팀원 설정 명령의 서버·웹 주소가 `https://TEAMAI_HOST` 하나가 된다
 

@@ -7,7 +7,7 @@
 **상태:** `done`
 
 ## 결정 (오너, 2026-11-26·11-27)
-- 리뷰는 **GitHub Action이 서버로 보낸다**(`templates/github/teamai-review-sync.yml`, GitHub App 없음). 배포 뒤 만든다. 실제 저장소 시험은 morca가 한다.
+- 리뷰는 **GitHub Action이 서버로 보낸다**(`templates/github/teamai-review-sync.yml`, GitHub App 없음). 배포 뒤 만든다. 실제 저장소 시험은 운영자가 한다.
 - GitHub에는 팀 키 대신 **연동 키**(`tai_i_`)를 둔다([ADR 0014](../../adr/0014-integration-key.md)). 팀 키로만 발급·재발급·폐기, 해시 저장, 재발급·폐기 즉시 옛 키 401. 연동 키로는 PR 요약 읽기와 리뷰 보내기만 되고 나머지는 403.
 - 옛 `TEAMAI_TEAM_KEY` 시크릿은 PR 요약에서 당분간 받되 Action 로그에 경고를 남긴다. `POST /v1/reviews`는 연동 키만.
 - 리뷰 API: `POST /v1/reviews` — PR 번호·주소, 브랜치, 리뷰 id, 작성자 로그인·종류, 상태(approved/changes_requested/commented), 본문, 줄 단위 의견(id·파일·줄·본문), 시각. 브랜치의 `card-N`으로 키의 팀 카드를 찾고 없으면 저장하지 않고 200(`ignored: true`). 리뷰 id·의견 id로 팀마다 한 번만 저장(V21 `pr_review`, `pr_review_comment`). 본문은 비밀을 가리고 4000자로 줄인다. `user.type=Bot`, `[bot]`으로 끝나는 로그인, `coderabbitai`는 봇.
@@ -32,4 +32,4 @@
 - 웹: `CardThreadPanel.test.tsx`(리뷰 항목), `IntegrationKeyCard.test.tsx`
 
 ## 남은 일
-- 실제 GitHub 저장소 연결과 PR 시험(morca).
+- 실제 GitHub 저장소 연결과 PR 시험(운영자).
