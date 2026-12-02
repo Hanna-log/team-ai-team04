@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
@@ -90,6 +90,14 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cardTitles, setCardTitles] = useState<Record<string, string>>({});
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  /** 세션을 고른다. 좁은 화면에서는 자세히 칸이 목록 아래에 있어, 눌러도 바뀐 게 안 보이므로 그 칸으로 내려간다. */
+  function selectSession(pk: string) {
+    setSelectedSessionPk(pk);
+    const wide = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+    if (!wide) detailRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +176,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
 
   return (
     <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">팀 기록</h1>
       <Card size="sm">
         <CardContent className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup
@@ -225,7 +234,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     'flex flex-col gap-2 rounded-md border bg-card p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                     isSelected && 'border-primary bg-accent hover:bg-accent',
                   )}
-                  onClick={() => setSelectedSessionPk(s.id)}
+                  onClick={() => selectSession(s.id)}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -274,7 +283,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
             })}
           </section>
 
-          <Card className="lg:col-span-3" role="region" aria-label="세션 상세">
+          <Card ref={detailRef} className="scroll-mt-4 lg:col-span-3" role="region" aria-label="세션 상세">
             <CardContent>
               {loadingDetail && !detail ? (
                 <EmptyState>세션 상세를 불러오는 중입니다…</EmptyState>

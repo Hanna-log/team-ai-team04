@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import type { AlertSetting, MemberInfo } from '../types';
-import { ErrorAlert, HelpLink, Mono, SuccessAlert } from './common';
+import { EmptyState, ErrorAlert, HelpLink, SuccessAlert } from './common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -69,7 +69,8 @@ export function AlertSettingsCard({ teamId, teamKey }: { teamId: string; teamKey
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {setting && !setting.webhookConfigured && (
-          <ErrorAlert>아래 매일 진행 요약에서 먼저 디스코드 웹훅 주소를 저장해 주세요.</ErrorAlert>
+          // 오류가 아니라 처음 설정 순서 안내라 빨간 경고 대신 빈 화면 안내로 둔다.
+          <EmptyState>아래 매일 진행 요약에서 먼저 디스코드 웹훅 주소를 저장해 주세요.</EmptyState>
         )}
         <fieldset className="flex flex-col gap-3" disabled={busy || !setting}>
           <legend className="sr-only">알림 종류</legend>

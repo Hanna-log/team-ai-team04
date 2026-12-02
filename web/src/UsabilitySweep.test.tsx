@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App } from './App';
 import { CardThreadPanel } from './components/CardThreadPanel';
 import { connectionState } from './components/MemberConnectionList';
@@ -158,6 +158,53 @@ describe('화면별 코드 나누기와 키보드', () => {
     expect(await screen.findByRole('heading', { name: '기록 연결 확인' })).toBeInTheDocument();
     await openSettings('시작하기');
     expect(await screen.findByRole('heading', { name: '시작하기' })).toBeInTheDocument();
+  });
+
+  it('화면마다 제목(h1)이 하나씩 있다: 본문 바로가기 뒤 화면 이름부터 읽힌다', async () => {
+    mockServer('TEAM');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    const h1 = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent);
+    fireEvent.click(within(nav()).getByRole('button', { name: '팀 기록' }));
+    await screen.findByRole('heading', { level: 1, name: '팀 기록' });
+    expect(h1()).toEqual(['팀 기록']);
+    fireEvent.click(within(nav()).getByRole('button', { name: '계획판' }));
+    await screen.findByRole('heading', { level: 1, name: '계획판' });
+    expect(h1()).toEqual(['계획판']);
+    await openSettings('기록 연결 확인');
+    await screen.findByRole('heading', { level: 1, name: '설정' });
+    expect(h1()).toEqual(['설정']);
+  });
+
+  it('좁은 화면 팀 기록에서 세션을 누르면 목록 아래 자세히 칸으로 내려간다', async () => {
+    mockServer('TEAM');
+    const scroll = vi.fn();
+    const originalScroll = Element.prototype.scrollIntoView;
+    const originalMatch = window.matchMedia;
+    Element.prototype.scrollIntoView = scroll;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = originalScroll;
+      window.matchMedia = originalMatch;
+    });
+    const { TeamTimelineTab } = await import('./components/TeamTimelineTab');
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/sessions/')) return json({ message: '없음' }, 404);
+      if (url.includes('/sessions')) {
+        return json([
+          { id: 's1', sessionId: 'x', memberId: 'm1', memberName: '김예준', agent: 'claude-code', startedAt: recent, endedAt: null,
+            closed: false, lastEventAt: recent, promptCount: 0, toolCount: 0, testsPassed: 0, testsFailed: 0, lastTestResult: null,
+            summary: null, summaryAt: null, changedFiles: [] },
+        ]);
+      }
+      return json([]);
+    });
+    const me = { kind: 'TEAM' as const, team: TEAM, member: null };
+    render(<TeamTimelineTab me={me} accessKey="" members={[yejun]} />);
+    const list = await screen.findByLabelText('세션 목록');
+    fireEvent.click(await within(list).findByRole('button', { name: /김예준/ }));
+    expect(scroll).toHaveBeenCalled();
   });
 
   it('맨 앞의 본문 바로가기가 본문을 가리킨다', async () => {

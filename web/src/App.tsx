@@ -374,6 +374,8 @@ export function App() {
       )}
       {navOf(tab) === 'settings' && (
         <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
+        {/* 본문 바로가기로 들어온 화면 읽기 프로그램이 화면 이름부터 듣도록(설정 아래 카드들은 h2) */}
+        <h1 className="sr-only">설정</h1>
         <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1">
           {SETTINGS_TABS.map((s) => {
             const Icon = s.icon;

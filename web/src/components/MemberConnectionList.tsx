@@ -152,7 +152,7 @@ export function MemberConnectionList({
                   <span className="text-sm text-muted-foreground">
                     마지막 기록{' '}
                     {last ? (
-                      <time dateTime={last} title={formatDateTime(last)} className="font-mono">
+                      <time dateTime={last} title={formatDateTime(last)} className="tabular-nums">
                         {formatRelative(last)}
                       </time>
                     ) : (

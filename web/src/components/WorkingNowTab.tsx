@@ -92,6 +92,7 @@ export function WorkingNowTab({ me, accessKey }: { me: MeResponse; accessKey: st
 
   return (
     <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">지금 작업 중</h1>
       <Card size="sm">
         <CardContent className="flex flex-col gap-3">
           <form role="search" onSubmit={onSearch} className="flex flex-col gap-1.5">
