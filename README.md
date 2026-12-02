@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License: MIT" /></a>
 </p>
 
 <picture>
@@ -261,3 +262,9 @@ team-ai/
 - **사용자 설명서**: [docs/guide/index.md](docs/guide/index.md) · [문제 해결](docs/guide/troubleshooting.md)
 - **프로젝트 기준 & 용어집**: [.teamai/standards.md](.teamai/standards.md) · [GLOSSARY.md](GLOSSARY.md)
 - **아키텍처 결정 기록(ADR)**: [docs/adr/](docs/adr/) · [GitHub Action 설치 안내](templates/github/README.md)
+
+---
+
+## 라이선스
+
+[MIT License](LICENSE)
