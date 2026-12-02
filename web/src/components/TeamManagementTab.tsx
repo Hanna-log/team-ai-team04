@@ -7,7 +7,7 @@ import { DigestSettingsCard } from './DigestSettingsCard';
 import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { ObservabilityCard } from './ObservabilityCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
-import { CommandLine, EmptyState, ErrorAlert, LeftBadge, Mono, SecretBox } from './common';
+import { CommandLine, EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, SecretBox } from './common';
 import { currentKeyFileSetupCommand, downloadKeyFile, keyFileName, keyFilePaths } from '../setupCommand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -86,6 +86,11 @@ export function TeamManagementTab({
   }
 
   async function handleIssueKey(memberId: string) {
+    // 재발급은 그 팀원의 지금 키와 로그인을 바로 끊는다(되돌릴 수 없음).
+    const target = members.find((m) => m.id === memberId);
+    if (target?.keyPrefix && !window.confirm(`${target.name}의 키를 다시 발급할까요? 지금 키와 로그인은 바로 끊깁니다.`)) {
+      return;
+    }
     setError(null);
     setBusyMemberId(memberId);
     try {
@@ -359,8 +364,7 @@ export function TeamManagementTab({
                   <h2 className="text-lg font-semibold">팀원 추가 및 기록 키 발급</h2>
                 </CardTitle>
                 <CardDescription>
-                  팀원을 추가하면 기록 키가 즉시 발급되며, 위 안내 영역에서 <Mono>.teamai/key</Mono> 설정 방법까지 한
-                  번에 확인할 수 있습니다.
+                  추가하면 기록 키가 바로 발급돼요 · <HelpLink doc="team-keys">팀·키 도움말</HelpLink>
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -402,8 +406,7 @@ export function TeamManagementTab({
                   <h2 className="text-lg font-semibold">내 훅 연결 방법</h2>
                 </CardTitle>
                 <CardDescription>
-                  현재 기록 키로 접속 중입니다. 팀원 추가와 키 재발급은 팀 키(<Mono>tai_t_...</Mono>)로 접속한
-                  경우에만 수행할 수 있습니다.
+                  팀원 추가·키 재발급은 팀 키(<Mono>tai_t_...</Mono>)로 들어와야 돼요.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -442,7 +445,7 @@ export function TeamManagementTab({
               <h2 className="text-lg font-semibold">팀 키</h2>
             </CardTitle>
             <CardDescription>
-              팀 키가 새어 나갔다면 다시 발급합니다. 지금 팀 키는 바로 쓸 수 없게 되고, 새 키는 한 번만 보입니다.
+              새어 나갔을 때만 · 지금 팀 키는 바로 막히고 새 키는 한 번만 보여요
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">

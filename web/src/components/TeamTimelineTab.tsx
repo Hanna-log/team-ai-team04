@@ -279,7 +279,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
               {loadingDetail && !detail ? (
                 <EmptyState>세션 상세를 불러오는 중입니다…</EmptyState>
               ) : !detail ? (
-                <EmptyState>왼쪽 목록에서 세션을 선택해 주세요.</EmptyState>
+                <EmptyState>세션 목록에서 하나를 고르면 여기에 자세히 보여요.</EmptyState>
               ) : (
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1">

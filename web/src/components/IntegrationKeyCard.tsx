@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { formatShortTime } from '../format';
 import type { IntegrationKey } from '../types';
-import { ErrorAlert, Mono, SecretBox } from './common';
+import { ErrorAlert, HelpLink, Mono, SecretBox } from './common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -23,10 +23,15 @@ export function IntegrationKeyCard({ teamId, teamKey }: IntegrationKeyCardProps)
     api
       .getIntegrationKey(teamId, teamKey)
       .then(setState)
-      .catch(() => setState(null));
+      .catch(() => {
+        setState(null);
+        setError('연동 키 상태를 읽지 못했어요. 화면을 새로고침해 주세요.');
+      });
   }, [teamId, teamKey]);
 
   async function issue() {
+    // 다시 발급하면 GitHub 시크릿에 넣어 둔 지금 키가 바로 막힌다. 되돌릴 수 없으니 한 번 묻는다.
+    if (state?.active && !window.confirm('연동 키를 다시 발급할까요? 지금 연동 키는 바로 쓸 수 없게 됩니다.')) return;
     setBusy(true);
     setError(null);
     try {
@@ -41,6 +46,7 @@ export function IntegrationKeyCard({ teamId, teamKey }: IntegrationKeyCardProps)
   }
 
   async function revoke() {
+    if (!window.confirm('연동 키를 폐기할까요? GitHub Action이 바로 PR 요약을 읽지 못하게 됩니다.')) return;
     setBusy(true);
     setError(null);
     try {
@@ -70,8 +76,8 @@ export function IntegrationKeyCard({ teamId, teamKey }: IntegrationKeyCardProps)
           <h2 className="text-lg font-semibold">연동 키(GitHub Action용)</h2>
         </CardTitle>
         <CardDescription>
-          GitHub 시크릿 <Mono className="text-xs">TEAMAI_INTEGRATION_KEY</Mono>에 넣는 키예요. PR 요약 읽기와 리뷰 보내기만 되고
-          다른 일은 못 해요. 팀 키는 GitHub에 넣지 마세요. 다시 발급하면 지금 연동 키는 바로 쓸 수 없어요.
+          GitHub 시크릿 <Mono className="text-xs">TEAMAI_INTEGRATION_KEY</Mono>에 넣어요(팀 키 말고 이 키) ·{' '}
+          <HelpLink doc="github">도움말</HelpLink>
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

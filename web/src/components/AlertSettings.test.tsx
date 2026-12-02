@@ -62,7 +62,7 @@ describe('실시간 알림 설정', () => {
     const onSaved = vi.fn(async () => {});
     render(<MyDiscordIdCard member={ME} memberKey="tai_m_x" onSaved={onSaved} />);
 
-    fireEvent.change(screen.getByLabelText('디스코드 사용자 아이디'), { target: { value: ' 123456789012345678 ' } });
+    fireEvent.change(screen.getByLabelText('내 디스코드 아이디(숫자)'), { target: { value: ' 123456789012345678 ' } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('저장했습니다. 이제 알림에서 @로 불려요.');
     expect(fetchMock.mock.calls[0][0]).toBe('/api/me/discord');

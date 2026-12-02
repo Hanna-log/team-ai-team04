@@ -5,7 +5,7 @@ const KIND_LABEL: Record<RuleFinding['kind'], string> = {
   comment: 'HTML 주석 안 명령',
   override: '이전 지시 무시',
   exfiltration: '비밀값 밖으로 보내기',
-  concealment: '사용자에게 숨기기',
+  concealment: '팀원에게 숨기라는 지시',
   base64: '아주 긴 base64 덩어리',
 };
 
