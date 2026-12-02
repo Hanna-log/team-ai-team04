@@ -93,7 +93,7 @@ export function PlanBoardTab({
       setFocusMissing(true);
       return;
     }
-    el.scrollIntoView?.({ block: 'center' });
+    el.scrollIntoView?.({ block: 'start' });
     el.focus({ preventScroll: true });
   }, [loading, focusCard]);
   const [title, setTitle] = useState('');
@@ -510,7 +510,7 @@ function BoardCard({
       data-card-number={card.number ?? undefined}
       tabIndex={focused ? -1 : undefined}
       className={cn(
-        'flex min-w-0 scroll-mt-20 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground',
+        'flex min-w-0 scroll-mt-28 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground',
         focused && 'border-ring ring-2 ring-ring outline-none',
       )}
     >
