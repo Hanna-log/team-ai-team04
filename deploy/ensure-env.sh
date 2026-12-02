@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # deploy/.env가 없으면 .env.example로 만들고 POSTGRES_PASSWORD를 무작위로 채운다. 있으면 그대로 둔다.
-# TEAMAI_JOBFIT_HOST는 .env.example의 빈 값으로 시작한다.
 # 사용: bash deploy/ensure-env.sh [저장소 폴더] [TEAMAI_HOST]
 # 비밀번호는 화면에 출력하지 않는다.
 set -euo pipefail

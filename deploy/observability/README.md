@@ -55,9 +55,10 @@ bash deploy/deploy.sh <ssh-별칭> --with-observability
 
 ## 같은 Caddy에 사이트 추가
 
-- jobfitmatch를 켜려면 DNS가 서버를 가리키는지 확인하고 운영 `deploy/.env`에 `TEAMAI_JOBFIT_HOST=jobfitmatch.duckdns.org`를 추가한 뒤 일반 배포를 실행한다. 호스트를 비운 뒤 배포하면 사이트가 꺼진다. Grafana HTTPS와 동시에 켤 수 있다.
-- 새 사이트는 호스트 전용 Caddyfile과 Compose 오버레이를 만든다. 오버레이에서 사이트 블록을 `/etc/caddy/sites/<이름>.Caddyfile`에 읽기 전용으로 마운트한다. 메인 Caddyfile이 이 경로를 불러온다. 정적 파일은 전용 디렉터리로 읽기 전용 마운트한다. 배포 스크립트의 동기화 목록에 파일을 추가하고 호스트가 있는 경우에만 오버레이를 적용한다.
-- jobfitmatch만 켜거나 끄면 Compose 설정 변경으로 Caddy가 재생성된다. 일반 배포는 모든 서비스의 이미지도 빌드하므로 다른 서비스의 이미지나 설정이 바뀌면 해당 컨테이너도 재생성될 수 있다. Caddy 재생성 중 공개 HTTPS 연결이 잠시 끊길 수 있다.
+- 추가 사이트를 운영하려면 DNS가 서버를 가리키는지 확인하고(예: `extra.example.com`), 서버의 `deploy/sites/local/<site-name>/` 아래에 사이트 전용 Caddyfile과 `compose.yaml` 오버레이를 둔다.
+- 오버레이에서 `caddy` 서비스에 사이트 블록을 `/etc/caddy/sites/<site-name>.Caddyfile`로 읽기 전용 마운트하고, 정적 파일이나 추가 볼륨도 읽기 전용으로 마운트한다. 메인 Caddyfile이 `/etc/caddy/sites/*.Caddyfile`을 불러오므로 Grafana HTTPS와 동시에 켤 수 있다.
+- `deploy/sites/local/`은 Git에서 무시되며 `deploy.sh`의 `rsync --delete`에서도 보존된다. 배포 시 `deploy/sites/local/*/compose.yaml`이 있으면 정렬된 순서로 자동 포함된다. 사이트를 끄려면 서버에서 해당 `compose.yaml`을 제거하거나 옮긴 뒤 다시 배포한다.
+- 추가 사이트 구성이 바뀌면 Compose 설정 변경으로 Caddy가 재생성된다. 일반 배포는 모든 서비스의 이미지도 빌드하므로 다른 서비스의 이미지나 설정이 바뀌면 해당 컨테이너도 재생성될 수 있다. Caddy 재생성 중 공개 HTTPS 연결이 잠시 끊길 수 있다.
 
 ## 검증
 

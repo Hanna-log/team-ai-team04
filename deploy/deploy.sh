@@ -33,8 +33,6 @@ git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapp
   deploy/observability/grafana/provisioning/dashboards/teamai.yaml \
   deploy/observability/grafana/provisioning/datasources/loki.yaml \
   deploy/observability/grafana/provisioning/datasources/prometheus.yaml \
-  deploy/sites/jobfit/compose.yaml deploy/sites/jobfit/Jobfit.Caddyfile \
-  deploy/sites/jobfit/public/index.html deploy/sites/jobfit/public/style.css \
   > "$tmp/tracked"
 while IFS= read -r -d '' path; do
   parent="$repo/${path%/*}"
@@ -45,10 +43,11 @@ while IFS= read -r -d '' path; do
   fi
 done < "$tmp/tracked" > "$tmp/files"
 rsync -a --no-links --from0 --files-from="$tmp/files" "$repo/" "$tmp/source/"
+mkdir -p "$tmp/source/deploy/sites"
 
 echo "1/4 저장소 올리기 → $dest"
 rsync -az --delete --include=/deploy/.env.example --exclude=/deploy/.env --exclude='/deploy/.env.*' \
-  --exclude=/deploy/downloads/ --exclude=/deploy/backups/ \
+  --exclude=/deploy/downloads/ --exclude=/deploy/backups/ --exclude=/deploy/sites/local/ \
   --filter='P /*' "$tmp/source/" "$dest/"
 
 echo "2/4 자료실 파일 올리기(IntelliJ 확장, Action 템플릿, 설명서, index.json)"
@@ -130,8 +129,13 @@ else
     compose+=(-f deploy/observability/compose.yaml)
   fi
 fi
-if grep -Eq '^TEAMAI_JOBFIT_HOST=[[:space:]]*[^[:space:]#]' deploy/.env; then
-  compose+=(-f deploy/sites/jobfit/compose.yaml)
+shopt -s nullglob
+extra_composes=(deploy/sites/local/*/compose.yaml)
+shopt -u nullglob
+if ((${#extra_composes[@]} > 0)); then
+  while IFS= read -r extra_compose; do
+    compose+=(-f "$extra_compose")
+  done < <(printf '%s\n' "${extra_composes[@]}" | LC_ALL=C sort)
 fi
 "${compose[@]}" config --quiet
 COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --build

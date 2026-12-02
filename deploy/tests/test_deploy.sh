@@ -34,9 +34,6 @@ mkdir -p "$dest"
 TEAMAI_RSYNC_DEST="$dest" TEAMAI_HOST=203.0.113.10 bash "$repo/deploy/deploy.sh" test-alias > "$tmp/out1" 2>&1
 
 check "compose 파일이 올라감" "[ -f '$dest/deploy/compose.prod.yaml' ]"
-for p in compose.yaml Jobfit.Caddyfile public/index.html public/style.css; do
-  check "jobfitmatch 파일이 올라감: $p" "cmp -s '$repo/deploy/sites/jobfit/$p' '$dest/deploy/sites/jobfit/$p'"
-done
 check "server 소스가 올라감" "[ -d '$dest/server/src' ]"
 for p in README.md compose.yaml prometheus.yml loki.yaml teamai.alloy grafana/dashboards/teamai.json \
   grafana/provisioning/dashboards/teamai.yaml grafana/provisioning/datasources/loki.yaml \
@@ -78,7 +75,6 @@ check "비밀번호 화면 미출력" "! grep -q '$pw' '$tmp/out1'"
 check "앱 비밀번호 32자, 슈퍼유저와 다름" "grep -Eq '^TEAMAI_APP_DB_PASSWORD=[A-Za-z0-9]{32}$' '$dest/deploy/.env' && ! grep -q '^TEAMAI_APP_DB_PASSWORD=$pw$' '$dest/deploy/.env'"
 check "IP면 TEAMAI_TLS=ip" "grep -q '^TEAMAI_TLS=ip$' '$dest/deploy/.env'"
 check "TEAMAI_HOST 채움" "grep -q '^TEAMAI_HOST=203.0.113.10$' '$dest/deploy/.env'"
-check "jobfitmatch 호스트 기본값은 빈 값" "grep -qx 'TEAMAI_JOBFIT_HOST=' '$dest/deploy/.env'"
 
 cp "$dest/deploy/.env" "$tmp/env.before"
 TEAMAI_RSYNC_DEST="$dest" TEAMAI_HOST=other.example.xyz bash "$repo/deploy/deploy.sh" test-alias > "$tmp/out2" 2>&1
@@ -136,10 +132,12 @@ if [[ "$1" == -f && "$2" == deploy/observability/compose.yaml ]]; then
     shift 2
   fi
 fi
-if [[ "$1" == -f && "$2" == deploy/sites/jobfit/compose.yaml ]]; then
-  model+=+jobfit
+while [[ $# -ge 2 && "$1" == -f && "$2" == deploy/sites/local/*/compose.yaml ]]; do
+  site_name="${2#deploy/sites/local/}"
+  site_name="${site_name%/compose.yaml}"
+  model+="+$site_name"
   shift 2
-fi
+done
 printf '%s %s\n' "$model" "$*" >> "$TEAMAI_TEST_COMPOSE_CALLS"
 case "$*" in
   'ps --all --services --orphans')
@@ -189,10 +187,15 @@ cat "$tmp/https.env" > "$dest/deploy/.env"
 check "Grafana 주소가 설정되면 기존 관측 서비스나 추가 옵션 없이 HTTPS 구성 적용" "run_deploy https $'caddy\npostgres\nserver' yes && grep -qx 'https config --quiet' '$tmp/https.calls' && grep -qx 'https up -d --build' '$tmp/https.calls' && grep -qx 'https ps' '$tmp/https.calls' && ! grep -Eq '^(base|overlay) up ' '$tmp/https.calls'"
 check "Grafana HTTPS 인증 설정이 불완전하면 배포 중단" "! run_deploy missing_https_auth '' no && grep -qx 'https config --quiet' '$tmp/missing_https_auth.calls' && ! grep -q ' up ' '$tmp/missing_https_auth.calls'"
 
-printf '\nTEAMAI_JOBFIT_HOST=jobfit.example.test\n' >> "$dest/deploy/.env"
-check "두 HTTPS 사이트를 함께 배포" "run_deploy both '' yes && grep -Fxq 'https+jobfit up -d --build' '$tmp/both.calls'"
-sed '/^TEAMAI_GRAFANA_HOST=/d' "$dest/deploy/.env" > "$tmp/jobfit.env"
-cat "$tmp/jobfit.env" > "$dest/deploy/.env"
-check "jobfitmatch만 배포" "run_deploy jobfit '' no && grep -Fxq 'base+jobfit up -d --build' '$tmp/jobfit.calls'"
+mkdir -p "$dest/deploy/sites/local/beta" "$dest/deploy/sites/local/alpha"
+printf '# beta\n' > "$dest/deploy/sites/local/beta/compose.yaml"
+printf '# alpha\n' > "$dest/deploy/sites/local/alpha/compose.yaml"
+printf 'extra.example.com {\n}\n' > "$dest/deploy/sites/local/alpha/Alpha.Caddyfile"
+TEAMAI_RSYNC_DEST="$dest" TEAMAI_HOST=team.example.test bash "$repo/deploy/deploy.sh" test-alias > "$tmp/out_local_sync" 2>&1
+check "rsync --delete 시 deploy/sites/local 보존" "[ -f '$dest/deploy/sites/local/alpha/compose.yaml' ] && [ -f '$dest/deploy/sites/local/alpha/Alpha.Caddyfile' ] && [ -f '$dest/deploy/sites/local/beta/compose.yaml' ]"
+check "Grafana HTTPS와 로컬 추가 사이트를 정렬 순서로 함께 배포" "run_deploy both '' yes && grep -Fxq 'https+alpha+beta up -d --build' '$tmp/both.calls'"
+sed '/^TEAMAI_GRAFANA_HOST=/d' "$dest/deploy/.env" > "$tmp/local_only.env"
+cat "$tmp/local_only.env" > "$dest/deploy/.env"
+check "로컬 추가 사이트만 정렬 순서로 배포" "run_deploy local_only '' no && grep -Fxq 'base+alpha+beta up -d --build' '$tmp/local_only.calls'"
 
 exit $fail
