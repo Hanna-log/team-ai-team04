@@ -104,6 +104,9 @@ class TeamBoundaryIntegrationTest {
 				new Call(HttpMethod.DELETE, "/api/comments/" + bCommentId, null),
 				// 지금 작업 중
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/working-now", null),
+				// 기록 검색
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/search?q=나팀", null),
+				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/search?file=README.md&member=" + bMember.id(), null),
 				// 홈(오늘)
 				new Call(HttpMethod.GET, "/api/teams/" + b.id() + "/home", null),
 				new Call(HttpMethod.POST, "/api/teams/" + b.id() + "/home/done",

@@ -4,6 +4,7 @@ import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../form
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
 import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeft } from './common';
+import { FileChip } from './FileChip';
 import { SignalNotice } from './SignalNotice';
 import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
 import { Badge } from '@/components/ui/badge';
@@ -59,7 +60,7 @@ function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle:
             <ul id={listId} aria-label="바뀐 파일" className="flex flex-col gap-1">
               {item.changedFiles.map((path) => (
                 <li key={path}>
-                  <Mono className="text-xs">{path}</Mono>
+                  <FileChip path={path} className="text-xs" />
                 </li>
               ))}
             </ul>
@@ -323,7 +324,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                       <ul className="flex flex-col divide-y">
                         {detail.files.map((f) => (
                           <li key={f.path} className="flex items-center justify-between gap-2 py-1.5">
-                            <Mono>{f.path}</Mono>
+                            <FileChip path={f.path} />
                             <span className="text-sm whitespace-nowrap text-muted-foreground">
                               {f.changeCount}회 변경 · {formatShortTime(f.lastChangedAt)}
                             </span>

@@ -42,6 +42,7 @@
 5. `dev.teamai.board` — 계획판의 작업 카드(담당자, 마감일, 건드릴 파일 범위, 상태 4가지) 만들기·옮기기·조회(`BoardService`). 담당자의 AI 세션 연결 상태는 `SessionService`로 읽는다. `common`, `team`, `session`에만 의존한다.
 6. `dev.teamai.observability` — 팀 관측 설정, 수집 전용 키, 앱의 30초 지표와 보관 기한. `common`, `team`에만 의존한다.
 7. `dev.teamai.home` — 홈(오늘) 화면 묶음 API(`HomeService`)와 '나에게 온 것' 처리 표시. `common`, `team`, `session`, `board`, `rules`에만 의존하고, 다른 모듈은 `home`에 의존하지 않는다([ADR 0016](../docs/adr/0016-self-hosted-fonts.md)).
+8. `dev.teamai.search` — 기록 검색 API(`SearchService`). 저장하는 것 없이 세션·파일·원문·카드·댓글·리뷰·카드 활동 표를 읽기 전용 SQL로 훑는다(`pg_trgm`, V27). Java로는 `common`, `team`에만 의존하고, 다른 모듈은 `search`에 의존하지 않는다([ADR 0017](../docs/adr/0017-record-search-pg-trgm.md)).
 
 ### 계층·경계 제약 (자동 검사)
 - `ApplicationModules.of(TeamAiServerApplication.class).verify()` 통과 필수

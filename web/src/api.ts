@@ -27,6 +27,7 @@ import type {
   WorkCard,
   WorkingNow,
 } from './types';
+import type { SearchResult } from './search';
 
 export class ApiError extends Error {
   status: number;
@@ -288,5 +289,9 @@ export const api = {
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);
+  },
+  /** 기록 검색(search/01). `params`는 q·file·member·kind·from·to·cursor·limit. */
+  searchRecords(teamId: string, params: URLSearchParams, key: string, signal?: AbortSignal): Promise<SearchResult> {
+    return request<SearchResult>(`/api/teams/${teamId}/search?${params.toString()}`, { method: 'GET', signal }, key);
   },
 };
