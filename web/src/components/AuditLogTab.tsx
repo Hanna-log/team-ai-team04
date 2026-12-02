@@ -14,6 +14,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   TEAM_KEY_REISSUED: '팀 키 재발급',
   MEMBER_ADDED: '팀원 추가',
   MEMBER_REMOVED: '팀원 내보내기',
+  MEMBER_AGENT_CHANGED: '팀원 에이전트 바꿈',
   INTEGRATION_KEY_ISSUED: '연동 키 발급',
   INTEGRATION_KEY_REVOKED: '연동 키 폐기',
   INGEST_KEY_ISSUED: '수집 전용 키 발급',

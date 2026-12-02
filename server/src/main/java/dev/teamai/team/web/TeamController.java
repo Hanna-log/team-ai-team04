@@ -95,6 +95,17 @@ class TeamController {
 		return teams.addMember(teams.resolve(auth), teamId, request.name(), request.agent());
 	}
 
+	record ChangeAgentRequest(@NotBlank String agent) {
+	}
+
+	/** 팀원의 에이전트 바꾸기(팀 키 전용). {@code none}이면 AI 안 씀(직접 작업만). */
+	@org.springframework.web.bind.annotation.PutMapping("/api/teams/{teamId}/members/{memberId}/agent")
+	MemberInfo changeAgent(@PathVariable UUID teamId, @PathVariable UUID memberId,
+			@Valid @RequestBody ChangeAgentRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.changeAgent(teams.resolve(auth), teamId, memberId, request.agent());
+	}
+
 	/** 팀원 내보내기(팀 키 전용). 키와 웹 로그인은 바로 401, 기록은 '나간 팀원'으로 남는다. 다시 불러도 204. */
 	@org.springframework.web.bind.annotation.DeleteMapping("/api/teams/{teamId}/members/{memberId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)

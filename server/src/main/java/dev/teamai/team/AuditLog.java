@@ -51,6 +51,8 @@ public class AuditLog {
 		/** 팀 키 재발급 */
 		TEAM_KEY_REISSUED,
 		MEMBER_ADDED, MEMBER_REMOVED,
+		/** 팀원의 에이전트 바꿈(none = AI 안 씀) */
+		MEMBER_AGENT_CHANGED,
 		INTEGRATION_KEY_ISSUED, INTEGRATION_KEY_REVOKED,
 		/** 수집 전용 키(팀 관측) */
 		INGEST_KEY_ISSUED, INGEST_KEY_REVOKED,

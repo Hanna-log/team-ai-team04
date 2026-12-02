@@ -71,7 +71,7 @@ public class SearchService {
 		return new SearchView(hits, more ? SearchQuery.next(hits.getLast()) : null);
 	}
 
-	private record Field(String name, String text) {
+	record Field(String name, String text) {
 	}
 
 	private static SearchView.Hit hit(SearchSql.Row r, SearchQuery q, Map<UUID, MemberInfo> members,
@@ -150,25 +150,23 @@ public class SearchService {
 				snippet.text(), snippet.highlights(), shown, fileCount, target);
 	}
 
-	private record Snippet(String field, String text, List<SearchView.Range> highlights) {
+	record Snippet(String field, String text, List<SearchView.Range> highlights) {
 	}
 
 	/**
-	 * 검색어가 처음 든 칸(없으면 바뀐 파일)에서 조각을 낸다. 검색어가 없으면 첫 칸을 강조 없이.
+	 * 검색어 낱말이 모두 든 첫 칸(없으면 바뀐 파일)에서 조각을 낸다. 그런 칸이 없을 때만 낱말 하나라도 든 첫 칸을 쓴다(낱말은 칸 여러 개에 나뉘어
+	 * 들어 있을 수 있다). 검색어가 없으면 첫 칸을 강조 없이.
 	 */
-	private static Snippet snippet(List<Field> fields, List<String> paths, SearchQuery q) {
+	static Snippet snippet(List<Field> fields, List<String> paths, SearchQuery q) {
 		List<Field> filled = fields.stream().filter(f -> f.text() != null && !f.text().isBlank()).toList();
 		if (q.hasTerms()) {
-			for (Field f : filled) {
-				String text = normalize(f.text());
-				if (containsAny(text, q.terms())) {
-					return cut(f.name(), text, q.terms());
-				}
+			Snippet all = firstMatch(filled, paths, q.terms(), true);
+			if (all != null) {
+				return all;
 			}
-			for (String p : paths) {
-				if (containsAny(p, q.terms())) {
-					return cut("file", p, q.terms());
-				}
+			Snippet any = firstMatch(filled, paths, q.terms(), false);
+			if (any != null) {
+				return any;
 			}
 		}
 		if (filled.isEmpty()) {
@@ -176,6 +174,21 @@ public class SearchService {
 		}
 		Field first = filled.getFirst();
 		return cut(first.name(), normalize(first.text()), List.of());
+	}
+
+	private static Snippet firstMatch(List<Field> filled, List<String> paths, List<String> terms, boolean all) {
+		for (Field f : filled) {
+			String text = normalize(f.text());
+			if (all ? containsAll(text, terms) : containsAny(text, terms)) {
+				return cut(f.name(), text, terms);
+			}
+		}
+		for (String p : paths) {
+			if (all ? containsAll(p, terms) : containsAny(p, terms)) {
+				return cut("file", p, terms);
+			}
+		}
+		return null;
 	}
 
 	/** 일치한 파일 먼저, 그다음 경로 순으로 최대 {@link #SHOWN_FILES}개. */
@@ -252,6 +265,10 @@ public class SearchService {
 
 	private static boolean containsAny(String text, List<String> terms) {
 		return terms.stream().anyMatch(t -> indexOfIgnoreCase(text, t, 0) >= 0);
+	}
+
+	private static boolean containsAll(String text, List<String> terms) {
+		return terms.stream().allMatch(t -> indexOfIgnoreCase(text, t, 0) >= 0);
 	}
 
 	/** 대소문자를 가리지 않는 위치 찾기. 글자 수가 바뀌는 소문자 바꾸기를 쓰지 않아 위치가 원문과 같다. */

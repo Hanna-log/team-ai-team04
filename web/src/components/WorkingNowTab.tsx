@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Bot, FileCode, Search, User, CalendarRange } from 'lucide-react';
 import { api, ApiError } from '@/api';
-import { agentLabel, formatRelative } from '@/format';
-import type { MeResponse, WorkingNow, WorkingNowEntry, WorkingNowWorker, WorkKind } from '@/types';
+import { agentLabel, formatRelative, NO_AI } from '@/format';
+import type { MeResponse, MemberInfo, WorkingNow, WorkingNowEntry, WorkingNowWorker, WorkKind } from '@/types';
 import { EmptyState, ErrorAlert, Mono } from './common';
 import { SignalNotice } from './SignalNotice';
 import { Badge } from '@/components/ui/badge';
@@ -38,8 +38,9 @@ function KindBadge({ kind, agent }: { kind: WorkKind; agent: string | null }) {
 }
 
 /** "김예준 · Claude Code · #1 로그인 API 만들기 · 12분 전" */
-function workerLine(w: WorkingNowWorker): string {
+function workerLine(w: WorkingNowWorker, noAi: ReadonlySet<string>): string {
   const parts = [w.memberName, kindLabel(w.kind, w.agent)];
+  if (noAi.has(w.memberId)) parts.push(agentLabel(NO_AI));
   if (w.card) parts.push(`#${w.card.number} ${w.card.title}`);
   parts.push(formatRelative(w.lastActiveAt));
   return parts.join(' · ');
@@ -53,7 +54,17 @@ function PlannedTag() {
   );
 }
 
-export function WorkingNowTab({ me, accessKey }: { me: MeResponse; accessKey: string }) {
+export function WorkingNowTab({
+  me,
+  accessKey,
+  members = [],
+}: {
+  me: MeResponse;
+  accessKey: string;
+  /** 팀원 목록: 'AI 안 씀'으로 등록한 팀원 표시용 */
+  members?: MemberInfo[];
+}) {
+  const noAi = useMemo(() => new Set(members.filter((m) => m.agent === NO_AI).map((m) => m.id)), [members]);
   const [data, setData] = useState<WorkingNow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,7 +132,7 @@ export function WorkingNowTab({ me, accessKey }: { me: MeResponse; accessKey: st
                 <SignalNotice kind="overlap" label="지금 작업 중">
                   <ul className="flex flex-col gap-0.5">
                     {working.map((w, i) => (
-                      <li key={`w-${i}`}>{workerLine(w)}</li>
+                      <li key={`w-${i}`}>{workerLine(w, noAi)}</li>
                     ))}
                   </ul>
                 </SignalNotice>
@@ -131,7 +142,7 @@ export function WorkingNowTab({ me, accessKey }: { me: MeResponse; accessKey: st
                   <strong className="font-semibold">카드 범위에 포함</strong>
                   <ul className="flex flex-col gap-0.5">
                     {planned.map((w, i) => (
-                      <li key={`p-${i}`}>{workerLine(w)}</li>
+                      <li key={`p-${i}`}>{workerLine(w, noAi)}</li>
                     ))}
                   </ul>
                 </div>
@@ -164,13 +175,13 @@ export function WorkingNowTab({ me, accessKey }: { me: MeResponse; accessKey: st
       {data && data.entries.length === 0 && (
         <EmptyState>지금 작업 중인 팀원이 없어요. 세션이 시작되거나 git 기록이 오면 여기에 보여요.</EmptyState>
       )}
-      {data && data.entries.length > 0 && view === 'member' && <MemberView entries={data.entries} />}
-      {data && data.entries.length > 0 && view === 'file' && <FileView data={data} />}
+      {data && data.entries.length > 0 && view === 'member' && <MemberView entries={data.entries} noAi={noAi} />}
+      {data && data.entries.length > 0 && view === 'file' && <FileView data={data} noAi={noAi} />}
     </div>
   );
 }
 
-function MemberView({ entries }: { entries: WorkingNowEntry[] }) {
+function MemberView({ entries, noAi }: { entries: WorkingNowEntry[]; noAi: ReadonlySet<string> }) {
   return (
     <ul aria-label="팀원별 작업" className="grid gap-3 md:grid-cols-2">
       {entries.map((e, i) => (
@@ -180,6 +191,7 @@ function MemberView({ entries }: { entries: WorkingNowEntry[] }) {
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {e.memberName}
                 <KindBadge kind={e.kind} agent={e.agent} />
+                {noAi.has(e.memberId) && <Badge variant="outline">{agentLabel(NO_AI)}</Badge>}
                 <span className="text-xs font-normal text-muted-foreground">{formatRelative(e.lastActiveAt)}</span>
               </CardTitle>
               {e.card && (
@@ -208,7 +220,7 @@ function MemberView({ entries }: { entries: WorkingNowEntry[] }) {
   );
 }
 
-function FileView({ data }: { data: WorkingNow }) {
+function FileView({ data, noAi }: { data: WorkingNow; noAi: ReadonlySet<string> }) {
   const hasHuman = data.files.some((f) => f.workers.some((w) => w.kind === 'HUMAN_WORK'));
   return (
     <Card size="sm">
@@ -231,7 +243,7 @@ function FileView({ data }: { data: WorkingNow }) {
               </div>
               <ul className="flex flex-col gap-0.5 text-muted-foreground">
                 {f.workers.map((w, i) => (
-                  <li key={i}>{workerLine(w)}</li>
+                  <li key={i}>{workerLine(w, noAi)}</li>
                 ))}
               </ul>
             </li>

@@ -14,7 +14,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { api, ApiError } from '@/api';
-import { agentLabel, formatRelative } from '@/format';
+import { agentLabel, formatRelative, NO_AI } from '@/format';
 import { cn } from '@/lib/utils';
 import { josa, withJosa } from '@/lib/josa';
 import type {
@@ -492,7 +492,17 @@ function LiveSection({
 }
 
 function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | null }) {
-  const tool = p.kind ? toolLabel(p.kind, p.agent, p.source) : agent ? agentLabel(agent) : '';
+  // 'AI 안 씀'으로 등록한 팀원은 AI 세션이 아닌 작업에 늘 'AI 안 씀'을 붙인다(쉬는 중이면 그것만).
+  const noAi = agent === NO_AI && p.kind !== 'AI_SESSION';
+  const tool = noAi
+    ? p.kind === 'HUMAN_WORK'
+      ? `${p.source === 'ide' ? 'IntelliJ' : 'git'} · ${agentLabel(NO_AI)}`
+      : agentLabel(NO_AI)
+    : p.kind
+      ? toolLabel(p.kind, p.agent, p.source)
+      : agent
+        ? agentLabel(agent)
+        : '';
   const status = !p.kind
     ? '쉬는 중'
     : p.kind === 'AI_SESSION'

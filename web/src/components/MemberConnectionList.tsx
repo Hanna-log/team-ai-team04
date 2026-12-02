@@ -162,6 +162,8 @@ export function MemberConnectionList({
                       '없음'
                     )}
                     {' · '}도구 {tools.length > 0 ? tools.join(', ') : '없음'}
+                    {/* AI 안 씀으로 등록한 팀원: AI 기록이 없는 게 정상이라고 알려 준다. */}
+                    {member?.agent === 'none' && ` · ${agentLabel('none')}`}
                     {/* 키트 버전(ops/01): 훅이 이벤트마다 싣는다. 옛 키트는 버전을 보내지 않는다. */}
                     {member?.kitVersion && (
                       <>

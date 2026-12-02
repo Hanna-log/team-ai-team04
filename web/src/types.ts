@@ -1,4 +1,4 @@
-export type AgentType = 'claude-code' | 'codex' | 'antigravity';
+export type AgentType = 'claude-code' | 'codex' | 'antigravity' | 'none';
 
 /** 승인 대기 중인 공용 규칙 변경 하나 */
 export interface PendingRuleChange {
@@ -102,6 +102,7 @@ export type AuditAction =
   | 'TEAM_KEY_REISSUED'
   | 'MEMBER_ADDED'
   | 'MEMBER_REMOVED'
+  | 'MEMBER_AGENT_CHANGED'
   | 'INTEGRATION_KEY_ISSUED'
   | 'INTEGRATION_KEY_REVOKED'
   | 'INGEST_KEY_ISSUED'

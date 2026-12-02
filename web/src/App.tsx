@@ -553,7 +553,7 @@ export function App() {
           onOpenCheck={() => handleNavigate('check')}
         />
       )}
-      {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
+      {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} members={currentMembers} />}
       {tab === 'help' && <HelpTab initialDoc={linkedDoc()} />}
       {tab === 'check' && (
         <ConnectionCheckTab
