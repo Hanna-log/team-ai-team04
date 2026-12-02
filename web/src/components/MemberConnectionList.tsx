@@ -163,7 +163,11 @@ export function MemberConnectionList({
                     )}
                     {' · '}도구 {tools.length > 0 ? tools.join(', ') : '없음'}
                     {/* 키트 버전(ops/01): 훅이 이벤트마다 싣는다. 옛 키트는 버전을 보내지 않는다. */}
-                    {member?.kitVersion && <span className="font-mono">{` · 키트 ${member.kitVersion}`}</span>}
+                    {member?.kitVersion && (
+                      <>
+                        {' · '}키트 <span className="font-mono">{member.kitVersion}</span>
+                      </>
+                    )}
                   </span>
                   {state !== 'ok' && member && (
                     <Button

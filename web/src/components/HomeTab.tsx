@@ -510,9 +510,10 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
         p.overlap && 'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-signal-overlap-border',
       )}
     >
-      <div className="flex items-center gap-2">
+      {/* 좁은 칸(390px 가로 스크롤, ui/02)에 키트 표시(ops/01)까지 붙으면 이름이 세로로 깨지지 않게 줄을 넘긴다. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Avatar name={p.name} live={p.working} />
-        <span id={nameId} className={cn('font-semibold', !p.working && 'text-muted-foreground')}>
+        <span id={nameId} className={cn('font-semibold whitespace-nowrap', !p.working && 'text-muted-foreground')}>
           {p.name}
         </span>
         {p.kitOutdated && <KitOutdatedBadge />}
