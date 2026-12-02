@@ -4,7 +4,7 @@
 
 **막힘 관계:** 없음 — 바로 시작 가능(ui/01 홈 화면이 비워 둔 ⌘K 검색 자리를 채운다).
 
-**상태:** `in-progress`
+**상태:** `done`
 
 ## 완료 기준
 - [x] `GET /api/teams/{teamId}/search?q=&file=&member=&kind=&from=&to=&cursor=&limit=` — 팀 키와 같은 팀 기록 키가 읽는다(연동 키 403). 다른 팀 키는 403/404이고 결과에 다른 팀 데이터가 섞이지 않는다(`TeamBoundaryIntegrationTest`에 추가).
