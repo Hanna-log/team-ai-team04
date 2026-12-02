@@ -348,8 +348,7 @@ public class TeamService {
 		if (alive && s.getMemberId() != null) {
 			caller = keys.findById(s.getMemberKeyId())
 				.filter(k -> k.getRevokedAt() == null)
-				.flatMap(k -> members.findById(k.getMemberId()))
-				.filter(m -> teamActive(m.getTeamId()))
+				.flatMap(k -> members.findInActiveTeam(k.getMemberId()))
 				.map(m -> new Caller(Caller.Kind.MEMBER, m.getTeamId(), m.getId(), m.getName()))
 				.orElse(null);
 		}
@@ -382,8 +381,7 @@ public class TeamService {
 				.orElseThrow(ApiException::unauthorized);
 		}
 		return keys.findByKeyHashAndRevokedAtIsNull(Keys.hash(raw))
-			.flatMap(k -> members.findById(k.getMemberId()))
-			.filter(m -> teamActive(m.getTeamId()))
+			.flatMap(k -> members.findInActiveTeam(k.getMemberId()))
 			.map(m -> new Caller(Caller.Kind.MEMBER, m.getTeamId(), m.getId(), m.getName()))
 			.orElseThrow(ApiException::unauthorized);
 	}
