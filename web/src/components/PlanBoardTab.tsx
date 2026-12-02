@@ -19,7 +19,7 @@ import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
-import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeftName } from './common';
+import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeftName } from './common';
 import { SignalNotice } from './SignalNotice';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
@@ -201,14 +201,14 @@ export function PlanBoardTab({
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold">계획판</h1>
         <p className="text-sm text-muted-foreground">
-          작업 카드를 만들고 상태를 옮깁니다. 카드의 세션 시작 명령을 실행하면 AI가 카드와 공용 규칙을 읽고 세션이 연결됩니다.
+          <HelpLink doc="plan-board">계획판 도움말</HelpLink>
         </p>
       </header>
 
       <Card size="sm">
         <CardHeader>
           <CardTitle>새 작업 카드</CardTitle>
-          <CardDescription>건드릴 파일 범위는 줄바꿈이나 쉼표로 나눈 경로 패턴입니다(예: auth/**).</CardDescription>
+          <CardDescription>파일 범위는 줄마다 하나(예: auth/**)</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
@@ -283,7 +283,7 @@ export function PlanBoardTab({
               <section
                 key={col.api}
                 aria-label={CARD_STATUS_STYLES[col.ui].label}
-                className="flex flex-col gap-2 rounded-lg bg-muted/50 p-2"
+                className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/50 p-2"
               >
                 <div className="flex items-center justify-between px-1">
                   <StatusBadge status={col.ui} />
@@ -485,7 +485,8 @@ function BoardCard({
   const activities = card.activities ?? [];
 
   return (
-    <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
+    // min-w-0: 긴 시작 명령(truncate)이 칸을 넓혀 좁은 화면에서 가로로 넘치지 않게 한다.
+    <article aria-label={card.title} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
       <h3 className="text-sm font-medium">
         {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
         {card.title}

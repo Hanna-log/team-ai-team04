@@ -539,7 +539,8 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
           <>
             <FileText aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
             <span className="truncate font-mono" title={p.file}>
-              {baseName(p.file)}
+              {/* 예정 범위는 경로 패턴(src/search/**)이라 끝 조각만 보이면 '**'가 된다. */}
+              {p.filePlanned && p.file.includes('*') ? p.file : baseName(p.file)}
             </span>
             {p.filePlanned && <span className="text-muted-foreground">· 예정</span>}
             {p.fileCount > 1 && <span className="font-mono text-muted-foreground">+{p.fileCount - 1}</span>}
