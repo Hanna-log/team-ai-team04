@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -28,11 +32,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 다음 세션 문맥이 실제 세션 시작 문맥({@code GET /api/cards/{id}})과 같음.
  */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 class HomeIntegrationTest {
 
 	@LocalServerPort
 	int port;
+
+	@Autowired
+	EntityManagerFactory entityManagerFactory;
 
 	RestClient http;
 
@@ -206,6 +214,53 @@ class HomeIntegrationTest {
 				Map.of("key", handoff.key())))
 			.isEqualTo(204);
 		assertThat(home(team, seojunKey).inbox()).isEmpty();
+	}
+
+	/**
+	 * 홈 묶음 API의 쿼리 수는 팀원·진행 카드·세션·겹침·@부름 수와 상관없이 일정하다(ui/02에서 기록 검색 작업과 묶어 미룬 시험). 나간 팀원
+	 * 거르기(ui/02)와 팀원 칸의 키트 갱신 표시(ops/01)가 붙은 뒤에도 팀원마다 쿼리가 늘지 않는다. '내 카드'는 카드마다 세션 시작 문맥과 같은
+	 * 다음 세션 문맥을 읽어 카드 수만큼 늘어나므로(알려진 비용) 여기서는 늘리지 않는다.
+	 */
+	@Test
+	void homeQueryCountStaysFlatAsTheTeamGrows() {
+		TeamInfo.Created team = createTeam("쿼리홈팀");
+		MemberInfo yejun = addMember(team, "김예준");
+		String yejunKey = issueKey(team, yejun);
+		// 처음부터 두 명이 같은 범위를 건드려 겹침·부름 경로가 모두 돌게 한다(빈 목록이면 건너뛰는 조회가 있어서).
+		grow(team, yejun, 2);
+		home(team, yejunKey);
+		long small = countSql(() -> home(team, yejunKey));
+
+		grow(team, yejun, 4);
+		HomeView larger = home(team, yejunKey);
+		long large = countSql(() -> home(team, yejunKey));
+
+		assertThat(larger.people()).hasSize(7);
+		assertThat(larger.inbox()).hasSizeGreaterThanOrEqualTo(6);
+		assertThat(small).isPositive();
+		assertThat(large).isEqualTo(small);
+	}
+
+	/** 팀원 n명을 더한다: 각자 진행 중 카드·세션·바꾼 파일(같은 범위), 김예준을 부르는 댓글. */
+	private void grow(TeamInfo.Created team, MemberInfo me, int n) {
+		for (int i = 0; i < n; i++) {
+			MemberInfo m = addMember(team, "팀원" + UUID.randomUUID().toString().substring(0, 6));
+			String key = issueKey(team, m);
+			CardView card = createCard(team, "진행 카드 " + m.name(), m.id(), List.of("src/shared/**"));
+			move(team, card.id(), "IN_PROGRESS");
+			String s = "s-" + UUID.randomUUID();
+			event(key, "SessionStart", s, null, card.id());
+			event(key, "Stop", s, List.of("src/shared/File" + i + ".java"), null);
+			call(HttpMethod.POST, "/api/cards/" + card.id() + "/comments", key,
+					Map.of("body", "@" + me.name() + " 확인 부탁해요"), Map.class);
+		}
+	}
+
+	private long countSql(Runnable action) {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.clear();
+		action.run();
+		return statistics.getPrepareStatementCount();
 	}
 
 	private static HomeView.InboxItem item(HomeView home, String kind) {
