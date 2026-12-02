@@ -1,0 +1,14 @@
+{$TEAMAI_JOBFIT_HOST} {
+	import tls_{$TEAMAI_JOBFIT_TLS:auto}
+
+	header {
+		-Server
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=300"
+	}
+
+	root * /srv/jobfit
+	file_server
+}

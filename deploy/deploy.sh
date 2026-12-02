@@ -33,6 +33,8 @@ git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapp
   deploy/observability/grafana/provisioning/dashboards/teamai.yaml \
   deploy/observability/grafana/provisioning/datasources/loki.yaml \
   deploy/observability/grafana/provisioning/datasources/prometheus.yaml \
+  deploy/sites/jobfit/compose.yaml deploy/sites/jobfit/Jobfit.Caddyfile \
+  deploy/sites/jobfit/public/index.html deploy/sites/jobfit/public/style.css \
   > "$tmp/tracked"
 while IFS= read -r -d '' path; do
   parent="$repo/${path%/*}"
@@ -127,6 +129,9 @@ else
     echo "기존 운영 관측 구성을 유지합니다."
     compose+=(-f deploy/observability/compose.yaml)
   fi
+fi
+if grep -Eq '^TEAMAI_JOBFIT_HOST=[[:space:]]*[^[:space:]#]' deploy/.env; then
+  compose+=(-f deploy/sites/jobfit/compose.yaml)
 fi
 "${compose[@]}" config --quiet
 COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --build

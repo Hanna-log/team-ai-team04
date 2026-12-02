@@ -1,4 +1,4 @@
-# 주소는 .env의 TEAMAI_HOST 하나. 인증서 방식은 TEAMAI_TLS(auto | ip | internal).
+# team-ai 주소는 .env의 TEAMAI_HOST. 인증서 방식은 TEAMAI_TLS(auto | ip | internal).
 # HTTP(80)는 Caddy 자동 HTTPS가 HTTPS로 넘긴다(308).
 {
 	# 접근 로그에 Authorization·Cookie·Set-Cookie 값은 남기지 않는다(Caddy 기본, log_credentials를 켜지 않음).
@@ -80,3 +80,5 @@
 		file_server
 	}
 }
+
+import /etc/caddy/sites/*.Caddyfile

@@ -1,0 +1,9 @@
+# Add after deploy/compose.prod.yaml when the jobfitmatch site is enabled.
+services:
+  caddy:
+    environment:
+      TEAMAI_JOBFIT_HOST: ${TEAMAI_JOBFIT_HOST:?Set TEAMAI_JOBFIT_HOST}
+      TEAMAI_JOBFIT_TLS: ${TEAMAI_JOBFIT_TLS:-auto}
+    volumes:
+      - ./sites/jobfit/Jobfit.Caddyfile:/etc/caddy/sites/Jobfit.Caddyfile:ro
+      - ./sites/jobfit/public:/srv/jobfit:ro
