@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import dev.teamai.board.BoardDigest;
 import dev.teamai.board.CardStatus;
@@ -40,6 +42,16 @@ public final class DigestComposer {
 	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
 			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps,
 			List<RuleViews.PendingChange> ruleChanges, BoardDigest.ReviewCount reviewCount) {
+		return compose(teamName, date, sessions, moves, overlaps, ruleChanges, reviewCount, Set.of());
+	}
+
+	/**
+	 * {@code leftMemberIds}는 내보낸 팀원('나간 팀원')이다. 지난 24시간 기록은 남기되 이름 뒤에 '(나간 팀원)'을 붙이고, 같은 이름으로 다시 들어온 새 팀원과
+	 * 섞이지 않게 팀원 아이디로 묶는다(ui/02).
+	 */
+	public static List<String> compose(String teamName, LocalDate date, List<SessionViews.Item> sessions,
+			List<BoardDigest.CardMove> moves, List<BoardDigest.OverlapNote> overlaps,
+			List<RuleViews.PendingChange> ruleChanges, BoardDigest.ReviewCount reviewCount, Set<UUID> leftMemberIds) {
 		boolean anyReview = reviewCount != null && reviewCount.reviews() > 0;
 		if (sessions.isEmpty() && moves.isEmpty() && overlaps.isEmpty() && ruleChanges.isEmpty() && !anyReview) {
 			return List.of();
@@ -50,9 +62,16 @@ public final class DigestComposer {
 		if (!sessions.isEmpty()) {
 			lines.add("");
 			lines.add("**팀원별**");
-			Map<String, List<SessionViews.Item>> byMember = new LinkedHashMap<>();
-			sessions.forEach(s -> byMember.computeIfAbsent(s.memberName(), k -> new ArrayList<>()).add(s));
-			byMember.forEach((member, list) -> {
+			Map<Object, List<SessionViews.Item>> byMember = new LinkedHashMap<>();
+			// 지금 팀원 이름은 팀 안에서 하나뿐이라 이름으로, 나간 팀원은 아이디로 묶는다.
+			sessions.forEach(s -> byMember
+				.computeIfAbsent(s.memberId() != null && leftMemberIds.contains(s.memberId()) ? s.memberId()
+						: s.memberName(), k -> new ArrayList<>())
+				.add(s));
+			byMember.values().forEach(list -> {
+				SessionViews.Item first = list.getFirst();
+				String member = first.memberName()
+						+ (first.memberId() != null && leftMemberIds.contains(first.memberId()) ? " (나간 팀원)" : "");
 				lines.add("__" + member + "__");
 				List<SessionViews.Item> commits = list.stream().filter(SessionViews.Item::human).toList();
 				if (!commits.isEmpty()) {

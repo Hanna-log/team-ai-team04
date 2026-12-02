@@ -49,6 +49,9 @@ public class HomeService {
 	/** '알고 진행'한 겹침을 겹침 한 줄에서 숨기는 기간. */
 	static final Duration CONTINUED_WINDOW = Duration.ofHours(12);
 
+	/** '받기'·'알고 진행'을 되돌릴 수 있는 시간. 화면은 몇 초만 '되돌리기'를 보이고, 서버는 느린 연결을 생각해 넉넉히 받는다. */
+	public static final Duration UNDO_WINDOW = Duration.ofSeconds(60);
+
 	static final int RECORD_LIMIT = 40;
 
 	static final int MY_CARD_LIMIT = 8;
@@ -162,13 +165,35 @@ public class HomeService {
 		}
 	}
 
-	/** 홈 화면 '알고 진행': 겹친 파일을 알고 계속 고친다는 기록을 카드 활동에 남긴다. */
+	/** '받기' 되돌리기(ui/02): 본인이 {@link #UNDO_WINDOW} 안에 남긴 처리 표시만 지운다. 없으면 404, 시간이 지났으면 409. */
 	@Transactional
-	public int continueOverlap(Caller caller, UUID teamId, String path) {
+	public void undoDone(Caller caller, UUID teamId, String key) {
+		caller.requireTeam(teamId);
+		caller.requireMemberKey();
+		String k = key == null ? "" : key.strip();
+		InboxDone row = done.findByMemberIdAndItemKey(caller.memberId(), k)
+			.filter(d -> d.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("되돌릴 처리 표시를 찾을 수 없습니다."));
+		if (row.getDoneAt().isBefore(clock.instant().minus(UNDO_WINDOW))) {
+			throw ApiException.conflict("되돌릴 수 있는 시간이 지났어요.");
+		}
+		done.delete(row);
+	}
+
+	/** 홈 화면 '알고 진행': 겹친 파일을 알고 계속 고친다는 기록을 카드 활동에 남긴다. 남긴 기록 아이디는 되돌리기에 쓴다. */
+	@Transactional
+	public List<UUID> continueOverlap(Caller caller, UUID teamId, String path) {
 		if (path == null || path.isBlank()) {
 			throw ApiException.badRequest("파일 경로가 필요합니다.");
 		}
 		return board.continueOverlap(caller, teamId, path);
+	}
+
+	/** '알고 진행' 되돌리기(ui/02): 본인이 {@link #UNDO_WINDOW} 안에 남긴 기록만 지운다. */
+	@Transactional
+	public void undoContinueOverlap(Caller caller, UUID teamId, List<UUID> undoIds) {
+		board.undoContinueOverlap(caller, teamId, undoIds == null ? List.of() : undoIds,
+				clock.instant().minus(UNDO_WINDOW));
 	}
 
 	private static List<HomeView.Person> people(List<MemberInfo> active, WorkingNowView working,

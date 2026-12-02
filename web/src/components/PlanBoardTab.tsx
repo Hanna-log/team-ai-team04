@@ -19,7 +19,7 @@ import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
-import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeftName } from './common';
+import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeftName } from './common';
 import { SignalNotice } from './SignalNotice';
 import { FileChip } from './FileChip';
 import { ArchCheckBadge } from './ArchCheckBadge';
@@ -46,7 +46,10 @@ const SELECT_CLASS =
 interface PlanBoardTabProps {
   me: MeResponse;
   accessKey: string;
+  /** 나간 팀원까지(지난 기록의 '나간 팀원' 표시용) */
   members: MemberInfo[];
+  /** 지금 팀원만(서버가 거른 담당자·@부르기 후보). 없으면 `members`에서 나간 팀원을 뺀다. */
+  currentMembers?: MemberInfo[];
   onOpenSession?: (sessionPk: string) => void;
   /** 이 번호의 카드 대화를 열어 둔다(홈 화면의 답장·받기). 없으면 `?card=` 링크를 따른다. */
   focusCardNumber?: number | null;
@@ -55,7 +58,16 @@ interface PlanBoardTabProps {
 }
 
 /** 계획판: 작업 카드를 만들고 할 일 → 진행 중 → 리뷰 중 → 완료로 옮긴다. */
-export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardNumber, createRequest }: PlanBoardTabProps) {
+export function PlanBoardTab({
+  me,
+  accessKey,
+  members,
+  currentMembers,
+  onOpenSession,
+  focusCardNumber,
+  createRequest,
+}: PlanBoardTabProps) {
+  const current = currentMembers ?? members.filter((m) => !m.removedAt);
   const [cards, setCards] = useState<WorkCard[]>([]);
   const [focusCard] = useState<number | null>(() => {
     if (focusCardNumber) return focusCardNumber;
@@ -190,14 +202,14 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold">계획판</h1>
         <p className="text-sm text-muted-foreground">
-          작업 카드를 만들고 상태를 옮깁니다. 카드의 세션 시작 명령을 실행하면 AI가 카드와 공용 규칙을 읽고 세션이 연결됩니다.
+          <HelpLink doc="plan-board">계획판 도움말</HelpLink>
         </p>
       </header>
 
       <Card size="sm">
         <CardHeader>
           <CardTitle>새 작업 카드</CardTitle>
-          <CardDescription>건드릴 파일 범위는 줄바꿈이나 쉼표로 나눈 경로 패턴입니다(예: auth/**).</CardDescription>
+          <CardDescription>파일 범위는 줄마다 하나(예: auth/**)</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
@@ -237,7 +249,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
                 className={SELECT_CLASS}
               >
                 <option value="">담당자 없음</option>
-                {members.filter((m) => !m.removedAt).map((m) => (
+                {current.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} · {agentLabel(m.agent)}
                   </option>
@@ -272,7 +284,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
               <section
                 key={col.api}
                 aria-label={CARD_STATUS_STYLES[col.ui].label}
-                className="flex flex-col gap-2 rounded-lg bg-muted/50 p-2"
+                className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/50 p-2"
               >
                 <div className="flex items-center justify-between px-1">
                   <StatusBadge status={col.ui} />
@@ -290,6 +302,7 @@ export function PlanBoardTab({ me, accessKey, members, onOpenSession, focusCardN
                     copiedKey={copiedCardId}
                     onMove={(s) => handleMove(card, s)}
                     members={members}
+                    currentMembers={current}
                     onAssign={(id) => handleAssign(card, id)}
                     onCopyCommand={handleCopyStartCommand}
                     onOpenSession={onOpenSession}
@@ -418,6 +431,8 @@ interface BoardCardProps {
   onMove: (status: CardStatusApi) => void;
   onGitHubChange: (action: 'refresh' | 'disconnect') => Promise<void>;
   members: MemberInfo[];
+  /** 지금 팀원만(담당자·@부르기 후보) */
+  currentMembers: MemberInfo[];
   onAssign: (assigneeId: string | null) => void;
   onCopyCommand: (cardId: string, command: string) => void;
   onOpenSession?: (sessionPk: string) => void;
@@ -448,6 +463,7 @@ function BoardCard({
   onMove,
   onGitHubChange,
   members,
+  currentMembers,
   onAssign,
   onCopyCommand,
   onOpenSession,
@@ -468,7 +484,8 @@ function BoardCard({
   const activities = card.activities ?? [];
 
   return (
-    <article aria-label={card.title} className="flex flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
+    // min-w-0: 긴 시작 명령(truncate)이 칸을 넓혀 좁은 화면에서 가로로 넘치지 않게 한다.
+    <article aria-label={card.title} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-2.5 text-card-foreground">
       <h3 className="text-sm font-medium">
         {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
         {card.title}
@@ -549,6 +566,7 @@ function BoardCard({
         accessKey={accessKey}
         canWrite={canComment}
         members={members}
+        mentionCandidates={currentMembers}
         defaultOpen={focused}
       />
       <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -566,7 +584,7 @@ function BoardCard({
               <option value="" disabled={card.status === 'IN_PROGRESS'}>
                 담당자 없음
               </option>
-              {members.filter((m) => !m.removedAt).map((m) => (
+              {currentMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>

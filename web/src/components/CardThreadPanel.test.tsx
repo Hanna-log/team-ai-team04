@@ -136,6 +136,9 @@ describe('CardThreadPanel', () => {
     );
 
     fireEvent.click(within(screen.getByRole('listitem', { name: '김예준의 댓글' })).getByRole('button', { name: '지우기' }));
+    // 지우기는 되돌릴 수 없어 한 번 더 묻는다(ui/02).
+    expect(fetchMock.mock.calls.some(([u, i]) => String(u) === '/api/comments/c2' && i?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '지우기 확인' }));
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u, i]) => String(u) === '/api/comments/c2' && i?.method === 'DELETE')).toBe(true),
     );

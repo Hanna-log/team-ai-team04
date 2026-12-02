@@ -36,4 +36,17 @@ describe('IntegrationKeyCard', () => {
     expect(await screen.findByText('tai_i_AbCd…')).toBeInTheDocument();
     expect(screen.queryByText('tai_i_AbCdSecretValue')).toBeNull();
   });
+
+  it('쓰는 중인 키를 재발급·폐기할 때는 한 번 묻고, 취소하면 아무것도 보내지 않는다', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      json({ active: true, keyPrefix: 'tai_i_AbCd', issuedAt: '2026-11-27T01:00:00Z', key: null }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<IntegrationKeyCard teamId="t1" teamKey="tai_t_x" />);
+    fireEvent.click(await screen.findByRole('button', { name: '연동 키 재발급' }));
+    fireEvent.click(screen.getByRole('button', { name: '폐기' }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.mock.calls[0][0]).toContain('지금 연동 키는 바로 쓸 수 없게');
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST' || init?.method === 'DELETE')).toBe(false);
+  });
 });

@@ -3,7 +3,7 @@ import { api, ApiError } from '@/api';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/format';
 import type { MeResponse, RuleVersion, RulesOverview } from '@/types';
-import { EmptyState, ErrorAlert } from './common';
+import { EmptyState, ErrorAlert, HelpLink } from './common';
 import { SignalNotice } from './SignalNotice';
 import { RuleFindings, revealInvisible } from './RuleFindings';
 import { Badge } from '@/components/ui/badge';
@@ -78,8 +78,7 @@ export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesT
           공용 규칙
         </h1>
         <p className="text-sm text-muted-foreground">
-          팀원 AI가 읽는 규칙 파일의 바뀐 이력이에요. 팀에서 처음 받은 버전이 기준이고, 그 뒤 변경은 바꾼 사람이
-          아닌 다른 팀원이 승인하면 새 기준이 돼요.
+          바뀐 규칙은 다른 팀원이 승인하면 새 기준이 돼요 · <HelpLink doc="shared-rules">공용 규칙 도움말</HelpLink>
         </p>
       </header>
       {error && <ErrorAlert>{error}</ErrorAlert>}

@@ -4,7 +4,8 @@ import { api } from '../api';
 import { formatDateTime } from '../format';
 import { currentKeyFileSetupCommand, currentSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MeResponse, MemberInfo, RecordStatus } from '../types';
-import { CommandLine, ErrorAlert, Mono } from './common';
+import { CommandLine, ErrorAlert, HelpLink, Mono } from './common';
+import { MemberConnectionList } from './MemberConnectionList';
 import { SignalNotice } from './SignalNotice';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -46,10 +47,12 @@ function Receipt({ record }: { record: RecordStatus }) {
   );
 }
 
-export function GettingStartedTab({ me, members, onOpenTeam }: {
+export function GettingStartedTab({ me, members, onOpenTeam, onOpenCheck }: {
   me: MeResponse;
+  /** 지금 팀원(서버가 거른 목록) */
   members: MemberInfo[];
   onOpenTeam: () => void;
+  onOpenCheck?: () => void;
 }) {
   const [windows, setWindows] = useState(/Windows/i.test(navigator.userAgent));
   const [usesAi, setUsesAi] = useState(true);
@@ -72,6 +75,8 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
   }, [me.team.id, isMember]);
 
   useEffect(() => {
+    // 팀 키 화면은 아래 팀원별 연결 상태가 따로 읽는다.
+    if (!isMember) return;
     let active = true;
     api.recordStatus(me.team.id).then((records) => {
       if (!Array.isArray(records) || (isMember && !records.some((record) => record.memberId === me.member?.id))) {
@@ -112,7 +117,6 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
       <Card>
         <CardHeader>
           <CardTitle><h2 className="text-lg font-semibold">시작하기</h2></CardTitle>
-          {!isMember && <CardDescription>팀 저장소에 키트를 준비한 뒤 팀·키 관리에서 팀원별 기록 키와 설정 명령을 발급해 개인 채널로 전달합니다.</CardDescription>}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {isMember ? (
@@ -166,18 +170,22 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
               </details>
             </>
           ) : (
-            <Button type="button" variant="outline" className="self-start" onClick={onOpenTeam}>팀원 초대 및 키 발급</Button>
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" onClick={onOpenTeam}>팀원 초대 및 키 발급</Button>
+                {onOpenCheck && <Button type="button" variant="ghost" onClick={onOpenCheck}>기록 연결 확인</Button>}
+                <HelpLink doc="getting-started">팀장 준비 순서 도움말</HelpLink>
+              </div>
+              <MemberConnectionList teamId={me.team.id} members={members} onOpenTeam={onOpenTeam} />
+            </>
           )}
         </CardContent>
       </Card>
 
-      <Card>
+      {isMember && <Card>
         <CardHeader>
           <CardTitle><h3 className="text-lg font-semibold">첫 기록 수신 확인</h3></CardTitle>
-          <CardDescription>
-            {isMember ? '내 기록 키로 도착한 이벤트의 최신 수신 시각입니다.' : '팀원별 수신 상태와 최신 수신 시각입니다.'}{' '}
-            같은 기록 키를 쓰는 다른 기기의 새 기록도 반영됩니다.
-          </CardDescription>
+          <CardDescription>내 기록 키로 도착한 최신 기록이에요.</CardDescription>
           <CardAction>
             <Button type="button" variant="outline" disabled={status === null} onClick={() => {
               setStatus(null);
@@ -188,20 +196,11 @@ export function GettingStartedTab({ me, members, onOpenTeam }: {
         <CardContent className="flex flex-col gap-3" aria-live="polite">
           {status === null ? <p>수신 상태 확인 중…</p> : status === 'failed' ? (
             <ErrorAlert>수신 상태를 확인하지 못했습니다. 로그인과 서버 연결을 확인한 뒤 다시 시도해 주세요.</ErrorAlert>
-          ) : isMember ? (
+          ) : (
             status.filter((record) => record.memberId === me.member?.id).map((record) => <Receipt key={record.memberId} record={record} />)
-          ) : status.length === 0 ? <p>등록된 팀원이 없습니다.</p> : (
-            <ul className="flex flex-col gap-2">
-              {status.map((record) => (
-                <li key={record.memberId} className="border-b border-border pb-2">
-                  <strong>{members.find((member) => member.id === record.memberId)?.name ?? '팀원'}</strong>
-                  <Receipt record={record} />
-                </li>
-              ))}
-            </ul>
           )}
         </CardContent>
-      </Card>
+      </Card>}
     </div>
   );
 }

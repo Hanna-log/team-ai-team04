@@ -52,6 +52,15 @@ describe('팀원 내보내기 (team/01)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('키가 있는 팀원의 키 재발급은 지금 키가 끊긴다고 묻고, 취소하면 보내지 않는다', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({}));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<TeamManagementTab me={me} accessKey="" members={[yejun, seo]} onMembersChanged={async () => {}} onSwitchKey={async () => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '키 재발급' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('김예준의 키를 다시 발급할까요?'));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
   it('팀 기록에서 나간 팀원의 세션 이름 옆에 나간 팀원이 보인다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input).includes('/api/sessions/')) {

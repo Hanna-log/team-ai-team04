@@ -108,7 +108,9 @@ describe('기록 검색 화면', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
     fireEvent.change(screen.getByRole('textbox', { name: '파일' }), { target: { value: 'src/auth/**' } });
-    fireEvent.change(screen.getByRole('combobox', { name: '사람' }), { target: { value: 'm2' } });
+    // 사람 후보는 지금 팀원만(ui/02 나간 팀원 규칙)
+    expect(screen.queryByRole('option', { name: '서준 (나간 팀원)' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: '사람' }), { target: { value: 'm1' } });
     fireEvent.click(within(screen.getByRole('group', { name: '종류' })).getByRole('button', { name: '카드 대화' }));
     fireEvent.click(within(screen.getByRole('group', { name: '종류' })).getByRole('button', { name: '인수인계' }));
     fireEvent.change(screen.getByLabelText('부터'), { target: { value: '2026-11-24' } });
@@ -118,16 +120,23 @@ describe('기록 검색 화면', () => {
     const params = lastUrl().searchParams;
     expect(params.get('q')).toBe('토큰');
     expect(params.get('file')).toBe('src/auth/**');
-    expect(params.get('member')).toBe('m2');
+    expect(params.get('member')).toBe('m1');
     expect(params.get('kind')).toBe('comment,handoff');
     expect(params.get('from')).toBe('2026-11-24');
     expect(within(screen.getByRole('group', { name: '종류' })).getByRole('button', { name: '카드 대화' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('option', { name: '서준 (나간 팀원)' })).toBeInTheDocument();
     expect(new URLSearchParams(window.location.search).get('kind')).toBe('comment,handoff');
     expect(new URLSearchParams(window.location.search).get('tab')).toBe('search');
 
     fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
     await waitFor(() => expect(window.location.search).toBe('?tab=search&q=%ED%86%A0%ED%81%B0'));
+  });
+
+  it('나간 팀원은 사람 후보에 없지만, 링크로 골라져 왔으면 표시와 함께 남는다', async () => {
+    renderTab({ ...EMPTY_SEARCH, member: 'm2' });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastUrl().searchParams.get('member')).toBe('m2');
+    expect(screen.getByRole('combobox', { name: '사람' })).toHaveValue('m2');
+    expect(screen.getByRole('option', { name: '서준 (나간 팀원)' })).toBeInTheDocument();
   });
 
   it('맞는 기록이 없으면 빈 결과 안내를 보인다', async () => {

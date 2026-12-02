@@ -2,12 +2,15 @@ import { cn } from '@/lib/utils';
 
 interface PrivacyNoticeProps {
   compact?: boolean;
+  /** 제목 단계. 접속 화면처럼 바로 위가 h1이면 2, 화면 안 상자 아래면 3(기본). 제목 단계를 건너뛰지 않는다. */
+  headingLevel?: 2 | 3;
 }
 
-export function PrivacyNotice({ compact = false }: PrivacyNoticeProps) {
+export function PrivacyNotice({ compact = false, headingLevel = 3 }: PrivacyNoticeProps) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <section className={cn('rounded-md border bg-card p-4', compact && 'bg-muted')} aria-label="기록 및 공유 범위 안내">
-      <h3 className="text-base font-semibold">무엇이 기록되고 무엇이 공유되나요?</h3>
+      <Heading className="text-base font-semibold">무엇이 기록되고 무엇이 공유되나요?</Heading>
       <div className="mt-2 grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <strong className="w-fit rounded-sm bg-status-in-progress-bg px-1.5 text-xs font-medium text-status-in-progress">기본으로 기록되는 항목</strong>

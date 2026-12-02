@@ -116,8 +116,10 @@ export const api = {
     return request<MeResponse>('/api/me', { method: 'GET' }, key);
   },
 
-  listMembers(teamId: string, key: string): Promise<MemberInfo[]> {
-    return request<MemberInfo[]>(`/api/teams/${teamId}/members`, { method: 'GET' }, key);
+  /** 팀원 목록. 기본은 나간 팀원까지(이름·'나간 팀원' 표시용), `current`면 지금 팀원만(담당자·@부르기·거르기 후보, 서버가 거른다). */
+  listMembers(teamId: string, key: string, options: { current?: boolean } = {}): Promise<MemberInfo[]> {
+    const query = options.current ? '?current=true' : '';
+    return request<MemberInfo[]>(`/api/teams/${teamId}/members${query}`, { method: 'GET' }, key);
   },
 
   addMember(teamId: string, name: string, agent: AgentType, teamKey: string): Promise<MemberInfo> {
@@ -283,9 +285,17 @@ export const api = {
   markInboxDone(teamId: string, itemKey: string, memberKey: string): Promise<null> {
     return request<null>(`/api/teams/${teamId}/home/done`, { method: 'POST', body: JSON.stringify({ key: itemKey }) }, memberKey);
   },
-  /** 겹침 '알고 진행': 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다(기록 키만). */
-  continueOverlap(teamId: string, path: string, memberKey: string): Promise<{ recorded: number }> {
+  /** '받기' 되돌리기(본인만, 누른 뒤 잠깐). */
+  undoInboxDone(teamId: string, itemKey: string, memberKey: string): Promise<null> {
+    return request<null>(`/api/teams/${teamId}/home/done/undo`, { method: 'POST', body: JSON.stringify({ key: itemKey }) }, memberKey);
+  },
+  /** 겹침 '알고 진행': 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다(기록 키만). `undoIds`는 되돌리기에 쓴다. */
+  continueOverlap(teamId: string, path: string, memberKey: string): Promise<{ recorded: number; undoIds?: string[] }> {
     return request(`/api/teams/${teamId}/home/overlaps/continue`, { method: 'POST', body: JSON.stringify({ path }) }, memberKey);
+  },
+  /** '알고 진행' 되돌리기(본인만, 누른 뒤 잠깐). */
+  undoContinueOverlap(teamId: string, undoIds: string[], memberKey: string): Promise<null> {
+    return request<null>(`/api/teams/${teamId}/home/overlaps/continue/undo`, { method: 'POST', body: JSON.stringify({ undoIds }) }, memberKey);
   },
   assignCard(cardId: string, assigneeId: string | null, key: string): Promise<WorkCard> {
     return request<WorkCard>(`/api/cards/${cardId}/assignee`, { method: 'PATCH', body: JSON.stringify({ assigneeId }) }, key);

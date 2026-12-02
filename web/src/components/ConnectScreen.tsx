@@ -88,13 +88,10 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
       </div>
       <div className="flex flex-col gap-2">
         <Badge variant="outline" className="font-mono">
-          team-ai · 1단계 기록 수집 MVP
+          team-ai
         </Badge>
-        <h1 className="text-2xl font-semibold">팀의 코딩 에이전트 작업 기록을 한곳에서</h1>
-        <p className="text-muted-foreground">
-          별도 앱 설치 없이 저장소의 Claude Code 훅만으로 세션 기록을 모으고, 팀원별 요약·바뀐 파일·테스트 결과를
-          확인할 수 있습니다.
-        </p>
+        <h1 className="text-xl font-bold">팀의 AI 작업과 직접 작업을 한곳에서</h1>
+        <p className="text-foreground-2">저장소 훅으로 기록을 모아 계획판·겹침·인수인계로 팀이 같은 그림을 봐요.</p>
       </div>
 
       <Card>
@@ -143,8 +140,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                 />
               </div>
               <p className="text-sm text-muted-foreground">
-                팀 키로 들어가면 팀원을 추가하고 기록 키를 발급할 수 있으며, 기록 키로 들어가면 기록 연결 확인과 팀
-                타임라인을 볼 수 있습니다.
+                팀 키는 팀원 추가·키 발급용, 기록 키는 팀원 한 명의 키예요.
               </p>
               <Button type="submit" disabled={loading}>
                 {loading ? '확인 중…' : '접속하기'}
@@ -195,7 +191,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
         </CardContent>
       </Card>
 
-      <PrivacyNotice />
+      <PrivacyNotice headingLevel={2} />
     </main>
   );
 }

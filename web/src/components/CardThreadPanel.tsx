@@ -17,7 +17,7 @@ import { api, ApiError } from '../api';
 import { formatShortTime } from '../format';
 import type { CardComment, CardReview, CardStatusApi, CardThreadItem, MemberInfo } from '../types';
 import { CARD_STATUS_STYLES } from './StatusBadge';
-import { ErrorAlert, Mono } from './common';
+import { ErrorAlert, isLeft, LeftBadge, Mono } from './common';
 import { SessionSummary } from './SessionSummary';
 import { Button } from '@/components/ui/button';
 
@@ -333,33 +333,59 @@ function ReviewItem({ review }: { review: CardReview }) {
 
 interface CommentItemProps {
   comment: CardComment;
+  /** 나간 팀원까지(이름 강조·'나간 팀원' 표시용) */
   members: MemberInfo[];
+  /** @부르기 후보(지금 팀원만) */
+  candidates: MemberInfo[];
   canWrite: boolean;
   busy: boolean;
   onEdit: (body: string) => Promise<boolean>;
   onDelete: () => void;
 }
 
-function CommentItem({ comment, members, canWrite, busy, onEdit, onDelete }: CommentItemProps) {
+function CommentItem({ comment, members, candidates, canWrite, busy, onEdit, onDelete }: CommentItemProps) {
   const [editing, setEditing] = useState(false);
+  // 지운 댓글은 되돌릴 수 없어 한 번 더 묻는다.
+  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <li aria-label={`${comment.memberName}의 댓글`} className="flex flex-col gap-1 rounded-md border bg-background p-2">
-      <span className="flex items-center justify-between gap-1.5 text-xs text-muted-foreground">
+      <span className="flex flex-wrap items-center justify-between gap-1.5 text-sm text-muted-foreground">
         <span>
           <MessageSquare aria-hidden="true" className="mr-1 inline size-3.5" />
-          <span className="font-medium text-foreground">{comment.memberName}</span> ·{' '}
+          <span className="font-medium text-foreground">{comment.memberName}</span>
+          {isLeft(members, comment.memberId) && <LeftBadge />} ·{' '}
           <time dateTime={comment.createdAt} className="font-mono">
             {formatShortTime(comment.createdAt)}
           </time>
           {comment.editedAt ? ' · 고침' : ''}
         </span>
-        {comment.mine && canWrite && !editing && (
+        {comment.mine && canWrite && !editing && !confirmDelete && (
           <span className="flex gap-1">
             <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(true)}>
               고치기
             </Button>
-            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={onDelete}>
+            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
               지우기
+            </Button>
+          </span>
+        )}
+        {confirmDelete && (
+          <span className="flex items-center gap-1" role="group" aria-label="댓글 지우기 확인">
+            <span>지우면 되돌릴 수 없어요.</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                setConfirmDelete(false);
+                onDelete();
+              }}
+            >
+              지우기 확인
+            </Button>
+            <Button type="button" size="xs" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              취소
             </Button>
           </span>
         )}
@@ -367,7 +393,7 @@ function CommentItem({ comment, members, canWrite, busy, onEdit, onDelete }: Com
       {editing ? (
         <CommentEditor
           initial={comment.body}
-          members={members}
+          members={candidates}
           label="댓글 고치기"
           submitLabel="저장"
           busy={busy}
@@ -390,12 +416,23 @@ interface CardThreadPanelProps {
   accessKey: string;
   /** 기록 키로 들어왔으면 true. 팀 키는 읽기만 한다. */
   canWrite: boolean;
+  /** 나간 팀원까지(지난 댓글의 이름 강조·'나간 팀원' 표시용) */
   members: MemberInfo[];
+  /** @부르기 자동완성 후보: 지금 팀원만(서버가 거른 목록). 없으면 `members`에서 나간 팀원을 뺀다. */
+  mentionCandidates?: MemberInfo[];
   defaultOpen?: boolean;
 }
 
 /** 카드 대화: 세션 요약·직접 작업·겹침·검사·담당자 변경·상태 이동과 팀원 댓글을 시간순으로. */
-export function CardThreadPanel({ cardId, accessKey, canWrite, members, defaultOpen = false }: CardThreadPanelProps) {
+export function CardThreadPanel({
+  cardId,
+  accessKey,
+  canWrite,
+  members,
+  mentionCandidates,
+  defaultOpen = false,
+}: CardThreadPanelProps) {
+  const candidates = mentionCandidates ?? members.filter((m) => !m.removedAt);
   const [open, setOpen] = useState(defaultOpen);
   const [items, setItems] = useState<CardThreadItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -458,6 +495,7 @@ export function CardThreadPanel({ cardId, accessKey, canWrite, members, defaultO
                     key={item.comment.id}
                     comment={item.comment}
                     members={members}
+                    candidates={candidates}
                     canWrite={canWrite}
                     busy={busy}
                     onEdit={(body) => run(() => api.editComment(item.comment!.id, body, accessKey))}
@@ -473,7 +511,7 @@ export function CardThreadPanel({ cardId, accessKey, canWrite, members, defaultO
           )}
           {canWrite ? (
             <CommentEditor
-              members={members}
+              members={candidates}
               label="댓글 쓰기"
               submitLabel="남기기"
               busy={busy}

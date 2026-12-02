@@ -272,7 +272,8 @@ export function SearchTab({ me, accessKey, members, initial, onOpenSession, onOp
             사람
             <select aria-label="사람" value={state.member} onChange={(e) => update({ member: e.target.value })} className={SELECT_CLASS}>
               <option value="">모든 팀원</option>
-              {members.map((m) => (
+              {/* 고르는 후보는 지금 팀원만(ui/02 나간 팀원 규칙). 링크로 나간 팀원이 이미 골라져 왔으면 그 한 명은 표시와 함께 남긴다. */}
+              {members.filter((m) => !m.removedAt || m.id === state.member).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                   {m.removedAt ? ' (나간 팀원)' : ''}

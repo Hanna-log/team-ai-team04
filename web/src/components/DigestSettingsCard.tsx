@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import type { DigestSetting } from '../types';
-import { ErrorAlert, Mono, SuccessAlert } from './common';
+import { ErrorAlert, HelpLink, Mono, SuccessAlert } from './common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -76,8 +76,7 @@ export function DigestSettingsCard({ teamId, teamKey }: { teamId: string; teamKe
           <h2 className="text-lg font-semibold">매일 진행 요약 (디스코드)</h2>
         </CardTitle>
         <CardDescription>
-          매일 정한 시각(한국 시간)에 지난 24시간의 팀원별 세션 요약, 카드 이동, 겹침을 팀 디스코드 채널로 보냅니다.
-          기록이 없는 날은 보내지 않습니다.
+          매일 정한 시각에 지난 24시간을 보내요(기록 없는 날은 건너뜀) · <HelpLink doc="discord">도움말</HelpLink>
         </CardDescription>
       </CardHeader>
       <CardContent>

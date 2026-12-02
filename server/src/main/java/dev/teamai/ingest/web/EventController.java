@@ -57,11 +57,12 @@ class EventController {
 		return ResponseEntity.accepted().body(events.ingest(member, batch));
 	}
 
+	/** 시작하기·기록 연결 확인의 팀원별 수신 상태. 지금 팀원만(나간 팀원은 팀·키 관리의 접힌 목록에만, ui/02). */
 	@GetMapping("/api/teams/{teamId}/record-status")
 	List<EventService.RecordStatus> recordStatus(@PathVariable UUID teamId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		Caller caller = teams.resolve(auth).requireTeam(teamId);
-		return events.recordStatus(caller, teams.members(teamId));
+		return events.recordStatus(caller, teams.activeMembers(teamId));
 	}
 
 	/** 기록 연결 확인: 내 키로 보낸 최근 이벤트. */

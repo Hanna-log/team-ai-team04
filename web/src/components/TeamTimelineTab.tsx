@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
-import { EmptyState, ErrorAlert, LeftBadge, Mono, isLeft } from './common';
+import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeft } from './common';
 import { FileChip } from './FileChip';
 import { SignalNotice } from './SignalNotice';
 import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
@@ -74,11 +74,15 @@ function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle:
 interface TeamTimelineTabProps {
   me: MeResponse;
   accessKey: string;
+  /** 나간 팀원까지(지난 기록의 '나간 팀원' 표시용) */
   members: MemberInfo[];
+  /** 거르기 사람 목록: 지금 팀원만(서버가 거른 목록). 없으면 `members`에서 나간 팀원을 뺀다. */
+  currentMembers?: MemberInfo[];
   initialSessionPk?: string | null;
 }
 
-export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = null }: TeamTimelineTabProps) {
+export function TeamTimelineTab({ me, accessKey, members, currentMembers, initialSessionPk = null }: TeamTimelineTabProps) {
+  const filterMembers = currentMembers ?? members.filter((m) => !m.removedAt);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [selectedSessionPk, setSelectedSessionPk] = useState<string | null>(initialSessionPk);
@@ -87,6 +91,14 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cardTitles, setCardTitles] = useState<Record<string, string>>({});
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  /** 세션을 고른다. 좁은 화면에서는 자세히 칸이 목록 아래에 있어, 눌러도 바뀐 게 안 보이므로 그 칸으로 내려간다. */
+  function selectSession(pk: string) {
+    setSelectedSessionPk(pk);
+    const wide = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+    if (!wide) detailRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -165,6 +177,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
 
   return (
     <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">팀 기록</h1>
       <Card size="sm">
         <CardContent className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup
@@ -179,10 +192,9 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
             }}
           >
             <ToggleGroupItem value="all">전체 팀원</ToggleGroupItem>
-            {members.map((m) => (
+            {filterMembers.map((m) => (
               <ToggleGroupItem key={m.id} value={m.id}>
                 {m.name}
-                {m.removedAt && <LeftBadge />}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -196,8 +208,8 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
 
       {sessions.length === 0 && !loadingList ? (
         <EmptyState>
-          아직 기록된 세션이 없습니다. 팀원이 <Mono>.teamai/key</Mono>를 설정하고 Claude Code를 사용하면 타임라인에
-          자동으로 나타납니다.
+          아직 팀 기록이 없어요. 팀원이 설정을 마치고 AI나 Git으로 작업하면 여기에 쌓여요.{' '}
+          <HelpLink doc="getting-started">시작하기 도움말</HelpLink>
         </EmptyState>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-5">
@@ -223,7 +235,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                     'flex flex-col gap-2 rounded-md border bg-card p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                     isSelected && 'border-primary bg-accent hover:bg-accent',
                   )}
-                  onClick={() => setSelectedSessionPk(s.id)}
+                  onClick={() => selectSession(s.id)}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -240,7 +252,7 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
                     summary={s.summary}
                     auto={autoFields(s)}
                     expandable={false}
-                    emptyText="세션 요약 대기 중 (Stop/SessionEnd 시 자동 생성)"
+                    emptyText={s.closed ? '요약이 아직 없어요.' : '세션이 끝나면 요약이 붙어요.'}
                   />
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -272,12 +284,12 @@ export function TeamTimelineTab({ me, accessKey, members, initialSessionPk = nul
             })}
           </section>
 
-          <Card className="lg:col-span-3" role="region" aria-label="세션 상세">
+          <Card ref={detailRef} className="scroll-mt-4 lg:col-span-3" role="region" aria-label="세션 상세">
             <CardContent>
               {loadingDetail && !detail ? (
                 <EmptyState>세션 상세를 불러오는 중입니다…</EmptyState>
               ) : !detail ? (
-                <EmptyState>왼쪽 목록에서 세션을 선택해 주세요.</EmptyState>
+                <EmptyState>세션 목록에서 하나를 고르면 여기에 자세히 보여요.</EmptyState>
               ) : (
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1">

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,12 +60,16 @@ class TeamController {
 		return new Me(caller.kind().name(), team, member);
 	}
 
+	/**
+	 * 팀원 목록. 기본은 나간 팀원까지(지난 기록의 이름과 '나간 팀원' 표시, 팀·키 관리의 접힌 목록용). {@code current=true}면 지금 팀원만 — 담당자·@부르기·거르기
+	 * 후보처럼 지금 팀원을 고르는 곳에 쓴다(ui/02).
+	 */
 	@GetMapping("/api/teams/{teamId}/members")
-	List<MemberInfo> members(@PathVariable UUID teamId,
+	List<MemberInfo> members(@PathVariable UUID teamId, @RequestParam(defaultValue = "false") boolean current,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		Caller caller = teams.resolve(auth).requireTeam(teamId);
 		// 디스코드 아이디는 팀 키와 본인에게만 보인다.
-		return teams.members(teamId)
+		return (current ? teams.activeMembers(teamId) : teams.members(teamId))
 			.stream()
 			.map(m -> caller.isMember() && !caller.isMember(m.id()) ? m.withoutDiscordId() : m)
 			.toList();

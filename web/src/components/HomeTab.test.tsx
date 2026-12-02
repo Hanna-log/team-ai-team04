@@ -334,6 +334,88 @@ describe('홈(오늘) 화면', () => {
     );
     expect(notBadge.map((el) => el.textContent)).toEqual([]);
   });
+
+  it('받기는 몇 초 동안 되돌릴 수 있고, 되돌리면 서버 취소 API를 부른다(ui/02)', async () => {
+    const undone: string[] = [];
+    mockFetch(fullHome(), (url, init) => {
+      if (url === '/api/teams/team-1/home/done') return new Response(null, { status: 204 });
+      if (url === '/api/teams/team-1/home/done/undo') {
+        undone.push(JSON.parse(String(init?.body)).key);
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+    renderHome();
+    const inbox = await screen.findByRole('region', { name: /나에게 온 것/ });
+    fireEvent.click(within(inbox).getByRole('button', { name: '받기' }));
+    const toast = await screen.findByText('#9 인수인계를 받았어요.');
+    fireEvent.click(within(toast.closest('[role="status"]') as HTMLElement).getByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(undone).toEqual(['handoff:c9:1']));
+    expect(await screen.findByText('되돌렸어요.')).toBeInTheDocument();
+  });
+
+  it('알고 진행은 되돌리기 알림을 띄우고, 되돌리면 받은 기록 아이디로 취소한다(ui/02)', async () => {
+    let undoBody: unknown = null;
+    mockFetch(fullHome(), (url, init) => {
+      if (url === '/api/teams/team-1/home/overlaps/continue') {
+        return new Response(JSON.stringify({ recorded: 2, undoIds: ['a1', 'a2'] }), { status: 200 });
+      }
+      if (url === '/api/teams/team-1/home/overlaps/continue/undo') {
+        undoBody = JSON.parse(String(init?.body));
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+    const onUndoable = vi.fn();
+    renderHome(ME, { onUndoable });
+    const [line] = await screen.findAllByTestId('overlap-line');
+    fireEvent.click(within(line).getByRole('button', { name: '알고 진행' }));
+    await waitFor(() => expect(onUndoable).toHaveBeenCalledTimes(1));
+    expect(onUndoable.mock.calls[0][0].message).toBe('알고 진행한다고 카드 활동에 남겼어요.');
+    await onUndoable.mock.calls[0][0].undo();
+    expect(undoBody).toEqual({ undoIds: ['a1', 'a2'] });
+  });
+
+  it('되돌릴 시간이 지났으면 서버가 준 문구를 보인다', async () => {
+    mockFetch(fullHome(), (url) => {
+      if (url === '/api/teams/team-1/home/done') return new Response(null, { status: 204 });
+      if (url === '/api/teams/team-1/home/done/undo') {
+        return new Response(JSON.stringify({ error: '되돌릴 수 있는 시간이 지났어요.' }), { status: 409 });
+      }
+      return undefined;
+    });
+    renderHome();
+    const inbox = await screen.findByRole('region', { name: /나에게 온 것/ });
+    fireEvent.click(within(inbox).getByRole('button', { name: '받기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+    expect(await screen.findByText('되돌릴 수 있는 시간이 지났어요.')).toBeInTheDocument();
+  });
+
+  it('좁은 화면에서는 나에게 온 것이 지금 작업 중보다 먼저 오고, 팀원 스트립은 가로로 넘긴다', async () => {
+    mockFetch(fullHome());
+    renderHome();
+    const layout = await screen.findByTestId('home-layout');
+    const inbox = within(layout).getByRole('region', { name: /나에게 온 것/ });
+    const live = within(layout).getByRole('region', { name: /지금 작업 중/ });
+    // 640px 미만 순서: order-1(나에게 온 것) → order-2(지금 작업 중). 넓은 화면은 sm:order로 시안 C 순서.
+    expect(inbox.parentElement).toHaveClass('order-1', 'sm:order-2');
+    expect(live.parentElement).toHaveClass('order-2', 'sm:order-1');
+    const strip = within(live).getByRole('list', { name: '팀원별 지금 작업' });
+    expect(strip).toHaveClass('overflow-x-auto', 'sm:grid');
+    expect(strip).toHaveAttribute('tabindex', '0');
+  });
+
+  it('나간 팀원의 지난 기록과 인수인계에는 나간 팀원 표시가 붙는다', async () => {
+    mockFetch(fullHome());
+    const members = [
+      { id: 'm-doyun', teamId: 'team-1', name: '이도윤', agent: 'antigravity', createdAt: '', keyPrefix: null, keyIssuedAt: null, removedAt: '2026-11-30T00:00:00Z' },
+    ];
+    renderHome(ME, { members });
+    const records = await screen.findByRole('region', { name: /팀 기록/ });
+    expect(within(records).getByText(/이도윤\(나간 팀원\)/)).toBeInTheDocument();
+    const inbox = screen.getByRole('region', { name: /나에게 온 것/ });
+    expect(within(inbox).getByText('나간 팀원')).toBeInTheDocument();
+  });
 });
 
 describe('사람별 색', () => {

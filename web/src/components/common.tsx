@@ -68,6 +68,15 @@ export function Mono({ children, className }: { children: ReactNode; className?:
   return <code className={cn('font-mono text-sm break-all', className)}>{children}</code>;
 }
 
+/** 자료실 도움말 한 편으로 가는 링크(`?tab=help&doc=<slug>`). 긴 설명 글 대신 빈 화면에서 이 링크를 건다. */
+export function HelpLink({ doc, children }: { doc: string; children: ReactNode }) {
+  return (
+    <a className="text-emphasis underline underline-offset-2" href={`?tab=help&doc=${encodeURIComponent(doc)}`}>
+      {children}
+    </a>
+  );
+}
+
 /** 내보낸 팀원 이름 옆 표시(team/01). */
 export function LeftBadge() {
   return (

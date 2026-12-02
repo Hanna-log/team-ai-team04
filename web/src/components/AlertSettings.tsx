@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import type { AlertSetting, MemberInfo } from '../types';
-import { ErrorAlert, Mono, SuccessAlert } from './common';
+import { EmptyState, ErrorAlert, HelpLink, SuccessAlert } from './common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ const KINDS: readonly { kind: AlertKind; label: string; hint: string }[] = [
   { kind: 'overlap', label: '겹침', hint: '다른 팀원이 작업 중인 파일을 누군가 고치기 시작하면 원래 작업하던 팀원을 @로 불러요.' },
   { kind: 'rules', label: '규칙 승인 요청', hint: '공용 규칙 변경이 승인을 기다리면 바꾼 사람을 뺀 팀원을 불러요.' },
   { kind: 'check', label: '검사 실패', hint: '세션 끝 아키텍처·N+1 검사가 실패한 채로 세션이 끝나면 그 팀원을 불러요.' },
-  { kind: 'mention', label: '멘션', hint: '카드 댓글에서 @이름으로 부르면 그 팀원을 불러요. 댓글 앞부분과 카드 링크를 붙여요.' },
+  { kind: 'mention', label: '@부름', hint: '카드 댓글에서 @이름으로 부르면 그 팀원을 불러요. 댓글 앞부분과 카드 링크를 붙여요.' },
 ];
 
 /** 실시간 알림(디스코드) 종류별 켜기/끄기와 시험 보내기. 팀 키로 접속했을 때만 보인다. */
@@ -64,13 +64,13 @@ export function AlertSettingsCard({ teamId, teamKey }: { teamId: string; teamKey
           <h2 className="text-lg font-semibold">실시간 알림 (디스코드)</h2>
         </CardTitle>
         <CardDescription>
-          생기는 즉시 팀 디스코드 채널로 알려요. 매일 진행 요약과 같은 웹훅 주소를 씁니다. 같은 두 사람·같은 파일의
-          겹침은 2시간에 한 번만 보내고, 프롬프트 원문과 코드는 보내지 않아요.
+          매일 진행 요약과 같은 웹훅을 써요(원문·코드는 안 보냄) · <HelpLink doc="discord">도움말</HelpLink>
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {setting && !setting.webhookConfigured && (
-          <ErrorAlert>아래 매일 진행 요약에서 먼저 디스코드 웹훅 주소를 저장해 주세요.</ErrorAlert>
+          // 오류가 아니라 처음 설정 순서 안내라 빨간 경고 대신 빈 화면 안내로 둔다.
+          <EmptyState>아래 매일 진행 요약에서 먼저 디스코드 웹훅 주소를 저장해 주세요.</EmptyState>
         )}
         <fieldset className="flex flex-col gap-3" disabled={busy || !setting}>
           <legend className="sr-only">알림 종류</legend>
@@ -138,14 +138,13 @@ export function MyDiscordIdCard({ member, memberKey, onSaved }: { member: Member
           <h2 className="text-lg font-semibold">내 디스코드 아이디</h2>
         </CardTitle>
         <CardDescription>
-          넣어 두면 내 작업과 겹치는 일이 생길 때 디스코드에서 @로 불러요. 디스코드 설정 → 고급 → 개발자 모드를 켜고, 내
-          이름을 오른쪽 클릭해 <Mono>ID 복사</Mono>를 누르면 숫자 아이디가 복사돼요.
+          내 작업과 겹치면 디스코드에서 @로 불러요 · <HelpLink doc="discord">아이디 찾는 법</HelpLink>
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="my-discord-id">디스코드 사용자 아이디</Label>
+            <Label htmlFor="my-discord-id">내 디스코드 아이디(숫자)</Label>
             <Input
               id="my-discord-id"
               inputMode="numeric"

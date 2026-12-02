@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { eventLabel, formatDateTime } from '../format';
-import type { EventView, MeResponse } from '../types';
+import type { EventView, MeResponse, MemberInfo } from '../types';
 import { CircleCheck, Clock } from 'lucide-react';
-import { ErrorAlert, Mono } from './common';
+import { ErrorAlert, HelpLink, Mono } from './common';
+import { MemberConnectionList } from './MemberConnectionList';
 import { SignalNotice } from './SignalNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,9 +16,12 @@ import { cn } from '@/lib/utils';
 interface ConnectionCheckTabProps {
   me: MeResponse;
   accessKey: string;
+  /** 지금 팀원(서버가 거른 목록). 팀 키 화면의 팀원별 연결 상태에 쓴다. */
+  members?: MemberInfo[];
+  onOpenTeam?: () => void;
 }
 
-export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
+export function ConnectionCheckTab({ me, accessKey, members = [], onOpenTeam }: ConnectionCheckTabProps) {
   const [memberKeyInput, setMemberKeyInput] = useState('');
   // null: 아직 확인할 키 없음. 빈 문자열: 기록 키 세션 쿠키로 확인.
   const [activeMemberKey, setActiveMemberKey] = useState<string | null>(me.kind === 'MEMBER' ? accessKey : null);
@@ -67,10 +71,7 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
         <CardTitle>
           <h2 className="text-lg font-semibold">기록 연결 확인</h2>
         </CardTitle>
-        <CardDescription>
-          기록 키로 서버에 도착한 최근 이벤트 30건을 확인합니다. 원문 공유를 켠 경우 공유된 원문 여부도 함께
-          표시됩니다.
-        </CardDescription>
+        {me.kind === 'MEMBER' && <CardDescription>내 기록 키로 도착한 최근 기록 30건이에요.</CardDescription>}
         {activeMemberKey !== null && (
           <CardAction>
             <Button type="button" variant="outline" disabled={loading} onClick={() => loadRecent(activeMemberKey)}>
@@ -82,20 +83,26 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
 
       <CardContent className="flex flex-col gap-3">
         {me.kind === 'TEAM' && (
-          <form onSubmit={handleCheckCustomKey} className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              type="password"
-              aria-label="확인할 기록 키"
-              className="font-mono sm:flex-1"
-              value={memberKeyInput}
-              onChange={(e) => setMemberKeyInput(e.target.value)}
-              placeholder="확인할 기록 키 입력 (tai_m_...)"
-              autoComplete="off"
-            />
-            <Button type="submit" disabled={loading}>
-              연결 확인
-            </Button>
-          </form>
+          <>
+            <MemberConnectionList teamId={me.team.id} members={members} onOpenTeam={onOpenTeam} />
+            <details className="rounded-md border border-border px-3 py-2">
+              <summary className="cursor-pointer text-sm font-medium">기록 키 하나로 최근 기록 30건 보기</summary>
+              <form onSubmit={handleCheckCustomKey} className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <Input
+                  type="password"
+                  aria-label="확인할 기록 키"
+                  className="font-mono sm:flex-1"
+                  value={memberKeyInput}
+                  onChange={(e) => setMemberKeyInput(e.target.value)}
+                  placeholder="확인할 기록 키 입력 (tai_m_...)"
+                  autoComplete="off"
+                />
+                <Button type="submit" disabled={loading}>
+                  연결 확인
+                </Button>
+              </form>
+            </details>
+          </>
         )}
 
         {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -121,8 +128,8 @@ export function ConnectionCheckTab({ me, accessKey }: ConnectionCheckTabProps) {
                 </>
               ) : (
                 <>
-                  <strong>대기 중</strong> · 아직 이 키로 수신된 이벤트가 없습니다. <Mono>.teamai/key</Mono>를 설정한
-                  뒤 Claude Code에서 작업을 시작해 보세요.
+                  <strong>대기 중</strong> · 아직 이 키로 받은 기록이 없어요. 설정을 마친 뒤 AI나 Git으로 작업을
+                  시작해 보세요. <HelpLink doc="getting-started">시작하기 도움말</HelpLink>
                 </>
               )}
             </div>

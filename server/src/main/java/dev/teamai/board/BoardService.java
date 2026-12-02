@@ -188,10 +188,10 @@ public class BoardService {
 	/**
 	 * 홈 화면 '알고 진행': 지금 작업 중에서 {@code path}가 겹친 상대 카드와 내 카드에 '겹침 경고 뒤 계속 고침' 기록을 남긴다. 훅의
 	 * 작업 전 겹침 경고 뒤 계속하기와 같은 카드 활동 기록이다. 기록 키만 쓸 수 있고, 내 작업과 겹친 파일이어야 한다.
-	 * @return 남긴 카드 활동 기록 수(겹친 양쪽 모두 카드가 없으면 0)
+	 * @return 남긴 카드 활동 기록의 아이디(겹친 양쪽 모두 카드가 없으면 빈 목록). 홈의 '되돌리기'가 그대로 돌려준다.
 	 */
 	@Transactional
-	public int continueOverlap(Caller caller, UUID teamId, String path) {
+	public List<UUID> continueOverlap(Caller caller, UUID teamId, String path) {
 		caller.requireTeam(teamId);
 		caller.requireMemberKey();
 		String target = PathPatterns.normalize(path);
@@ -212,7 +212,7 @@ public class BoardService {
 			.distinct()
 			.toList());
 		Instant now = clock.instant();
-		int saved = 0;
+		List<UUID> saved = new ArrayList<>();
 		java.util.Set<UUID> humanOthers = new java.util.LinkedHashSet<>();
 		for (WorkingNowView.Worker w : row.workers()) {
 			if (!caller.isMember(w.memberId()) && w.card() == null) {
@@ -223,23 +223,42 @@ public class BoardService {
 			if (other.getId().equals(own)) {
 				continue;
 			}
-			activities.save(new CardActivity(teamId, other.getId(), CardActivity.OVERLAP_CONTINUED, caller.memberId(),
-					own, caller.memberId(), target, now));
-			saved++;
+			saved.add(activities.save(new CardActivity(teamId, other.getId(), CardActivity.OVERLAP_CONTINUED,
+					caller.memberId(), own, caller.memberId(), target, now)).getId());
 			if (own != null) {
-				activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(),
-						other.getId(), other.getAssigneeId(), target, now));
-				saved++;
+				saved.add(activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(),
+						other.getId(), other.getAssigneeId(), target, now)).getId());
 			}
 		}
 		if (own != null) {
 			for (UUID other : humanOthers) {
-				activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(), null,
-						other, target, now));
-				saved++;
+				saved.add(activities.save(new CardActivity(teamId, own, CardActivity.OVERLAP_CONTINUED, caller.memberId(),
+						null, other, target, now)).getId());
 			}
 		}
 		return saved;
+	}
+
+	/**
+	 * 홈 '알고 진행' 되돌리기(ui/02): {@link #continueOverlap}이 돌려준 기록만, 남긴 본인이 {@code since} 뒤에 남긴 것만 지운다. 다른 팀·다른 팀원·다른
+	 * 종류의 기록이 하나라도 섞이면 404, 시간이 지났으면 409이고 아무것도 지우지 않는다.
+	 */
+	@Transactional
+	public void undoContinueOverlap(Caller caller, UUID teamId, java.util.Collection<UUID> activityIds, Instant since) {
+		caller.requireTeam(teamId);
+		caller.requireMemberKey();
+		List<CardActivity> found = activities.findAllById(activityIds);
+		boolean allMine = !activityIds.isEmpty() && found.size() == new java.util.HashSet<>(activityIds).size()
+				&& found.stream()
+					.allMatch(a -> a.getTeamId().equals(teamId) && CardActivity.OVERLAP_CONTINUED.equals(a.getKind())
+							&& caller.isMember(a.getMemberId()));
+		if (!allMine) {
+			throw ApiException.notFound("되돌릴 '알고 진행' 기록을 찾을 수 없습니다.");
+		}
+		if (found.stream().anyMatch(a -> a.getOccurredAt().isBefore(since))) {
+			throw ApiException.conflict("되돌릴 수 있는 시간이 지났어요.");
+		}
+		activities.deleteAll(found);
 	}
 
 	/** 카드마다 이 팀원에게 담당자가 바뀐 가장 최근 때(그런 기록이 없는 카드는 빠진다). 홈 화면의 '나에게 온 인수인계'에 쓴다. */

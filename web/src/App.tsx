@@ -1,17 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import { ConnectScreen } from './components/ConnectScreen';
-import { GettingStartedTab } from './components/GettingStartedTab';
-import { ConnectionCheckTab } from './components/ConnectionCheckTab';
-import { TeamManagementTab } from './components/TeamManagementTab';
-import { TeamTimelineTab } from './components/TeamTimelineTab';
-import { PlanBoardTab } from './components/PlanBoardTab';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
-import { RulesTab } from './components/RulesTab';
-import { HelpTab } from './components/HelpTab';
 import { HomeTab } from './components/HomeTab';
+import { UndoToast, type Undoable } from './components/UndoToast';
 import { CommandPalette, isTypingTarget, type PaletteAction, type PaletteSearch } from './components/CommandPalette';
-import { SearchTab } from './components/SearchTab';
 import { FileHistoryContext } from './components/FileChip';
 import { EMPTY_SEARCH, readSearchState, type SearchHit, type SearchState } from './search';
 import { useSingleKeyShortcuts } from './shortcuts';
@@ -31,12 +24,36 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
-import { WorkingNowTab } from './components/WorkingNowTab';
 import { AppShell, type NavItem } from './components/AppShell';
 import { EmptyState, ErrorAlert } from './components/common';
 import { Badge } from '@/components/ui/badge';
 import { ThemeButton } from './theme';
 import { cn } from '@/lib/utils';
+
+// 화면별 코드 나누기(ui/02): 홈(오늘)과 접속 화면만 처음에 받고, 나머지 화면은 열 때 받는다.
+const GettingStartedTab = lazy(() => import('./components/GettingStartedTab').then((m) => ({ default: m.GettingStartedTab })));
+const ConnectionCheckTab = lazy(() => import('./components/ConnectionCheckTab').then((m) => ({ default: m.ConnectionCheckTab })));
+const TeamManagementTab = lazy(() => import('./components/TeamManagementTab').then((m) => ({ default: m.TeamManagementTab })));
+const TeamTimelineTab = lazy(() => import('./components/TeamTimelineTab').then((m) => ({ default: m.TeamTimelineTab })));
+const PlanBoardTab = lazy(() => import('./components/PlanBoardTab').then((m) => ({ default: m.PlanBoardTab })));
+const RulesTab = lazy(() => import('./components/RulesTab').then((m) => ({ default: m.RulesTab })));
+const HelpTab = lazy(() => import('./components/HelpTab').then((m) => ({ default: m.HelpTab })));
+const WorkingNowTab = lazy(() => import('./components/WorkingNowTab').then((m) => ({ default: m.WorkingNowTab })));
+const SearchTab = lazy(() => import('./components/SearchTab').then((m) => ({ default: m.SearchTab })));
+
+/**
+ * 지금 팀원만(서버가 거름). 응답을 못 받았거나, 지금 팀원이 있는데 빈 목록이 오면(옛 서버) 받은 목록에서 나간 팀원을 뺀다.
+ */
+async function loadCurrentMembers(teamId: string, all: MemberInfo[]): Promise<MemberInfo[]> {
+  const fallback = all.filter((m) => !m.removedAt);
+  try {
+    const list = await api.listMembers(teamId, '', { current: true });
+    if (Array.isArray(list) && (list.length > 0 || fallback.length === 0)) return list;
+  } catch {
+    // 아래로
+  }
+  return fallback;
+}
 
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
@@ -97,6 +114,8 @@ export function App() {
   const accessKey = '';
   const [me, setMe] = useState<MeResponse | null>(null);
   const [members, setMembers] = useState<MemberInfo[]>([]);
+  // 담당자·@부르기·거르기 후보: 지금 팀원만(나간 팀원은 팀·키 관리의 접힌 목록에만).
+  const [currentMembers, setCurrentMembers] = useState<MemberInfo[]>([]);
   // IntelliJ 확장(`?tab=now`)과 디스코드 알림 링크(`?tab=board`·`?tab=rules`)가 화면을 바로 연다.
   const [tab, setTab] = useState<Tab>(() => linkedTab() ?? 'home');
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
@@ -114,13 +133,17 @@ export function App() {
   // 검색 화면의 처음 상태(주소 `?tab=search&q=…`, ⌘K 'Enter', 파일 칩). 바뀔 때마다 검색 화면을 새로 연다.
   const [searchSeed, setSearchSeed] = useState<SearchState>(() => readSearchState(window.location.search));
   const [searchKey, setSearchKey] = useState(0);
+  // 홈의 '받기'·'알고 진행' 되돌리기 알림. 받기 뒤 계획판으로 옮겨도 남도록 화면 틀에 둔다.
+  const [undo, setUndo] = useState<Undoable | null>(null);
 
   /** 세션 쿠키로 내 정보와 팀원 목록을 읽는다. */
   const enter = useCallback(async () => {
     const profile = await api.getMe('');
     const memberList = await api.listMembers(profile.team.id, '');
+    const current = await loadCurrentMembers(profile.team.id, memberList);
     setMe(profile);
     setMembers(memberList);
+    setCurrentMembers(current);
     setConnectError(null);
     setTab(linkedTab() ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'home'));
   }, []);
@@ -184,6 +207,7 @@ export function App() {
     if (!me) return;
     const list = await api.listMembers(me.team.id, accessKey);
     setMembers(list);
+    setCurrentMembers(await loadCurrentMembers(me.team.id, list));
   }, [me, accessKey]);
 
   async function handleDisconnect() {
@@ -193,6 +217,7 @@ export function App() {
       await api.logout();
       setMe(null);
       setMembers([]);
+      setCurrentMembers([]);
       setConnectError(null);
     } catch {
       setLogoutError('로그아웃에 실패했습니다. 다시 시도해 주세요.');
@@ -427,19 +452,10 @@ export function App() {
           })}
         </nav>
       )}
-      {tab === 'search' && (
-        <SearchTab
-          key={searchKey}
-          me={me}
-          accessKey={accessKey}
-          members={members}
-          initial={searchSeed}
-          onOpenSession={openSessionFromBoard}
-          onOpenCard={openCard}
-        />
-      )}
       {navOf(tab) === 'settings' && (
         <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
+        {/* 본문 바로가기로 들어온 화면 읽기 프로그램이 화면 이름부터 듣도록(설정 아래 카드들은 h2) */}
+        <h1 className="sr-only">설정</h1>
         <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1">
           {SETTINGS_TABS.map((s) => {
             const Icon = s.icon;
@@ -481,8 +497,10 @@ export function App() {
           onOpenTimeline={() => handleNavigate('timeline')}
           onOpenBoard={() => handleNavigate('board')}
           onOpenWorkingNow={() => handleNavigate('now')}
+          onUndoable={setUndo}
         />
       )}
+      <Suspense fallback={<EmptyState>화면을 불러오는 중…</EmptyState>}>
       {tab === 'rules' && <RulesTab
           key={rulePath ?? ''}
           me={me}
@@ -491,7 +509,24 @@ export function App() {
           onPendingChange={setPendingRules}
         />}
       {tab === 'timeline' && (
-        <TeamTimelineTab me={me} accessKey={accessKey} members={members} initialSessionPk={focusSessionPk} />
+        <TeamTimelineTab
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          currentMembers={currentMembers}
+          initialSessionPk={focusSessionPk}
+        />
+      )}
+      {tab === 'search' && (
+        <SearchTab
+          key={searchKey}
+          me={me}
+          accessKey={accessKey}
+          members={members}
+          initial={searchSeed}
+          onOpenSession={openSessionFromBoard}
+          onOpenCard={openCard}
+        />
       )}
       {tab === 'board' && (
         <PlanBoardTab
@@ -499,17 +534,31 @@ export function App() {
           me={me}
           accessKey={accessKey}
           members={members}
+          currentMembers={currentMembers}
           onOpenSession={openSessionFromBoard}
           focusCardNumber={focusCardNumber}
           createRequest={createRequest}
         />
       )}
       {tab === 'start' && (
-        <GettingStartedTab key={me.member?.id ?? me.team.id} me={me} members={members} onOpenTeam={() => handleNavigate('team')} />
+        <GettingStartedTab
+          key={me.member?.id ?? me.team.id}
+          me={me}
+          members={currentMembers}
+          onOpenTeam={() => handleNavigate('team')}
+          onOpenCheck={() => handleNavigate('check')}
+        />
       )}
       {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
       {tab === 'help' && <HelpTab initialDoc={linkedDoc()} />}
-      {tab === 'check' &&<ConnectionCheckTab me={me} accessKey={accessKey} />}
+      {tab === 'check' && (
+        <ConnectionCheckTab
+          me={me}
+          accessKey={accessKey}
+          members={currentMembers}
+          onOpenTeam={() => handleNavigate('team')}
+        />
+      )}
       {tab === 'team' && (
         <TeamManagementTab
           me={me}
@@ -519,7 +568,9 @@ export function App() {
           onSwitchKey={loadSession}
         />
       )}
+      </Suspense>
       </FileHistoryContext.Provider>
+      <UndoToast item={undo} onClose={() => setUndo(null)} />
     </AppShell>
   );
 }
