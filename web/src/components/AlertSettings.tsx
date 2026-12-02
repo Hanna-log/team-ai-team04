@@ -13,7 +13,7 @@ const KINDS: readonly { kind: AlertKind; label: string; hint: string }[] = [
   { kind: 'overlap', label: '겹침', hint: '다른 팀원이 작업 중인 파일을 누군가 고치기 시작하면 원래 작업하던 팀원을 @로 불러요.' },
   { kind: 'rules', label: '규칙 승인 요청', hint: '공용 규칙 변경이 승인을 기다리면 바꾼 사람을 뺀 팀원을 불러요.' },
   { kind: 'check', label: '검사 실패', hint: '세션 끝 아키텍처·N+1 검사가 실패한 채로 세션이 끝나면 그 팀원을 불러요.' },
-  { kind: 'mention', label: '멘션', hint: '카드 댓글에서 @이름으로 부르면 그 팀원을 불러요. 댓글 앞부분과 카드 링크를 붙여요.' },
+  { kind: 'mention', label: '@부름', hint: '카드 댓글에서 @이름으로 부르면 그 팀원을 불러요. 댓글 앞부분과 카드 링크를 붙여요.' },
 ];
 
 /** 실시간 알림(디스코드) 종류별 켜기/끄기와 시험 보내기. 팀 키로 접속했을 때만 보인다. */
