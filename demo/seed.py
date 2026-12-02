@@ -32,8 +32,8 @@ PEOPLE = [
     ("김예준", "claude-code"),
     ("박서연", "codex"),
     ("이도윤", "antigravity"),
-    # 최하린은 AI를 쓰지 않는다. 팀원 등록에는 에이전트 칸이 필요해 기본값을 두고, 기록은 IntelliJ·git 직접 작업만 보낸다.
-    ("최하린", "claude-code"),
+    # 최하린은 AI를 쓰지 않는다(에이전트 '없음' = none). 기록은 IntelliJ·git 직접 작업만 보낸다.
+    ("최하린", "none"),
     ("정민호", "claude-code"),
 ]
 

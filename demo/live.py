@@ -5,6 +5,7 @@
   python3 demo/live.py overlap     [--server 주소]   이도윤의 Antigravity 세션이 Reservation.java를 고쳐 새 겹침이 뜬다
   python3 demo/live.py session-end [--server 주소]   그 세션을 끝내고 정해진 칸 요약을 팀 기록에 남긴다
   python3 demo/live.py rule        [--server 주소]   박서연의 Codex 세션이 공용 규칙에 한 줄 더해 승인 대기가 생긴다
+  python3 demo/live.py set-agent 최하린 none [--server 주소]  이미 만든 팀의 팀원 에이전트 바꾸기(none = AI 안 씀)
 """
 import argparse
 import datetime as dt
@@ -105,16 +106,39 @@ def rule(api, server, entry):
     print("박서연의 Codex 세션이 .teamai/standards.md에 한 줄 더했어요. 김예준 홈 '나에게 온 것'에 규칙 승인이 떠요.")
 
 
+AGENTS = ("claude-code", "codex", "antigravity", "none")
+
+
+def set_agent(api, server, entry, name, agent):
+    """이미 만든 시연 팀 팀원의 에이전트를 팀 키로 바꾼다(none = AI 안 씀). 같은 값이면 서버가 그대로 둔다."""
+    if agent not in AGENTS:
+        sys.exit(f"에이전트는 {', '.join(AGENTS)} 중 하나예요(none = AI 안 씀).")
+    m = entry["members"].get(name)
+    if not m:
+        sys.exit(f"시연 팀에 '{name}' 팀원이 없어요. 있는 팀원: {', '.join(entry['members'])}")
+    updated = api.call("PUT", f"/api/teams/{entry['teamId']}/members/{m['id']}/agent", entry["teamKey"],
+                       {"agent": agent})
+    m["agent"] = updated["agent"]
+    d.save(server, entry)
+    label = "AI 안 씀" if agent == "none" else agent
+    print(f"{name}의 에이전트를 바꿨어요: {label}. 팀원 목록·담당자·홈에 바로 보여요(새로 고침).")
+
+
 def main():
     p = argparse.ArgumentParser(description="시연 중 실시간 장면")
-    p.add_argument("command", choices=["keep", "overlap", "session-end", "rule"])
+    p.add_argument("command", choices=["keep", "overlap", "session-end", "rule", "set-agent"])
+    p.add_argument("target", nargs="*", help="set-agent 이름 에이전트 (예: set-agent 최하린 none)")
     p.add_argument("--server", default=d.DEFAULT_SERVER)
     p.add_argument("--minutes", type=float, default=40, help="keep을 몇 분 돌릴지(기본 40)")
     args = p.parse_args()
+    if (args.command == "set-agent") != bool(args.target) or (args.target and len(args.target) != 2):
+        p.error("set-agent에만 '이름 에이전트' 두 개를 붙여요. 예: live.py set-agent 최하린 none")
     server = args.server.rstrip("/")
     api = d.Api(server)
     entry = d.load(server)
-    if args.command == "keep":
+    if args.command == "set-agent":
+        set_agent(api, server, entry, *args.target)
+    elif args.command == "keep":
         keep(api, server, entry, args.minutes)
     elif args.command == "overlap":
         overlap(api, server, entry)
