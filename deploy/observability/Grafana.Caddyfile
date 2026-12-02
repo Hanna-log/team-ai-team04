@@ -1,5 +1,3 @@
-import /etc/caddy/Caddyfile
-
 {$TEAMAI_GRAFANA_HOST} {
 	import tls_{$TEAMAI_GRAFANA_TLS:auto}
 	encode zstd gzip
