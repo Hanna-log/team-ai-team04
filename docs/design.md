@@ -91,7 +91,7 @@
 
 ## 3. 공통 부품
 
-- **레이아웃:** `AppShell`(`web/src/components/AppShell.tsx`) — 위 가로 메뉴(오늘·계획판·팀 기록·공용 규칙·자료실·설정)와 본문. 좁은 화면(768px 미만)에서는 메뉴가 '메뉴' 단추 아래로 접힌다. 설정은 팀·키 관리, 기록 연결 확인, 시작하기를 묶는다.
+- **레이아웃:** `AppShell`(`web/src/components/AppShell.tsx`) — 위 가로 메뉴(오늘·계획판·팀 기록·공용 규칙·자료실·설정)와 본문. 좁은 화면(768px 미만)에서는 메뉴가 '메뉴' 단추 아래로 접힌다. 설정은 팀·키 관리, 기록 연결 확인, 시작하기, 감사 기록(팀 키로 들어왔을 때만)을 묶는다.
 - **빠른 이동:** `CommandPalette`(`web/src/components/CommandPalette.tsx`)
 - **아바타:** `Avatar`(`web/src/components/Avatar.tsx`) — 사람별 색과 접속 점.
 - **기본 UI 부품:** `web/src/components/ui/`에 있는 shadcn/ui 부품(버튼, 입력칸, 라벨, 카드, 배지, 표, 경고, 토글 그룹, 드롭다운 메뉴, 구분선, 빈 화면/로딩 표시 등)을 재사용한다.

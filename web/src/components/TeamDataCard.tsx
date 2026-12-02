@@ -187,8 +187,10 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
               {confirming ? (
                 <form onSubmit={handleDelete} className="flex flex-col gap-2">
                   <Label htmlFor={confirmId}>
-                    확인을 위해 팀 이름 <strong>{team.name}</strong>
-                    {josa(team.name, '을/를')} 그대로 입력해 주세요.
+                    <span>
+                      확인을 위해 팀 이름 <strong>{team.name}</strong>
+                      {josa(team.name, '을/를')} 그대로 입력해 주세요.
+                    </span>
                   </Label>
                   <Input
                     id={confirmId}
