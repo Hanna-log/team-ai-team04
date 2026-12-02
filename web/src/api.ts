@@ -175,6 +175,15 @@ export const api = {
     );
   },
 
+  /** 팀원의 에이전트 바꾸기(팀 키 전용). `none`이면 AI 안 씀(직접 작업만). */
+  changeMemberAgent(teamId: string, memberId: string, agent: AgentType, teamKey: string): Promise<MemberInfo> {
+    return request<MemberInfo>(
+      `/api/teams/${teamId}/members/${memberId}/agent`,
+      { method: 'PUT', body: JSON.stringify({ agent }) },
+      teamKey,
+    );
+  },
+
   issueKey(teamId: string, memberId: string, teamKey: string): Promise<IssuedKey> {
     return request<IssuedKey>(
       `/api/teams/${teamId}/members/${memberId}/keys`,

@@ -114,6 +114,11 @@ public class Member {
 		return agent;
 	}
 
+	/** 쓰는 AI 에이전트를 바꾼다({@code none} = AI 안 씀). 지난 세션 기록의 에이전트는 그대로다. */
+	public void changeAgent(String agent) {
+		this.agent = agent;
+	}
+
 	public Instant getCreatedAt() {
 		return createdAt;
 	}

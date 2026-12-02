@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
-import { agentLabel, formatShortTime } from '../format';
+import { AGENT_CHOICES, agentLabel, formatShortTime } from '../format';
 import type { AgentType, IssuedKey, MeResponse, MemberInfo } from '../types';
 import { PrivacyNotice } from './PrivacyNotice';
 import { DigestSettingsCard } from './DigestSettingsCard';
@@ -57,6 +57,20 @@ export function TeamManagementTab({
       await onMembersChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '팀원 내보내기에 실패했습니다.');
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
+
+  async function handleChangeAgent(member: MemberInfo, next: AgentType) {
+    if (next === member.agent) return;
+    setError(null);
+    setBusyMemberId(member.id);
+    try {
+      await api.changeMemberAgent(me.team.id, member.id, next, accessKey);
+      await onMembersChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '에이전트 바꾸기에 실패했습니다.');
     } finally {
       setBusyMemberId(null);
     }
@@ -302,7 +316,23 @@ export function TeamManagementTab({
                         {m.kitOutdated && <KitOutdatedBadge version={m.kitVersion} />}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">{agentLabel(m.agent)}</Badge>
+                        {isTeamAdmin ? (
+                          <select
+                            aria-label={`${m.name} 에이전트`}
+                            className="h-7 rounded-lg border border-input bg-transparent px-2 text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+                            value={m.agent}
+                            disabled={busyMemberId === m.id}
+                            onChange={(e) => void handleChangeAgent(m, e.target.value as AgentType)}
+                          >
+                            {AGENT_CHOICES.map((c) => (
+                              <option key={c.value} value={c.value}>
+                                {c.value === 'none' ? agentLabel('none') : c.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Badge variant="outline">{agentLabel(m.agent)}</Badge>
+                        )}
                       </TableCell>
                       <TableCell>
                         {m.keyPrefix ? (
@@ -397,10 +427,17 @@ export function TeamManagementTab({
                       value={agent}
                       onChange={(e) => setAgent(e.target.value as AgentType)}
                     >
-                      <option value="claude-code">Claude Code</option>
-                      <option value="codex">Codex</option>
-                      <option value="antigravity">Antigravity</option>
+                      {AGENT_CHOICES.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
                     </select>
+                    {agent === 'none' && (
+                      <p className="text-sm text-muted-foreground">
+                        AI 세션 대신 IntelliJ 편집과 Git 커밋으로 &lsquo;지금 작업 중&rsquo;·겹침에 보여요. 키는 똑같이 발급해요.
+                      </p>
+                    )}
                   </div>
                   <Button type="submit" disabled={submitting}>
                     {submitting ? '추가 및 키 발급 중…' : '팀원 추가하고 키 발급'}

@@ -1,3 +1,5 @@
+import type { AgentType } from './types';
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '-';
   const date = new Date(iso);
@@ -59,7 +61,20 @@ const AGENT_LABELS: Record<string, string> = {
   codex: 'Codex',
   antigravity: 'Antigravity',
   human: '직접 작업',
+  // 팀원 등록의 '없음': AI를 쓰지 않고 IDE·Git으로 직접만 작업한다.
+  none: 'AI 안 씀',
 };
+
+/** AI를 쓰지 않는 팀원의 에이전트 값(서버 `TeamService.NO_AI`). */
+export const NO_AI: AgentType = 'none';
+
+/** 팀원 등록·수정의 에이전트 선택지(값 → 보이는 이름). */
+export const AGENT_CHOICES: { value: AgentType; label: string }[] = [
+  { value: 'claude-code', label: 'Claude Code' },
+  { value: 'codex', label: 'Codex' },
+  { value: 'antigravity', label: 'Antigravity' },
+  { value: 'none', label: '없음(AI 안 씀, 직접 작업만)' },
+];
 
 export function agentLabel(agent: string): string {
   return AGENT_LABELS[agent] ?? agent;

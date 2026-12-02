@@ -32,7 +32,10 @@ import dev.teamai.team.internal.WebSessionRepository;
 @Transactional(readOnly = true)
 public class TeamService {
 
-	public static final Set<String> AGENTS = Set.of("claude-code", "codex", "antigravity");
+	/** AI를 쓰지 않고 직접(IDE·Git)만 작업하는 팀원의 에이전트 값. */
+	public static final String NO_AI = "none";
+
+	public static final Set<String> AGENTS = Set.of("claude-code", "codex", "antigravity", NO_AI);
 
 	private final TeamRepository teams;
 
@@ -101,6 +104,34 @@ public class TeamService {
 		Member member = members.save(new Member(teamId, name.strip(), agent, clock.instant()));
 		audit.record(caller, AuditLog.Action.MEMBER_ADDED, member.getName(), agent);
 		return toInfo(member, null);
+	}
+
+	/**
+	 * 지금 팀원의 에이전트를 바꾼다(팀 키 전용). {@code none}이면 AI 안 씀(직접 작업만). 지난 세션 기록은 그대로 둔다. 같은 값이면 감사 기록 없이
+	 * 끝난다.
+	 */
+	@Transactional
+	public MemberInfo changeAgent(Caller caller, UUID teamId, UUID memberId, String agent) {
+		caller.requireTeamKey(teamId);
+		if (agent == null || !AGENTS.contains(agent)) {
+			throw ApiException.badRequest("agent는 " + AGENTS + " 중 하나여야 합니다.");
+		}
+		Member member = members.findById(memberId)
+			.filter(m -> m.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		if (member.getRemovedAt() != null) {
+			throw ApiException.badRequest("나간 팀원의 에이전트는 바꿀 수 없습니다.");
+		}
+		String before = member.getAgent();
+		if (!before.equals(agent)) {
+			member.changeAgent(agent);
+			members.save(member);
+			audit.record(caller, AuditLog.Action.MEMBER_AGENT_CHANGED, member.getName(), before + " → " + agent);
+		}
+		return members(teamId).stream()
+			.filter(m -> m.id().equals(memberId))
+			.findFirst()
+			.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
 	}
 
 	/** 새 키를 발급하고 기존 키는 폐기한다. 원문은 이 응답에서 한 번만 보인다. */
