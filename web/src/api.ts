@@ -5,6 +5,10 @@ import type {
   RulesOverview,
   RuleVersion,
   AlertSetting,
+  AuditAction,
+  AuditEntry,
+  DataPolicy,
+  TeamInfo,
   CardComment,
   CardThread,
   DigestSetting,
@@ -30,10 +34,13 @@ import type {
 
 export class ApiError extends Error {
   status: number;
+  /** 화면이 갈래를 나눌 때 쓰는 서버의 짧은 이름(예: TEAM_DELETION_SCHEDULED). */
+  code: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -71,10 +78,45 @@ async function request<T>(path: string, options: RequestInit = {}, accessKey?: s
       data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
         ? (data as { error: string }).error
         : `요청에 실패했습니다. (HTTP ${response.status})`;
-    throw new ApiError(response.status, serverMsg);
+    const code =
+      data && typeof data === 'object' && 'code' in data && typeof (data as { code: unknown }).code === 'string'
+        ? (data as { code: string }).code
+        : null;
+    throw new ApiError(response.status, serverMsg, code);
   }
 
   return data as T;
+}
+
+/** 파일 내려받기(세션 쿠키). 받은 내용을 브라우저에서 파일로 저장한다. */
+async function download(path: string, fallbackName: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0, '서버에 연결할 수 없습니다. 서버 실행 상태를 확인해 주세요.');
+  }
+  if (!response.ok) {
+    let message = `내려받기에 실패했습니다. (HTTP ${response.status})`;
+    try {
+      const data = (await response.json()) as { error?: unknown };
+      if (typeof data.error === 'string') message = data.error;
+    } catch {
+      // 본문이 JSON이 아니면 기본 문구를 쓴다.
+    }
+    throw new ApiError(response.status, message);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const api = {
@@ -136,6 +178,49 @@ export const api = {
       { method: 'POST' },
       teamKey,
     );
+  },
+
+  /** 발급 화면에서 키 파일을 받았다고 감사 기록에 남긴다(파일은 브라우저에서 만든다). */
+  keyFileDownloaded(teamId: string, memberId: string, teamKey: string): Promise<null> {
+    return request<null>(`/api/teams/${teamId}/members/${memberId}/key-file-downloaded`, { method: 'POST' }, teamKey);
+  },
+
+  /** 감사 기록(팀 키 전용), 최근 순. action으로 종류를 거른다. */
+  getAudit(teamId: string, action: AuditAction | null, key: string): Promise<AuditEntry[]> {
+    const query = action ? `?action=${encodeURIComponent(action)}` : '';
+    return request<AuditEntry[]>(`/api/teams/${teamId}/audit${query}`, { method: 'GET' }, key);
+  },
+
+  getDataPolicy(teamId: string, key: string): Promise<DataPolicy> {
+    return request<DataPolicy>(`/api/teams/${teamId}/data-policy`, { method: 'GET' }, key);
+  },
+
+  /** 원문 보존 기간: 30·90·180일 또는 null(무기한). */
+  savePromptRetention(teamId: string, days: number | null, key: string): Promise<DataPolicy> {
+    return request<DataPolicy>(
+      `/api/teams/${teamId}/data-policy`,
+      { method: 'PUT', body: JSON.stringify({ promptRetentionDays: days }) },
+      key,
+    );
+  },
+
+  /** 팀 삭제 예정(팀 이름 확인). 모든 키가 바로 막히고 30일 뒤 실제로 지운다. */
+  scheduleTeamDeletion(teamId: string, confirmName: string, key: string): Promise<DataPolicy> {
+    return request<DataPolicy>(
+      `/api/teams/${teamId}/deletion`,
+      { method: 'POST', body: JSON.stringify({ confirmName }) },
+      key,
+    );
+  },
+
+  /** 삭제 예정 팀 되살리기: 막힌 팀 키를 본문으로 한 번 보낸다. */
+  restoreTeam(teamKey: string): Promise<TeamInfo> {
+    return request<TeamInfo>('/api/team-restore', { method: 'POST', body: JSON.stringify({ key: teamKey.trim() }) });
+  },
+
+  /** 팀 데이터 전체를 zip으로 받는다(팀 키 전용). */
+  exportTeam(teamId: string): Promise<void> {
+    return download(`/api/teams/${teamId}/export`, 'teamai-export.zip');
   },
 
   /** 팀원 내보내기(팀 키 전용). 키·로그인은 바로 막히고 기록은 '나간 팀원'으로 남는다. */

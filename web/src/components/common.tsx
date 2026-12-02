@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleAlert, CircleCheck, Inbox } from 'lucide-react';
+import { CircleAlert, CircleCheck, Inbox, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
@@ -72,6 +72,19 @@ export function Mono({ children, className }: { children: ReactNode; className?:
 export function LeftBadge() {
   return (
     <span className="ml-1 rounded border border-border px-1 text-xs font-normal text-muted-foreground">나간 팀원</span>
+  );
+}
+
+/** 팀원 키트가 서버가 아는 최신보다 낮을 때 이름 옆 작은 표시(ops/01). 갱신 방법은 도움말(문제 해결)에 있다. */
+export function KitOutdatedBadge({ version }: { version?: string | null }) {
+  return (
+    <span
+      title={`키트 ${version ?? '옛 버전'} — 팀 저장소에서 git pull 뒤 bash .teamai/setup.sh 를 다시 실행하면 사라져요.`}
+      className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-signal-overlap-border bg-signal-overlap-bg px-1.5 text-xs font-normal whitespace-nowrap text-signal-overlap"
+    >
+      <RefreshCw aria-hidden="true" className="size-3" />
+      키트 갱신 필요
+    </span>
   );
 }
 

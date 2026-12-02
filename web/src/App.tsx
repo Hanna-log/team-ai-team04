@@ -10,12 +10,14 @@ import { RuleChangeBanner } from './components/RuleChangeBanner';
 import { RulesTab } from './components/RulesTab';
 import { HelpTab } from './components/HelpTab';
 import { HomeTab } from './components/HomeTab';
+import { AuditLogTab } from './components/AuditLogTab';
 import { CommandPalette, isTypingTarget, type PaletteAction } from './components/CommandPalette';
 import { useSingleKeyShortcuts } from './shortcuts';
 import type { MeResponse, MemberInfo, PendingRuleChange } from './types';
 import {
   Activity,
   BookOpen,
+  ClipboardList,
   History,
   House,
   KanbanSquare,
@@ -38,7 +40,7 @@ import { cn } from '@/lib/utils';
 /** 예전 버전이 키를 두던 자리. 지금은 읽어서 세션으로 바꾸고 지우기만 한다. */
 const LEGACY_STORAGE_KEY = 'teamai_access_key';
 
-type Tab = 'home' | 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help';
+type Tab = 'home' | 'start' | 'now' | 'timeline' | 'board' | 'rules' | 'check' | 'team' | 'help' | 'audit';
 
 /** 위 가로 메뉴 칸. 지금 작업 중(now)은 오늘에, 시작하기·기록 연결 확인·팀·키 관리는 설정에 묶인다. */
 type NavId = 'home' | 'board' | 'timeline' | 'rules' | 'help' | 'settings';
@@ -47,16 +49,18 @@ const SETTINGS_TABS: readonly { id: Tab; label: string; icon: typeof KeyRound }[
   { id: 'team', label: '팀·키 관리', icon: KeyRound },
   { id: 'check', label: '기록 연결 확인', icon: Activity },
   { id: 'start', label: '시작하기', icon: BookOpen },
+  // 팀 키로 들어왔을 때만 보인다(ops/01).
+  { id: 'audit', label: '감사 기록', icon: ClipboardList },
 ];
 
 function navOf(tab: Tab): NavId {
   if (tab === 'now') return 'home';
-  if (tab === 'start' || tab === 'check' || tab === 'team') return 'settings';
+  if (tab === 'start' || tab === 'check' || tab === 'team' || tab === 'audit') return 'settings';
   return tab;
 }
 
 /** `?tab=` 링크로 바로 열 수 있는 화면(IntelliJ 확장 `now`, 디스코드 알림 `board`·`rules`, 도움말 `help` 포함). */
-const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'board', 'rules', 'check', 'team', 'help'];
+const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'board', 'rules', 'check', 'team', 'help', 'audit'];
 
 /** 도움말 링크(`?tab=help&doc=<slug>`)가 바로 열 문서 */
 function linkedDoc(): string | null {
@@ -350,7 +354,7 @@ export function App() {
       {navOf(tab) === 'settings' && (
         <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
         <nav aria-label="설정 메뉴" className="flex flex-wrap gap-1">
-          {SETTINGS_TABS.map((s) => {
+          {SETTINGS_TABS.filter((s) => s.id !== 'audit' || me.kind === 'TEAM').map((s) => {
             const Icon = s.icon;
             return (
               <button
@@ -419,6 +423,7 @@ export function App() {
       {tab === 'now' && <WorkingNowTab me={me} accessKey={accessKey} />}
       {tab === 'help' && <HelpTab initialDoc={linkedDoc()} />}
       {tab === 'check' &&<ConnectionCheckTab me={me} accessKey={accessKey} />}
+      {tab === 'audit' && <AuditLogTab me={me} accessKey={accessKey} />}
       {tab === 'team' && (
         <TeamManagementTab
           me={me}

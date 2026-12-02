@@ -30,7 +30,7 @@ import type {
   WorkingNowWorker,
 } from '@/types';
 import { Avatar } from './Avatar';
-import { EmptyState, ErrorAlert } from './common';
+import { EmptyState, ErrorAlert, KitOutdatedBadge } from './common';
 import { StatusBadge, type CardStatus } from './StatusBadge';
 
 /** 홈 화면 구역 안에서 쓰는 작은 표시(아이콘 + 글자 + 색). */
@@ -477,6 +477,7 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
         <span id={nameId} className={cn('font-semibold', !p.working && 'text-muted-foreground')}>
           {p.name}
         </span>
+        {p.kitOutdated && <KitOutdatedBadge />}
         {tool && (
           <span
             className={cn(

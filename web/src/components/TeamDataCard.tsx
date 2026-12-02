@@ -1,0 +1,228 @@
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { Download, Trash2 } from 'lucide-react';
+import { api, ApiError } from '../api';
+import { formatDateTime } from '../format';
+import { josa } from '../lib/josa';
+import type { DataPolicy, TeamInfo } from '../types';
+import { ErrorAlert, SuccessAlert } from './common';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+/** 원문 보존 기간 고르기: 빈 값은 무기한. */
+const RETENTION_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: '', label: '무기한(기본)' },
+  { value: '30', label: '30일' },
+  { value: '90', label: '90일' },
+  { value: '180', label: '180일' },
+];
+
+interface TeamDataCardProps {
+  team: TeamInfo;
+  accessKey: string;
+}
+
+/**
+ * 데이터 보관과 삭제(팀 키 전용, ops/01): 팀 데이터 내려받기(zip), 원문 보존 기간, 팀 삭제 예정.
+ * 삭제 예정이면 모든 키가 바로 막히므로, 되살리기는 로그인 화면에서 팀 키로 한다.
+ */
+export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
+  const [policy, setPolicy] = useState<DataPolicy | null>(null);
+  const [retention, setRetention] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const retentionId = useId();
+  const confirmId = useId();
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getDataPolicy(team.id, accessKey)
+      .then((p) => {
+        if (cancelled) return;
+        setPolicy(p);
+        setRetention(p.promptRetentionDays ? String(p.promptRetentionDays) : '');
+      })
+      .catch(() => {
+        if (!cancelled) setPolicy(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [team.id, accessKey]);
+
+  async function handleExport() {
+    setError(null);
+    setNotice(null);
+    setExporting(true);
+    try {
+      await api.exportTeam(team.id);
+      setNotice('팀 데이터 zip을 내려받았어요. 공유하지 않은 원문과 키 해시는 들어 있지 않아요.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '팀 데이터를 내려받지 못했어요.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleSaveRetention() {
+    setError(null);
+    setNotice(null);
+    setSaving(true);
+    try {
+      const saved = await api.savePromptRetention(team.id, retention ? Number(retention) : null, accessKey);
+      setPolicy(saved);
+      setNotice(
+        saved.promptRetentionDays
+          ? `원문을 ${saved.promptRetentionDays}일 동안 보관해요. 지난 원문은 하루 한 번 지워요.`
+          : '원문을 기한 없이 보관해요.',
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '원문 보존 기간을 바꾸지 못했어요.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setDeleting(true);
+    try {
+      const scheduled = await api.scheduleTeamDeletion(team.id, confirmName.trim(), accessKey);
+      setPolicy(scheduled);
+      setConfirming(false);
+      setConfirmName('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '팀을 삭제 예정으로 두지 못했어요.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const savedRetention = policy?.promptRetentionDays ? String(policy.promptRetentionDays) : '';
+  const scheduled = policy?.deletionScheduledAt != null;
+
+  return (
+    <Card role="region" aria-label="데이터 보관과 삭제">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-lg font-semibold">데이터 보관과 삭제</h2>
+        </CardTitle>
+        <CardDescription>팀 키로만 바꿀 수 있어요. 자세한 정책은 자료실의 '데이터 보관과 삭제'에 있어요.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+        {notice && <SuccessAlert>{notice}</SuccessAlert>}
+
+        {scheduled ? (
+          <div role="status" className="flex flex-col gap-2 rounded-md border border-signal-blocked/40 bg-signal-blocked-bg p-3">
+            <p className="flex items-center gap-1.5 font-semibold text-signal-blocked">
+              <Trash2 aria-hidden="true" className="size-4" />
+              삭제 예정
+            </p>
+            <p className="text-sm text-foreground">
+              {team.name} 팀의 모든 키가 막혔어요. <time className="font-mono">{formatDateTime(policy?.deleteAfter)}</time>{' '}
+              뒤 실제로 지워져요. 그 전에 로그인 화면에서 팀 키를 넣으면 되살릴 수 있어요.
+            </p>
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => window.location.reload()}>
+              로그인 화면으로
+            </Button>
+          </div>
+        ) : (
+          <>
+            <section aria-label="팀 데이터 내려받기" className="flex flex-col gap-1.5">
+              <h3 className="text-base font-semibold">팀 데이터 내려받기</h3>
+              <p className="text-sm text-muted-foreground">
+                세션 요약, 직접 작업, 카드·대화, 리뷰, 규칙 이력, 팀원 목록을 JSON 파일 묶음(zip)으로 받아요.
+              </p>
+              <Button type="button" variant="outline" className="self-start" disabled={exporting} onClick={handleExport}>
+                <Download aria-hidden="true" />
+                {exporting ? '만드는 중…' : '팀 데이터 내려받기(zip)'}
+              </Button>
+            </section>
+
+            <section aria-label="원문 보존 기간" className="flex flex-col gap-1.5">
+              <Label htmlFor={retentionId} className="text-base font-semibold">
+                원문 보존 기간
+              </Label>
+              <p className="text-sm text-muted-foreground">팀원이 공유한 원문(프롬프트)을 얼마나 둘지 정해요. 지난 원문은 지워요.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  id={retentionId}
+                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+                  value={retention}
+                  onChange={(e) => setRetention(e.target.value)}
+                >
+                  {RETENTION_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving || policy == null || retention === savedRetention}
+                  onClick={handleSaveRetention}
+                >
+                  {saving ? '저장 중…' : '저장'}
+                </Button>
+              </div>
+            </section>
+
+            <section aria-label="팀 삭제" className="flex flex-col gap-1.5 border-t border-border pt-4">
+              <h3 className="text-base font-semibold text-destructive">팀 삭제</h3>
+              <p className="text-sm text-muted-foreground">
+                30일 동안 '삭제 예정'으로 두고 모든 키를 바로 막아요. 30일 안에는 팀 키로 되살릴 수 있고, 그 뒤에는 모든 기록이
+                지워져요.
+              </p>
+              {confirming ? (
+                <form onSubmit={handleDelete} className="flex flex-col gap-2">
+                  <Label htmlFor={confirmId}>
+                    확인을 위해 팀 이름 <strong>{team.name}</strong>
+                    {josa(team.name, '을/를')} 그대로 입력해 주세요.
+                  </Label>
+                  <Input
+                    id={confirmId}
+                    autoComplete="off"
+                    maxLength={100}
+                    value={confirmName}
+                    onChange={(e) => setConfirmName(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="destructive" disabled={deleting || confirmName.trim() !== team.name}>
+                      {deleting ? '삭제 예정으로 두는 중…' : '삭제 예정으로 두기'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setConfirming(false);
+                        setConfirmName('');
+                      }}
+                    >
+                      취소
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => setConfirming(true)}>
+                  <Trash2 aria-hidden="true" />
+                  팀 삭제…
+                </Button>
+              )}
+            </section>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
