@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type K
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SearchHit } from '../search';
-import { HitPreview } from './SearchTab';
+import { HitPreview } from './SearchHitParts';
 
 export interface PaletteAction {
   id: string;

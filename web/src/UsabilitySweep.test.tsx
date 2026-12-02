@@ -148,6 +148,9 @@ describe('화면별 코드 나누기와 키보드', () => {
     expect(await screen.findByText('새 작업 카드')).toBeInTheDocument();
     fireEvent.click(within(nav()).getByRole('button', { name: '팀 기록' }));
     expect(await screen.findByRole('group', { name: '팀원 필터' })).toBeInTheDocument();
+    // 기록 검색(search/01)도 나눠 받는다.
+    fireEvent.click(within(screen.getByRole('navigation', { name: '팀 기록 메뉴' })).getByRole('button', { name: '검색' }));
+    expect(await screen.findByRole('search', { name: '기록 검색' })).toBeInTheDocument();
     fireEvent.click(within(nav()).getByRole('button', { name: '공용 규칙' }));
     expect(await screen.findByRole('heading', { level: 1, name: /공용 규칙/ })).toBeInTheDocument();
     fireEvent.click(within(nav()).getByRole('button', { name: '자료실' }));
@@ -158,6 +161,9 @@ describe('화면별 코드 나누기와 키보드', () => {
     expect(await screen.findByRole('heading', { name: '기록 연결 확인' })).toBeInTheDocument();
     await openSettings('시작하기');
     expect(await screen.findByRole('heading', { name: '시작하기' })).toBeInTheDocument();
+    // 감사 기록(ops/01)도 나눠 받는다(팀 키에서만 메뉴가 보인다).
+    await openSettings('감사 기록');
+    expect(await screen.findByRole('heading', { name: '감사 기록' })).toBeInTheDocument();
   });
 
   it('화면마다 제목(h1)이 하나씩 있다: 본문 바로가기 뒤 화면 이름부터 읽힌다', async () => {
@@ -168,6 +174,9 @@ describe('화면별 코드 나누기와 키보드', () => {
     fireEvent.click(within(nav()).getByRole('button', { name: '팀 기록' }));
     await screen.findByRole('heading', { level: 1, name: '팀 기록' });
     expect(h1()).toEqual(['팀 기록']);
+    fireEvent.click(within(screen.getByRole('navigation', { name: '팀 기록 메뉴' })).getByRole('button', { name: '검색' }));
+    await screen.findByRole('heading', { level: 1, name: '기록 검색' });
+    expect(h1()).toEqual(['기록 검색']);
     fireEvent.click(within(nav()).getByRole('button', { name: '계획판' }));
     await screen.findByRole('heading', { level: 1, name: '계획판' });
     expect(h1()).toEqual(['계획판']);
