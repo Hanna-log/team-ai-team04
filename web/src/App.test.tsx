@@ -403,7 +403,11 @@ describe('team-ai 웹 화면', () => {
       reader.readAsText(blobs[0]);
     });
     expect(blobText).toBe('tai_m_MEMBERKEY1234567890123456789012\n');
-    expect(fetchSpy.mock.calls.length).toBe(callsBefore);
+    // 키 파일은 브라우저에서 만든다. 서버에는 감사 기록용 '받음' 알림 하나만 가고, 키 값은 실리지 않는다(ops/01).
+    const after = fetchSpy.mock.calls.slice(callsBefore);
+    expect(after).toHaveLength(1);
+    expect(String(after[0][0])).toMatch(/\/members\/[^/]+\/key-file-downloaded$/);
+    expect(String(after[0][1]?.body ?? '')).not.toContain('tai_m_');
     clickSpy.mockRestore();
 
     const writeText = vi.fn().mockResolvedValue(undefined);
