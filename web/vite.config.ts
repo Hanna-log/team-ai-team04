@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'VITE_');
+  const ogOrigin = (env.VITE_OG_ORIGIN || process.env.VITE_OG_ORIGIN || '').replace(/\/+$/, '');
   const apiTarget = env.VITE_API_TARGET || 'http://localhost:8080';
   const sameOriginProxy: ProxyOptions = {
     target: apiTarget,
@@ -34,7 +35,16 @@ export default defineConfig(({ mode }) => {
   );
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'inject-og-origin',
+        transformIndexHtml(html) {
+          return html.replaceAll('%VITE_OG_ORIGIN%', ogOrigin);
+        },
+      },
+    ],
     resolve: {
       alias: { '@': path.resolve(__dirname, './src') },
     },
