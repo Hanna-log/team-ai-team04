@@ -21,7 +21,7 @@
 
 1. 팀 키로 **팀·키 관리 → 팀 관측**을 열고 모드를 골라 저장해요.
 2. 기본 제공이면 **수집 전용 키 발급**을 눌러 키를 팀 앱 설정에 넣어요. 키는 한 번만 보여요.
-3. Spring Boot 앱이면 저장소의 `examples/spring-boot-metrics` 예제를 따라 해요.
+3. Spring Boot 앱이면 team-ai GitHub 저장소의 `examples/spring-boot-metrics` 예제를 참고해 팀 앱에 적용해요.
 
 ## 화면 캡처
 

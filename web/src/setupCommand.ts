@@ -81,3 +81,12 @@ export function buildKeyFileSetupCommand(keyFilePath: string, origin: string, co
 export function currentKeyFileSetupCommand(keyFilePath: string): string {
   return buildKeyFileSetupCommand(keyFilePath, window.location.origin, import.meta.env.VITE_TEAMAI_SERVER_URL);
 }
+
+export function buildKitInstallCommand(origin: string, configuredServer?: string): string {
+  const { server } = teamAiUrls(origin, configuredServer);
+  return `curl -fsSL ${server}/downloads/install-kit.sh | bash -s -- --server ${quote(server)}`;
+}
+
+export function currentKitInstallCommand(): string {
+  return buildKitInstallCommand(window.location.origin, import.meta.env.VITE_TEAMAI_SERVER_URL);
+}

@@ -50,7 +50,13 @@ rsync -az --delete --include=/deploy/.env.example --exclude=/deploy/.env --exclu
   --exclude=/deploy/downloads/ --exclude=/deploy/backups/ --exclude=/deploy/sites/local/ \
   --filter='P /*' "$tmp/source/" "$dest/"
 
-echo "2/4 자료실 파일 올리기(IntelliJ 확장, Action 템플릿, 설명서, index.json)"
+echo "2/4 자료실 파일 올리기(키트 묶음, IntelliJ 확장, Action 템플릿, 설명서, index.json)"
+if [[ -f "$repo/scripts/package-kit.sh" ]]; then
+  kit_public_url="${TEAMAI_PUBLIC_URL:-${host:+https://$host}}"
+  TEAMAI_PUBLIC_URL="$kit_public_url" bash "$repo/scripts/package-kit.sh" "$tmp/downloads"
+  echo "  teamai-kit.tar.gz(.sha256) + install-kit.sh"
+fi
+kit_version="$(head -n 1 "$repo/.teamai/VERSION" 2>/dev/null || true)"
 dist="$repo/ide/intellij/build/distributions"
 zip=""
 if [[ -d "$dist" && "$(cd "$dist" && pwd -P)" == "$dist" ]]; then
@@ -98,7 +104,7 @@ for g in team-ai-guide.md team-ai-guide.pdf; do
   fi
 done
 python3 "$repo/deploy/downloads_index.py" "$tmp/downloads" \
-  --guide-version "$guide_version" --templates-version "$templates_version"
+  --kit-version "$kit_version" --guide-version "$guide_version" --templates-version "$templates_version"
 rsync -az "$tmp/downloads/" "$dest/deploy/downloads/"
 
 if [ -n "${TEAMAI_RSYNC_DEST:-}" ]; then

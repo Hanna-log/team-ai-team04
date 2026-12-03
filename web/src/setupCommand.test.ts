@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildKeyFileSetupCommand, buildSetupCommand, keyFileContent, keyFileName, keyFilePaths, teamAiUrls } from './setupCommand';
+import { buildKeyFileSetupCommand, buildKitInstallCommand, buildSetupCommand, keyFileContent, keyFileName, keyFilePaths, teamAiUrls } from './setupCommand';
 
 describe('설정 명령', () => {
   it('개발 웹(:5173)으로 접속하면 서버는 :8080', () => {
@@ -33,5 +33,14 @@ describe('설정 명령', () => {
       "bash .teamai/setup.sh --server 'https://team.example.com' --web 'https://team.example.com' --key-file '~/Downloads/teamai-key-김승호.txt'",
     );
     expect(paths.windows).toBe('/c/Users/<Windows 사용자 이름>/Downloads/teamai-key-김승호.txt');
+  });
+
+  it('팀장용 원격 한 줄 키트 설치 명령을 만든다', () => {
+    expect(buildKitInstallCommand('https://team.example.com/')).toBe(
+      "curl -fsSL https://team.example.com/downloads/install-kit.sh | bash -s -- --server 'https://team.example.com'",
+    );
+    expect(buildKitInstallCommand('http://localhost:5173')).toBe(
+      "curl -fsSL http://localhost:8080/downloads/install-kit.sh | bash -s -- --server 'http://localhost:8080'",
+    );
   });
 });

@@ -10,7 +10,10 @@ check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 repo="$tmp/repo"
 mkdir -p "$repo"
 git -C "$source_repo" ls-files -z -- .dockerignore deploy gradle gradlew settings.gradle server web docs/guide docs/design/screenshots \
-  templates/github/teamai-pr-summary.yml templates/github/teamai-review-sync.yml .teamai/hooks/arch_check.py |
+  templates/github/teamai-pr-summary.yml templates/github/teamai-review-sync.yml \
+  .teamai/VERSION .teamai/setup.sh .teamai/rules.json .teamai/githooks .teamai/hooks \
+  .claude/settings.json .codex/hooks.json .agents/hooks.json \
+  scripts/install-kit.sh scripts/package-kit.sh scripts/remote-install-kit.sh |
   rsync -a --from0 --files-from=- "$source_repo/" "$repo/"
 git -C "$repo" init -q
 git -C "$repo" add .
@@ -49,22 +52,25 @@ check "확장 체크섬이 함께 올라가고 맞음" "(cd '$dest/deploy/downlo
 check "latest zip 이름과 내용 유지" "cmp -s '$dist/team-ai-intellij-test.zip' '$dest/deploy/downloads/team-ai-intellij-latest.zip'"
 check "동기화 중 만든 파일은 빌드 폴더에 남기지 않음" "[ ! -e '$dist/team-ai-intellij-latest.zip' ] && [ ! -e '$dist/team-ai-intellij-test.zip.sha256' ]"
 dl="$dest/deploy/downloads"
-for f in team-ai-guide.md team-ai-guide.pdf teamai-pr-summary.yml teamai-review-sync.yml teamai-arch-check.yml; do
+for f in teamai-kit.tar.gz install-kit.sh team-ai-guide.md team-ai-guide.pdf teamai-pr-summary.yml teamai-review-sync.yml teamai-arch-check.yml; do
   check "자료실 파일과 체크섬: $f" "[ -s '$dl/$f' ] && (cd '$dl' && shasum -a 256 -c '$f.sha256' > /dev/null)"
 done
+check "원격 install-kit.sh에 TEAMAI_HOST 기본 주소 주입" "grep -q 'DEFAULT_SERVER=\"https://203.0.113.10\"' '$dl/install-kit.sh'"
 check "아키텍처 검사 예시는 예시 패키지로 만듦" "grep -q 'com.example.app.architecture' '$dl/teamai-arch-check.yml'"
-check "자료실 목록 index.json의 크기·체크섬이 파일과 맞음" "python3 - '$dl' <<'PY'
+check "자료실 목록 index.json의 크기·체크섬이 파일과 맞음" "python3 - '$dl' '$repo/.teamai/VERSION' <<'PY'
 import hashlib, json, os, sys
-d = sys.argv[1]
+d, ver_file = sys.argv[1:3]
+kit_ver = open(ver_file, encoding='utf-8').read().strip()
 items = json.load(open(os.path.join(d, 'index.json')))['items']
 names = [i['file'] for i in items]
-assert names[0] == 'team-ai-intellij-latest.zip', names
-assert {'team-ai-intellij-test.zip', 'team-ai-guide.pdf', 'team-ai-guide.md', 'teamai-pr-summary.yml'} <= set(names), names
+assert names[0] == 'teamai-kit.tar.gz', names
+assert {'install-kit.sh', 'team-ai-intellij-latest.zip', 'team-ai-intellij-test.zip', 'team-ai-guide.pdf', 'team-ai-guide.md', 'teamai-pr-summary.yml'} <= set(names), names
 for i in items:
     p = os.path.join(d, i['file'])
     assert i['size'] == os.path.getsize(p) and i['sha256'] == hashlib.sha256(open(p, 'rb').read()).hexdigest(), i
     assert i['name'] and i['checksumFile'] == i['file'] + '.sha256'
 by = {i['file']: i for i in items}
+assert by['teamai-kit.tar.gz']['version'] == kit_ver, by['teamai-kit.tar.gz']
 assert by['team-ai-intellij-latest.zip']['version'] == 'test' and by['team-ai-guide.pdf']['version'] == '2026-12-01'
 PY"
 check ".env 생성" "[ -f '$dest/deploy/.env' ]"

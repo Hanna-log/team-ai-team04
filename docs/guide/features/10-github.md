@@ -18,7 +18,7 @@
 ## 어떻게 쓰나
 
 1. 팀 키로 **팀·키 관리 → 연동 키(GitHub Action용) → 발급**을 눌러요. 키는 한 번만 보여요.
-2. 위 메뉴 **자료실**에서 `teamai-pr-summary.yml`, `teamai-review-sync.yml`을 받아 팀 저장소 `.github/workflows/`에 넣어요.
+2. 위 메뉴 **자료실 → 자료실 (내려받기)**에서 `teamai-pr-summary.yml`, `teamai-review-sync.yml`을 받아 팀 저장소 `.github/workflows/`에 넣어요.
 3. 저장소 **Settings → Secrets and variables → Actions**에 `TEAMAI_URL`(서버 주소)과 `TEAMAI_INTEGRATION_KEY`(`tai_i_…`)를 넣어요. **팀 키는 GitHub에 넣지 마요.**
 4. 브랜치 이름은 `card-12-login`처럼 `card-<번호>`로 시작해야 카드와 이어져요.
 5. 알아 둘 점: 공개 저장소는 PR 코멘트의 요약도 공개돼요. 포크에서 온 PR은 동작하지 않아요. 서버가 인터넷에서 닿아야 해요.

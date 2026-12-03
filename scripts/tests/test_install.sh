@@ -301,5 +301,54 @@ check "--key 경고" 'printf "%s" "$OUT" | grep -q "셸 기록에 남을 수 있
 OUT="$(runk --key "$FKEY" --key-file "$DL/crlf.txt")"; RC=$?
 check "--key·--key-file 같이 쓰면 멈춤" '[ "$RC" = 2 ]'
 
+# ---- 9. 원격 한 줄 설치(package-kit.sh + HTTP /downloads/ + install-kit.sh)
+PKG_OUT="$WORK/downloads"
+mkdir -p "$PKG_OUT"
+bash "$KIT/scripts/package-kit.sh" "$PKG_OUT"
+check "패키징 출력 파일 3종" '[ -s "$PKG_OUT/teamai-kit.tar.gz" ] && [ -s "$PKG_OUT/teamai-kit.tar.gz.sha256" ] && [ -x "$PKG_OUT/install-kit.sh" ]'
+check "패키징 체크섬 유효" '(cd "$PKG_OUT" && shasum -a 256 -c teamai-kit.tar.gz.sha256 >/dev/null)'
+check "패키징에 테스트·로컬 비밀 없음" '! tar -tzf "$PKG_OUT/teamai-kit.tar.gz" | grep -qE "hooks/tests/|\\.teamai/key$|\\.teamai/local\\.json$|outbox"'
+
+DL_PORTFILE="$WORK/dl_port"
+python3 - "$PKG_OUT" "$DL_PORTFILE" <<'PY' &
+import functools, http.server, os, sys
+root, portfile = sys.argv[1:3]
+class H(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        rel = path.split("?", 1)[0].lstrip("/")
+        if rel.startswith("downloads/"):
+            rel = rel[len("downloads/"):]
+        return os.path.join(root, rel)
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(portfile, "w").write(str(s.server_address[1]))
+s.serve_forever()
+PY
+DL_PID=$!
+i=0
+while [ ! -s "$DL_PORTFILE" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+DL_PORT="$(cat "$DL_PORTFILE")"
+
+R_REMOTE="$(new_repo remote)"
+OUT_REMOTE="$(cd "$R_REMOTE" && curl -fsSL "http://127.0.0.1:$DL_PORT/downloads/install-kit.sh" | bash -s -- --server "http://127.0.0.1:$DL_PORT" 2>&1)"
+check "원격 한 줄 설치: 훅·setup.sh·설정" '[ -x "$R_REMOTE/.teamai/hooks/send.sh" ] && [ -f "$R_REMOTE/.teamai/setup.sh" ] && [ -f "$R_REMOTE/.claude/settings.json" ] && [ -f "$R_REMOTE/.codex/hooks.json" ] && [ -f "$R_REMOTE/.agents/hooks.json" ]'
+check "원격 한 줄 설치: gitignore·커밋 안내" 'grep -qxF ".teamai/key" "$R_REMOTE/.gitignore" && printf "%s" "$OUT_REMOTE" | grep -q "git add"'
+
+# TEAMAI_PUBLIC_URL을 주입하면 --server 없이도 동작한다.
+TEAMAI_PUBLIC_URL="http://127.0.0.1:$DL_PORT" bash "$KIT/scripts/package-kit.sh" "$PKG_OUT"
+R_DEFAULT="$(new_repo remote_default)"
+(cd "$R_DEFAULT" && curl -fsSL "http://127.0.0.1:$DL_PORT/downloads/install-kit.sh" | bash >/dev/null 2>&1)
+check "원격 한 줄 설치: DEFAULT_SERVER 주입" '[ -f "$R_DEFAULT/.teamai/VERSION" ] && [ -x "$R_DEFAULT/.teamai/hooks/send.sh" ]'
+
+# 체크섬이 틀리면 즉시 중단하고 대상 저장소에 아무것도 쓰지 않는다.
+printf 'corrupted\n' > "$PKG_OUT/teamai-kit.tar.gz"
+R_BAD="$(new_repo remote_bad)"
+(cd "$R_BAD" && curl -fsSL "http://127.0.0.1:$DL_PORT/downloads/install-kit.sh" | bash -s -- --server "http://127.0.0.1:$DL_PORT" >/dev/null 2>&1)
+BAD_RC=$?
+kill "$DL_PID" 2>/dev/null || true
+wait "$DL_PID" 2>/dev/null || true
+check "원격 한 줄 설치: 체크섬 불일치 시 중단" '[ "$BAD_RC" != 0 ] && [ ! -e "$R_BAD/.teamai" ] && [ ! -e "$R_BAD/.claude" ]'
+
 echo "install: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

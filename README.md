@@ -153,7 +153,10 @@ npm run dev
 ### 2) 팀 저장소에 키트 설치 및 팀원 연결
 
 ```bash
-# 팀장: team-ai 저장소 루트에서 대상 팀 저장소로 훅·설정 키트 복사
+# 팀장 (한 줄 설치): 팀 저장소 루트에서 실행 (team-ai 저장소 clone 불필요)
+curl -fsSL https://<서버_주소>/downloads/install-kit.sh | bash -s -- --server https://<서버_주소>
+
+# 팀장 (로컬 저장소에서 직접 넣을 때):
 bash scripts/install-kit.sh <팀_저장소_경로>
 
 # 팀원: 팀 저장소 루트에서 발급받은 키 파일로 연결

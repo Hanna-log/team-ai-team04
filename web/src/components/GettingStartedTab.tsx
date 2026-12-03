@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { api } from '../api';
 import { formatDateTime } from '../format';
-import { currentKeyFileSetupCommand, currentSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
+import { currentKeyFileSetupCommand, currentKitInstallCommand, currentSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MeResponse, MemberInfo, RecordStatus } from '../types';
 import { CommandLine, ErrorAlert, HelpLink, Mono } from './common';
 import { MemberConnectionList } from './MemberConnectionList';
@@ -92,7 +92,9 @@ export function GettingStartedTab({ me, members, onOpenTeam, onOpenCheck }: {
   const keyPaths = keyFilePaths(keyFileName(me.member?.name ?? '<내 이름>'));
   const command = currentKeyFileSetupCommand(windows ? keyPaths.windows : keyPaths.unix);
   const keyCommand = currentSetupCommand('<발급받은_기록_키>');
+  const kitCommand = currentKitInstallCommand();
   const [keyCopied, setKeyCopied] = useState(false);
+  const [kitCopied, setKitCopied] = useState(false);
 
   async function copyCommand() {
     try {
@@ -109,6 +111,15 @@ export function GettingStartedTab({ me, members, onOpenTeam, onOpenCheck }: {
       setKeyCopied(true);
     } catch {
       setKeyCopied(false);
+    }
+  }
+
+  async function copyKitCommand() {
+    try {
+      await navigator.clipboard.writeText(kitCommand);
+      setKitCopied(true);
+    } catch {
+      setKitCopied(false);
     }
   }
 
@@ -171,6 +182,13 @@ export function GettingStartedTab({ me, members, onOpenTeam, onOpenCheck }: {
             </>
           ) : (
             <>
+              <div className="flex flex-col gap-2 rounded-md border p-3">
+                <strong className="text-sm font-semibold">1단계 · 작업 저장소 루트에서 한 줄로 키트 설치</strong>
+                <p className="text-sm text-muted-foreground">
+                  팀 저장소 최상위 폴더에서 아래 명령을 실행한 뒤, 화면에 나오는 <Mono>git add</Mono> · <Mono>git commit</Mono> 명령으로 팀원들에게 공유하세요. 기존 설정과 팀 규칙은 덮어쓰지 않아요.
+                </p>
+                <CommandLine command={kitCommand} copied={kitCopied} onCopy={copyKitCommand} />
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" variant="outline" onClick={onOpenTeam}>팀원 초대 및 키 발급</Button>
                 {onOpenCheck && <Button type="button" variant="ghost" onClick={onOpenCheck}>기록 연결 확인</Button>}

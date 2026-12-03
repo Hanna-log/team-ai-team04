@@ -19,8 +19,8 @@ IntelliJ IDEA **2025.3 이상**에서 쓰는 확장이에요.
 
 ## 어떻게 쓰나
 
-1. 위 메뉴 **자료실**에서 `team-ai-intellij-latest.zip`과 `.sha256`을 받아요.
-2. 받은 파일을 확인해요: `shasum -a 256 -c team-ai-intellij-latest.zip.sha256`
+1. 위 메뉴 **자료실 → 자료실 (내려받기)**에서 `team-ai-intellij-latest.zip`과 체크섬 파일(`.sha256`)을 같은 폴더에 받아요.
+2. 받은 파일을 확인해요: macOS·Linux는 `shasum -a 256 -c team-ai-intellij-latest.zip.sha256`, Windows Git Bash는 `sha256sum -c team-ai-intellij-latest.zip.sha256`
 3. IntelliJ **Settings → Plugins → 톱니(⚙) → Install Plugin from Disk…**로 zip을 고르고 IDE를 다시 시작해요.
 4. 따로 설정할 것은 없어요. 프로젝트의 `.teamai/key`와 `.teamai/local.json`을 그대로 읽어요. 키가 없는 프로젝트에서는 아무것도 하지 않아요.
 

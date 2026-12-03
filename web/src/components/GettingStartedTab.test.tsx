@@ -27,4 +27,18 @@ describe('시작하기 설정 명령 안내', () => {
     expect(screen.getByText(/셸 기록에 남을 수 있어 키 파일 방식을 권합니다/)).toBeInTheDocument();
     expect(screen.getByText(/설치가 끝나면 받은 키 파일은 지우세요/)).toBeInTheDocument();
   });
+
+  it('팀 키 화면에서는 작업 저장소 루트 한 줄 키트 설치 명령을 보여 준다', () => {
+    const me = {
+      kind: 'TEAM',
+      team: { id: 'team-1', name: '캡스톤 1팀', createdAt: '2026-11-24T02:00:00Z' },
+    } as unknown as MeResponse;
+    render(<GettingStartedTab me={me} members={[]} onOpenTeam={() => {}} />);
+
+    const origin = window.location.origin;
+    expect(screen.getByText('1단계 · 작업 저장소 루트에서 한 줄로 키트 설치')).toBeInTheDocument();
+    expect(
+      screen.getByText(`curl -fsSL ${origin}/downloads/install-kit.sh | bash -s -- --server '${origin}'`),
+    ).toBeInTheDocument();
+  });
 });
