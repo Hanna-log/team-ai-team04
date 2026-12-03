@@ -49,66 +49,35 @@
 
 ## 핵심 화면 미리보기
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/home-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/home-light.png" />
-        <img src="docs/design/screenshots/readme/home-light.png" alt="오늘(홈) 대시보드 화면" width="100%" />
-      </picture>
-      <br />
-      <b>오늘(홈) 대시보드</b><br />
-      <sub>나에게 온 @부름·인수인계·규칙 승인, 내 카드, 오늘의 팀 기록을 한눈에 봅니다.</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/design/screenshots/readme/overlap.png" alt="실시간 파일 겹침 알림 화면" width="100%" />
-      <br />
-      <b>실시간 파일 겹침 알림</b><br />
-      <sub>AI 세션과 직접 작업(IntelliJ)이 같은 파일을 건드리면 즉시 겹침 배너와 경고를 띄웁니다.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/search-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/search-light.png" />
-        <img src="docs/design/screenshots/readme/search-light.png" alt="⌘K 통합 기록 검색 화면" width="100%" />
-      </picture>
-      <br />
-      <b>⌘K 통합 기록 검색</b><br />
-      <sub>PostgreSQL <code>pg_trgm</code> 기반 부분 일치로 세션·직접 작업·카드·대화·리뷰·원문을 한 번에 찾습니다.</sub>
-    </td>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/working-now-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/working-now-light.png" />
-        <img src="docs/design/screenshots/readme/working-now-light.png" alt="지금 작업 중 파일별 보기 화면" width="100%" />
-      </picture>
-      <br />
-      <b>지금 작업 중 · 파일별 보기</b><br />
-      <sub>"이 파일 지금 고쳐도 되나?"를 팀원별·파일별·카드 예정 범위별로 확인합니다.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/design/screenshots/readme/rule-review.png" alt="공용 규칙 버전 비교 및 교차 승인 화면" width="100%" />
-      <br />
-      <b>공용 규칙 교차 승인</b><br />
-      <sub><code>AGENTS.md</code>·<code>.teamai/standards.md</code> 변경 diff를 보고 다른 팀원이 승인해야 새 기준이 됩니다.</sub>
-    </td>
-    <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/plan-board-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/plan-board-light.png" />
-        <img src="docs/design/screenshots/readme/plan-board-light.png" alt="계획판 작업 카드 및 파일 범위 화면" width="100%" />
-      </picture>
-      <br />
-      <b>계획판 &amp; 작업 카드</b><br />
-      <sub>할 일·진행 중·리뷰 중·완료 상태와 파일 범위, 연결된 AI 세션·직접 작업 커밋을 관리합니다.</sub>
-    </td>
-  </tr>
-</table>
+### 1. 오늘(홈) 대시보드 · 겹침 & 다음 AI 세션
+
+팀원이 지금 어떤 파일과 카드를 다루는지, 나에게 온 `@부름`·인수인계, 그리고 다음 AI 세션에 자동으로 넘어갈 맥락을 한눈에 봅니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/home-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/home-light.png" />
+  <img src="docs/design/screenshots/readme/home-light.png" alt="오늘(홈) 대시보드 — 지금 작업 중, 나에게 온 것, 내 카드와 다음 AI 세션 자동 전달 맥락" width="100%" />
+</picture>
+
+### 2. ⌘K 통합 기록 검색
+
+PostgreSQL `pg_trgm` 기반 부분 일치와 파일·팀원·기간·종류 필터로 세션, 직접 작업, 카드 대화, PR 리뷰, 원문을 한 번에 찾습니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/search-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/search-light.png" />
+  <img src="docs/design/screenshots/readme/search-light.png" alt="⌘K 통합 기록 검색 — 중복 예약 검색 결과와 결정과 이유 하이라이트" width="100%" />
+</picture>
+
+### 3. 지금 작업 중 · 파일별 보기
+
+"이 파일 지금 고쳐도 되나요?"를 팀원별·파일별·카드 예정 범위별로 확인해 동시 수정 충돌을 미리 피합니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/working-now-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/working-now-light.png" />
+  <img src="docs/design/screenshots/readme/working-now-light.png" alt="지금 작업 중 파일별 보기 — 파일 경로 검색 및 팀원별 예정 범위 목록" width="100%" />
+</picture>
 
 ---
 
