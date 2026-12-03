@@ -19,9 +19,9 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/22-home-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/22-home-light.png" />
-  <img src="docs/design/screenshots/22-home-light.png" alt="team-ai 오늘(홈) 대시보드 — 지금 작업 중, 파일 겹침 알림, 내 카드, 팀 기록" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/01-connect-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/01-connect-light.png" />
+  <img src="docs/design/screenshots/readme/01-connect-light.png" alt="team-ai 첫 화면 — 같은 저장소를 고치는 팀의 AI 세션과 직접 작업을 잇는 협업 서버" width="100%" />
 </picture>
 
 </div>
@@ -52,56 +52,60 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="demo/screenshots/10-live-overlap.png" alt="실시간 파일 겹침 알림 화면" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/home-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/home-light.png" />
+        <img src="docs/design/screenshots/readme/home-light.png" alt="오늘(홈) 대시보드 화면" width="100%" />
+      </picture>
+      <br />
+      <b>오늘(홈) 대시보드</b><br />
+      <sub>나에게 온 @부름·인수인계·규칙 승인, 내 카드, 오늘의 팀 기록을 한눈에 봅니다.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/design/screenshots/readme/overlap.png" alt="실시간 파일 겹침 알림 화면" width="100%" />
       <br />
       <b>실시간 파일 겹침 알림</b><br />
       <sub>AI 세션과 직접 작업(IntelliJ)이 같은 파일을 건드리면 즉시 겹침 배너와 경고를 띄웁니다.</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/23-search-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/23-search-light.png" />
-        <img src="docs/design/screenshots/23-search-light.png" alt="⌘K 통합 기록 검색 화면" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/search-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/search-light.png" />
+        <img src="docs/design/screenshots/readme/search-light.png" alt="⌘K 통합 기록 검색 화면" width="100%" />
       </picture>
       <br />
       <b>⌘K 통합 기록 검색</b><br />
       <sub>PostgreSQL <code>pg_trgm</code> 기반 부분 일치로 세션·직접 작업·카드·대화·리뷰·원문을 한 번에 찾습니다.</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/16-working-now-files-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/16-working-now-light.png" />
-        <img src="docs/design/screenshots/16-working-now-light.png" alt="지금 작업 중 파일별 보기 화면" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/working-now-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/working-now-light.png" />
+        <img src="docs/design/screenshots/readme/working-now-light.png" alt="지금 작업 중 파일별 보기 화면" width="100%" />
       </picture>
       <br />
       <b>지금 작업 중 · 파일별 보기</b><br />
       <sub>"이 파일 지금 고쳐도 되나?"를 팀원별·파일별·카드 예정 범위별로 확인합니다.</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
-      <img src="demo/screenshots/07-rule-review.png" alt="공용 규칙 버전 비교 및 교차 승인 화면" width="100%" />
+      <img src="docs/design/screenshots/readme/rule-review.png" alt="공용 규칙 버전 비교 및 교차 승인 화면" width="100%" />
       <br />
       <b>공용 규칙 교차 승인</b><br />
       <sub><code>AGENTS.md</code>·<code>.teamai/standards.md</code> 변경 diff를 보고 다른 팀원이 승인해야 새 기준이 됩니다.</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/05-plan-board-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/05-plan-board-light.png" />
-        <img src="docs/design/screenshots/05-plan-board-light.png" alt="계획판 작업 카드 및 파일 범위 화면" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/readme/plan-board-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/design/screenshots/readme/plan-board-light.png" />
+        <img src="docs/design/screenshots/readme/plan-board-light.png" alt="계획판 작업 카드 및 파일 범위 화면" width="100%" />
       </picture>
       <br />
       <b>계획판 &amp; 작업 카드</b><br />
       <sub>할 일·진행 중·리뷰 중·완료 상태와 파일 범위, 연결된 AI 세션·직접 작업 커밋을 관리합니다.</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/design/screenshots/23-audit-log-light.png" alt="감사 기록 화면" width="100%" />
-      <br />
-      <b>감사 기록 &amp; 데이터 관리</b><br />
-      <sub>키 발급·원문 공유 변경 이력을 90일간 기록하고, 팀 데이터 zip 내보내기와 30일 유예 삭제를 지원합니다.</sub>
     </td>
   </tr>
 </table>
@@ -123,42 +127,11 @@
 
 ## 아키텍처 및 데이터 흐름
 
-```mermaid
-flowchart LR
-  subgraph Inputs["입력 경로 (로컬 · IDE · GitHub)"]
-    Hooks["에이전트 훅\nClaude Code · Codex · Antigravity\n(.teamai/hooks, Outbox)"]
-    IDE["IntelliJ 확장\n(편집 파일 경로 · 겹침 배너)"]
-    Git["Git 훅\n(직접 작업 커밋 · 브랜치)"]
-    GHA["GitHub Actions\n(PR 요약 · 리뷰 동기화)"]
-  end
-
-  subgraph Server["team-ai 서버 (Spring Modulith 2.2 · Java 25)"]
-    Ingest["ingest · session\n(수집 · 마스킹 · 세션 집계)"]
-    Collab["board · rules · home · search\n(계획판 · 규칙 승인 · 오늘 · 검색)"]
-    Ops["alerts · digest · team · teamdata\n(알림 · 요약 · 인증 · 내보내기)"]
-  end
-
-  DB[("PostgreSQL 17\nFlyway · pg_trgm")]
-
-  subgraph Outputs["출력 및 협업 흐름"]
-    Web["React 19 웹 대시보드\n(오늘 · 계획판 · 팀 기록 · ⌘K)"]
-    NextAI["다음 AI 세션 컨텍스트\n(규칙 · 카드 대화 · PR 리뷰 · 인수인계)"]
-    Discord["디스코드 알림\n(실시간 겹침·승인·검사 + 매일 요약)"]
-  end
-
-  Hooks -->|"POST /v1/events"| Ingest
-  IDE -->|"1분 주기 HumanWork"| Ingest
-  Git -->|"HumanWork 커밋"| Ingest
-  GHA -->|"Bearer tai_i_..."| Ops
-
-  Ingest --> DB
-  Collab --> DB
-  Ops --> DB
-
-  DB --> Web
-  Collab -->|"SessionStart 주입"| NextAI
-  Ops -->|"Webhook"| Discord
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/diagrams/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/design/diagrams/architecture-light.svg" />
+  <img src="docs/design/diagrams/architecture-light.svg" alt="team-ai 아키텍처 및 데이터 흐름 — 입력(에이전트 훅, IntelliJ 확장, Git 훅, GitHub Actions), team-ai 서버(수집·이중 마스킹, 협업·통합 검색 코어, PostgreSQL 17), 출력(React 19 웹 대시보드, 다음 AI 세션 주입·디스코드 알림)" width="100%" />
+</picture>
 
 ---
 

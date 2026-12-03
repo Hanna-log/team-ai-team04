@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480" role="img" aria-labelledby="arch-dark-title arch-dark-desc">
+  <title id="arch-dark-title">team-ai 아키텍처 및 데이터 흐름 (다크)</title>
+  <desc id="arch-dark-desc">로컬 에이전트 훅, IntelliJ 확장, Git 훅, GitHub Actions에서 수집된 작업 기록이 team-ai 서버의 수집·이중 마스킹과 협업·통합 검색 코어 및 PostgreSQL 17을 거쳐 React 19 웹 대시보드, 다음 AI 세션 주입, 디스코드 알림으로 전달되는 흐름도</desc>
+  <defs>
+    <style>
+      .sans { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+      .mono { font-family: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; }
+      .zone-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; fill: #94a3b8; }
+      .node-title { font-size: 14.5px; font-weight: 700; fill: #f8fafc; }
+      .node-title-accent { font-size: 14.5px; font-weight: 700; fill: #93c5fd; }
+      .node-sub { font-size: 12px; font-weight: 400; fill: #cbd5e1; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#818cf8" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <!-- Layer 1: Paper Background -->
+  <rect x="0" y="0" width="1120" height="480" rx="12" fill="#0f172a" />
+
+  <!-- Layer 2: Flat Zones -->
+  <!-- Zone 1: INPUTS -->
+  <rect x="24" y="24" width="320" height="432" rx="8" fill="rgba(248,250,252,0.02)" stroke="rgba(248,250,252,0.10)" stroke-width="1" />
+  <text x="42" y="52" class="sans zone-label">INPUTS · 로컬 · IDE · CI</text>
+
+  <!-- Zone 2: TEAM-AI SERVER -->
+  <rect x="384" y="24" width="352" height="432" rx="8" fill="rgba(248,250,252,0.02)" stroke="rgba(248,250,252,0.10)" stroke-width="1" />
+  <text x="402" y="52" class="sans zone-label">TEAM-AI SERVER · Spring Modulith 2.2 · Java 25</text>
+
+  <!-- Zone 3: OUTPUTS -->
+  <rect x="776" y="24" width="320" height="432" rx="8" fill="rgba(248,250,252,0.02)" stroke="rgba(248,250,252,0.10)" stroke-width="1" />
+  <text x="794" y="52" class="sans zone-label">OUTPUTS · 팀 협업</text>
+
+  <!-- Layer 3: Orthogonal Arrows (0 crossings) -->
+  <!-- Node 1 -> Node 4 -->
+  <path d="M 324 130 L 398 130" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <!-- Node 2 -> Node 4 -->
+  <path d="M 324 254 L 364 254 L 364 152 L 398 152" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <!-- Node 3 -> Node 5 -->
+  <path d="M 324 378 L 364 378 L 364 276 L 398 276" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+
+  <!-- Node 4 -> Node 5 -->
+  <path d="M 560 176 L 560 202" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <!-- Node 5 <-> Node 6 -->
+  <path d="M 560 304 L 560 326" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-start="url(#arrow-muted)" marker-end="url(#arrow-muted)" />
+
+  <!-- Node 5 -> Node 7 -->
+  <path d="M 716 236 L 756 236 L 756 190 L 790 190" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <!-- Node 5 -> Node 8 -->
+  <path d="M 716 272 L 756 272 L 756 326 L 790 326" fill="none" stroke="#818cf8" stroke-width="1.6" marker-end="url(#arrow)" />
+
+  <!-- Layer 4: Nodes -->
+  <!-- Zone 1, Node 1: 에이전트 훅 -->
+  <rect x="44" y="84" width="280" height="92" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="64" y="122" class="sans node-title">에이전트 훅</text>
+  <text x="64" y="148" class="sans node-sub">Claude Code · Codex · Antigravity · Outbox</text>
+
+  <!-- Zone 1, Node 2: IntelliJ 확장 · Git 훅 -->
+  <rect x="44" y="208" width="280" height="92" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="64" y="246" class="sans node-title">IntelliJ 확장 · Git 훅</text>
+  <text x="64" y="272" class="sans node-sub">AI 미사용 팀원 · 편집 파일 경로</text>
+
+  <!-- Zone 1, Node 3: GitHub Actions -->
+  <rect x="44" y="332" width="280" height="92" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="64" y="370" class="sans node-title">GitHub Actions</text>
+  <text x="64" y="396" class="sans node-sub">PR 요약 · 리뷰 동기화</text>
+
+  <!-- Zone 2, Node 4 (Focal Accent 1): 수집 · 이중 마스킹 -->
+  <rect x="404" y="84" width="312" height="92" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.8" />
+  <rect x="404" y="84" width="312" height="92" rx="8" fill="rgba(96,165,250,0.12)" />
+  <text x="424" y="122" class="sans node-title-accent">수집 · 이중 마스킹</text>
+  <text x="424" y="148" class="mono node-sub">POST /v1/events · 비밀 [REDACTED]</text>
+
+  <!-- Zone 2, Node 5 (Focal Accent 2): 협업 · 통합 검색 코어 -->
+  <rect x="404" y="208" width="312" height="92" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.8" />
+  <rect x="404" y="208" width="312" height="92" rx="8" fill="rgba(96,165,250,0.12)" />
+  <text x="424" y="246" class="sans node-title-accent">협업 · 통합 검색 코어</text>
+  <text x="424" y="272" class="sans node-sub">겹침 · 계획판 · 규칙 승인 · pg_trgm</text>
+
+  <!-- Zone 2, Node 6: PostgreSQL 17 -->
+  <rect x="404" y="332" width="312" height="92" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="424" y="370" class="sans node-title">PostgreSQL 17</text>
+  <text x="424" y="396" class="sans node-sub">Flyway · 감사 기록 · 30일 유예 삭제</text>
+
+  <!-- Zone 3, Node 7: React 19 웹 대시보드 -->
+  <rect x="796" y="140" width="280" height="100" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="816" y="182" class="sans node-title">React 19 웹 대시보드</text>
+  <text x="816" y="208" class="sans node-sub">오늘 · 팀 기록 · ⌘K 검색</text>
+
+  <!-- Zone 3, Node 8: 다음 AI 세션 주입 · 디스코드 알림 -->
+  <rect x="796" y="276" width="280" height="100" rx="8" fill="#1e293b" stroke="rgba(248,250,252,0.14)" stroke-width="1.2" />
+  <text x="816" y="318" class="sans node-title">다음 AI 세션 주입 · 디스코드 알림</text>
+  <text x="816" y="344" class="sans node-sub">SessionStart · 실시간 겹침</text>
+</svg>
