@@ -208,6 +208,7 @@ describe('위 가로 메뉴와 빠른 이동', () => {
     // 새 카드 단추에서도 C 표시가 빠진다.
     expect(screen.getByRole('button', { name: '새 카드' })).toBeInTheDocument();
     first.unmount();
+    window.history.replaceState(null, '', '/');
 
     // 다시 열어도 꺼져 있고, ⌘K 창에서 다시 켤 수 있다.
     render(<App />);
@@ -249,7 +250,7 @@ describe('위 가로 메뉴와 빠른 이동', () => {
     fireEvent.change(within(again).getByRole('combobox'), { target: { value: '토큰' } });
     fireEvent.click(await within(again).findByRole('option', { name: /토큰 재발급 API 추가/ }));
     expect(await screen.findByRole('heading', { name: '김예준의 세션' })).toBeInTheDocument();
-    expect(window.location.search).toBe('');
+    expect(window.location.search).toBe('?tab=timeline');
   });
 
   it('?tab=search 링크는 검색 상태 그대로 검색 화면을 연다', async () => {

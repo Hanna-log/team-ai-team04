@@ -17,9 +17,32 @@ interface ConnectScreenProps {
 }
 
 type SearchDemoKey = 'overlap' | 'file';
+type ConnectView = 'landing' | 'start';
+
+const CONNECT_VIEWS: ReadonlySet<string> = new Set<ConnectView>(['landing', 'start']);
+
+function readConnectView(state: unknown, search: string): ConnectView {
+  if (state && typeof state === 'object' && 'view' in state) {
+    const raw = (state as { view?: unknown }).view;
+    if (typeof raw === 'string' && CONNECT_VIEWS.has(raw)) {
+      return raw as ConnectView;
+    }
+  }
+  const params = new URLSearchParams(search);
+  const viewParam = params.get('view');
+  if (viewParam && CONNECT_VIEWS.has(viewParam)) {
+    return viewParam as ConnectView;
+  }
+  if (params.get('start') === '1') {
+    return 'start';
+  }
+  return 'landing';
+}
 
 export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) {
-  const [view, setView] = useState<'landing' | 'start'>(() => (externalError ? 'start' : 'landing'));
+  const [view, setView] = useState<ConnectView>(() =>
+    externalError ? 'start' : readConnectView(window.history.state, window.location.search),
+  );
   const [mode, setMode] = useState<'connect' | 'create'>('connect');
   const [keyInput, setKeyInput] = useState('');
   const [teamName, setTeamName] = useState('');
@@ -38,9 +61,29 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
     }
   }, [externalError]);
 
+  useEffect(() => {
+    function onPopState(e: PopStateEvent) {
+      setView(readConnectView(e.state, window.location.search));
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  function navigateView(nextView: ConnectView) {
+    const safeView: ConnectView = CONNECT_VIEWS.has(nextView) ? nextView : 'landing';
+    if (view !== safeView) {
+      try {
+        window.history.pushState({ view: safeView }, '', safeView === 'start' ? '/?view=start' : '/');
+      } catch {
+        // ignore history errors
+      }
+      setView(safeView);
+    }
+  }
+
   function openStart(nextMode?: 'connect' | 'create') {
     if (nextMode) setMode(nextMode);
-    setView('start');
+    navigateView('start');
     try {
       window.scrollTo?.({ top: 0, behavior: 'smooth' });
     } catch {
@@ -49,7 +92,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
   }
 
   function scrollToSection(id: string) {
-    setView('landing');
+    navigateView('landing');
     requestAnimationFrame(() => {
       document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' });
     });
@@ -160,7 +203,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
         <div className="mx-auto flex h-14 max-w-[1020px] items-center justify-between gap-3 px-4 sm:px-8">
           <button
             type="button"
-            onClick={() => setView('landing')}
+            onClick={() => navigateView('landing')}
             className="inline-flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight whitespace-nowrap text-foreground"
           >
             <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -212,7 +255,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setView('landing')}
+                onClick={() => navigateView('landing')}
                 className="shrink-0 whitespace-nowrap"
               >
                 <ArrowLeft aria-hidden="true" className="size-3.5" />
@@ -833,7 +876,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
           <div className="mx-auto w-full max-w-[440px]">
             <button
               type="button"
-              onClick={() => setView('landing')}
+              onClick={() => navigateView('landing')}
               className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-foreground-2 transition-colors hover:text-foreground"
             >
               <ArrowLeft aria-hidden="true" className="size-4" />

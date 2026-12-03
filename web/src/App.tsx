@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { ConnectScreen } from './components/ConnectScreen';
 import { RuleChangeBanner } from './components/RuleChangeBanner';
@@ -88,16 +88,34 @@ function navOf(tab: Tab): NavId {
 
 /** `?tab=` 링크로 바로 열 수 있는 화면(IntelliJ 확장 `now`, 디스코드 알림 `board`·`rules`, 도움말 `help` 포함). */
 const LINKABLE_TABS: readonly Tab[] = ['home', 'start', 'now', 'timeline', 'search', 'board', 'rules', 'check', 'team', 'help', 'audit'];
+const VALID_TABS: ReadonlySet<string> = new Set<string>(LINKABLE_TABS);
 
 /** 도움말 링크(`?tab=help&doc=<slug>`)가 바로 열 문서 */
 function linkedDoc(): string | null {
   return new URLSearchParams(window.location.search).get('doc');
 }
 
-function linkedTab(): Tab | null {
-  const raw = new URLSearchParams(window.location.search).get('tab');
-  const t = (raw === 'settings' ? 'team' : raw) as Tab | null;
-  return t && LINKABLE_TABS.includes(t) ? t : null;
+function linkedTab(search = window.location.search): Tab | null {
+  const raw = new URLSearchParams(search).get('tab');
+  if (!raw) return null;
+  const normalized = raw === 'settings' ? 'team' : raw;
+  return VALID_TABS.has(normalized) ? (normalized as Tab) : null;
+}
+
+function tabUrl(nextTab: Tab): string {
+  if (!VALID_TABS.has(nextTab) || nextTab === 'home') return '/';
+  return `/?tab=${nextTab}`;
+}
+
+function readTabFromHistory(state: unknown, search: string): Tab {
+  if (state && typeof state === 'object' && 'tab' in state) {
+    const raw = (state as { tab?: unknown }).tab;
+    if (typeof raw === 'string') {
+      const normalized = raw === 'settings' ? 'team' : raw;
+      if (VALID_TABS.has(normalized)) return normalized as Tab;
+    }
+  }
+  return linkedTab(search) ?? 'home';
 }
 
 /** 예전 버전이 localStorage에 남긴 키를 꺼내고 바로 지운다(한 번만 세션으로 바꾼다). */
@@ -122,6 +140,8 @@ export function App() {
   const [currentMembers, setCurrentMembers] = useState<MemberInfo[]>([]);
   // IntelliJ 확장(`?tab=now`)과 디스코드 알림 링크(`?tab=board`·`?tab=rules`)가 화면을 바로 연다.
   const [tab, setTab] = useState<Tab>(() => linkedTab() ?? 'home');
+  const tabRef = useRef<Tab>(tab);
+  tabRef.current = tab;
   const [focusSessionPk, setFocusSessionPk] = useState<string | null>(null);
   const [focusCardNumber, setFocusCardNumber] = useState<number | null>(null);
   const [createRequest, setCreateRequest] = useState(0);
@@ -149,7 +169,16 @@ export function App() {
     setMembers(memberList);
     setCurrentMembers(current);
     setConnectError(null);
-    setTab(linkedTab() ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'home'));
+    const fromUrl = linkedTab();
+    const initialTab: Tab = fromUrl ?? (profile.kind === 'TEAM' && memberList.length === 0 ? 'team' : 'home');
+    tabRef.current = initialTab;
+    setTab(initialTab);
+    try {
+      const nextUrl = fromUrl ? `/${window.location.search}` : tabUrl(initialTab);
+      window.history.replaceState({ tab: initialTab }, '', nextUrl);
+    } catch {
+      // ignore history errors
+    }
   }, []);
 
   /** 키를 넣어 로그인한다. 키는 서버에 한 번 보내고 저장하지 않는다. */
@@ -223,6 +252,13 @@ export function App() {
       setMembers([]);
       setCurrentMembers([]);
       setConnectError(null);
+      tabRef.current = 'home';
+      setTab('home');
+      try {
+        window.history.replaceState({ view: 'landing' }, '', '/');
+      } catch {
+        // ignore history errors
+      }
     } catch {
       setLogoutError('로그아웃에 실패했습니다. 다시 시도해 주세요.');
     } finally {
@@ -230,16 +266,41 @@ export function App() {
     }
   }
 
-  const handleNavigate = useCallback((nextTab: Tab) => {
-    // 검색 화면을 떠나면 주소의 검색 상태를 지운다(새로 고침이 검색 화면으로 돌아가지 않게).
-    if (nextTab !== 'search' && new URLSearchParams(window.location.search).get('tab') === 'search') {
-      window.history.replaceState(null, '', window.location.pathname);
+  useEffect(() => {
+    function onPopState(e: PopStateEvent) {
+      // 비로그인 상태에서는 절대 로그인 화면이나 이전 팀 탭을 복원하지 않는다.
+      if (!me) return;
+      const nextTab = readTabFromHistory(e.state, window.location.search);
+      if (nextTab !== 'timeline') setFocusSessionPk(null);
+      if (nextTab === 'rules') setRulePath(null);
+      setFocusCardNumber(null);
+      setCreateRequest(0);
+      if (nextTab === 'search') {
+        setSearchSeed(readSearchState(window.location.search));
+        setSearchKey((k) => k + 1);
+      }
+      tabRef.current = nextTab;
+      setTab(nextTab);
     }
-    if (nextTab !== 'timeline') setFocusSessionPk(null);
-    if (nextTab === 'rules') setRulePath(null);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [me]);
+
+  const handleNavigate = useCallback((nextTab: Tab) => {
+    const safeTab: Tab = VALID_TABS.has(nextTab) ? nextTab : 'home';
+    if (safeTab !== 'timeline') setFocusSessionPk(null);
+    if (safeTab === 'rules') setRulePath(null);
     setFocusCardNumber(null);
     setCreateRequest(0);
-    setTab(nextTab);
+    if (tabRef.current !== safeTab) {
+      tabRef.current = safeTab;
+      try {
+        window.history.pushState({ tab: safeTab }, '', tabUrl(safeTab));
+      } catch {
+        // ignore history errors
+      }
+    }
+    setTab(safeTab);
   }, []);
 
   function handleNav(id: NavId) {
@@ -247,8 +308,8 @@ export function App() {
   }
 
   function openRule(path: string) {
+    handleNavigate('rules');
     setRulePath(path);
-    setTab('rules');
   }
 
   const openSessionFromBoard = useCallback(
@@ -302,10 +363,9 @@ export function App() {
   }, [me, accessKey, openSearch, openHit]);
 
   const newCard = useCallback(() => {
-    setFocusCardNumber(null);
-    setTab('board');
+    handleNavigate('board');
     setCreateRequest((n) => n + 1);
-  }, []);
+  }, [handleNavigate]);
 
   // ⌘K(맥)·Ctrl+K로 빠른 이동 창, 입력 칸 밖에서 `C`로 새 카드(한 글자 단축키를 켰을 때만).
   useEffect(() => {

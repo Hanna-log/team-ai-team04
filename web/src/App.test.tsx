@@ -873,3 +873,208 @@ describe('team-ai 웹 화면', () => {
     });
   });
 });
+
+describe('브라우저 뒤로가기·앞으로가기 및 보안', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    loggedIn = false;
+    loginBodies.length = 0;
+    window.history.replaceState(null, '', '/');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockAuthedServer() {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const gate = sessionGate(url, init);
+      if (gate) return gate;
+      if (url === '/api/me') {
+        return jsonResponse({
+          kind: 'TEAM',
+          team: { id: 'team-1', name: '히스토리팀', createdAt: '2026-11-24T02:00:00Z' },
+          member: null,
+        });
+      }
+      if (url.endsWith('/members')) {
+        return jsonResponse([{ id: 'm1', name: '김예준', agent: 'claude-code' }]);
+      }
+      if (url.endsWith('/home')) {
+        return jsonResponse({
+          viewer: { kind: 'TEAM', memberId: null, memberName: null },
+          memberCount: 1,
+          workingCount: 0,
+          people: [],
+          overlaps: [],
+          inbox: [],
+          myCards: [],
+          records: [],
+        });
+      }
+      return jsonResponse([]);
+    });
+  }
+
+  it('비로그인: 소개 → 시작하기 클릭 → popstate 시 소개로 복귀하고 중복 push하지 않는다', async () => {
+    mockAuthedServer();
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+
+    render(<App />);
+    await screen.findByText(/같은 저장소를 고치는 팀의/);
+    expect(window.location.pathname).toBe('/');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
+    expect(await screen.findByLabelText('팀 키 또는 기록 키')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('?view=start');
+    expect(window.history.state).toEqual({ view: 'start' });
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+
+    // popstate로 '/' (landing) 복귀
+    window.history.replaceState(null, '', '/');
+    fireEvent(window, new PopStateEvent('popstate', { state: { view: 'landing' } }));
+    expect(await screen.findByText(/같은 저장소를 고치는 팀의/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('팀 키 또는 기록 키')).toBeNull();
+  });
+
+  it('비로그인: ?start=1 링크로 진입하면 시작하기 화면을 연다', async () => {
+    mockAuthedServer();
+    window.history.replaceState(null, '', '/?start=1');
+
+    render(<App />);
+    expect(await screen.findByLabelText('팀 키 또는 기록 키')).toBeInTheDocument();
+  });
+
+  it('로그인: 오늘 → 계획판 → 팀 기록 이동 후 popstate 시 계획판 → 오늘 순차 복귀한다', async () => {
+    loggedIn = true;
+    mockAuthedServer();
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+
+    render(<App />);
+    await screen.findByText('히스토리팀');
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' });
+    expect(within(nav).getByRole('button', { name: '오늘' })).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(within(nav).getByRole('button', { name: '계획판' }));
+    expect(await screen.findByText('새 작업 카드')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('?tab=board');
+    expect(window.history.state).toEqual({ tab: 'board' });
+
+    // 같은 탭을 다시 눌러도 중복 push하지 않는다.
+    const countAfterBoard = pushSpy.mock.calls.length;
+    fireEvent.click(within(nav).getByRole('button', { name: '계획판' }));
+    expect(pushSpy).toHaveBeenCalledTimes(countAfterBoard);
+
+    fireEvent.click(within(nav).getByRole('button', { name: '팀 기록' }));
+    expect(await screen.findByRole('group', { name: '팀원 필터' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('?tab=timeline');
+    expect(window.history.state).toEqual({ tab: 'timeline' });
+
+    // 1차 뒤로가기: 계획판
+    window.history.replaceState({ tab: 'board' }, '', '/?tab=board');
+    fireEvent(window, new PopStateEvent('popstate', { state: { tab: 'board' } }));
+    expect(await screen.findByText('새 작업 카드')).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: '계획판' })).toHaveAttribute('aria-current', 'page');
+
+    // 2차 뒤로가기: 오늘
+    window.history.replaceState({ tab: 'home' }, '', '/');
+    fireEvent(window, new PopStateEvent('popstate', { state: { tab: 'home' } }));
+    await waitFor(() => {
+      expect(within(nav).getByRole('button', { name: '오늘' })).toHaveAttribute('aria-current', 'page');
+    });
+  });
+
+  it('보안: 로그아웃 후 popstate로 이전 탭 상태가 들어와도 비로그인 화면을 유지한다', async () => {
+    loggedIn = true;
+    mockAuthedServer();
+
+    render(<App />);
+    await screen.findByText('히스토리팀');
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' });
+    fireEvent.click(within(nav).getByRole('button', { name: '계획판' }));
+    expect(await screen.findByText('새 작업 카드')).toBeInTheDocument();
+
+    // 로그아웃 시 URL을 '/'로 정리
+    fireEvent.click(screen.getByRole('button', { name: /키 변경\(로그아웃\)/ }));
+    await screen.findAllByRole('button', { name: '시작하기' });
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('');
+
+    // 로그아웃 뒤 브라우저 뒤로가기로 이전 로그인 탭 상태({ tab: 'board' })가 들어와도 무시된다.
+    window.history.replaceState({ tab: 'board' }, '', '/?tab=board');
+    fireEvent(window, new PopStateEvent('popstate', { state: { tab: 'board' } }));
+
+    expect(screen.queryByText('히스토리팀')).toBeNull();
+    expect(screen.queryByText('새 작업 카드')).toBeNull();
+    expect(screen.getByText(/같은 저장소를 고치는 팀의/)).toBeInTheDocument();
+  });
+
+  it('보안: 비로그인 상태에서는 ?tab=board를 무시하고, 허용되지 않은 임의 tab/view는 기본 화면으로 폴백한다', async () => {
+    mockAuthedServer();
+    // 1) 비로그인 + ?tab=board + ?view=invalid
+    window.history.replaceState(null, '', '/?tab=board&view=https://evil.example');
+    const first = render(<App />);
+    expect(await screen.findByText(/같은 저장소를 고치는 팀의/)).toBeInTheDocument();
+    expect(screen.queryByText('새 작업 카드')).toBeNull();
+
+    // 비로그인 상태에서 잘못된 popstate가 와도 landing 폴백
+    fireEvent(window, new PopStateEvent('popstate', { state: { view: 'javascript:alert(1)' } }));
+    expect(screen.getByText(/같은 저장소를 고치는 팀의/)).toBeInTheDocument();
+    first.unmount();
+
+    // 2) 로그인 + 허용되지 않은 ?tab=evil -> 'home' 폴백
+    loggedIn = true;
+    window.history.replaceState(null, '', '/?tab=https://evil.example');
+    render(<App />);
+    await screen.findByText('히스토리팀');
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' });
+    expect(within(nav).getByRole('button', { name: '오늘' })).toHaveAttribute('aria-current', 'page');
+    expect(window.location.search).toBe('');
+
+    // 로그인 상태에서 popstate에 허용되지 않은 state가 와도 'home' 폴백
+    fireEvent.click(within(nav).getByRole('button', { name: '계획판' }));
+    expect(await screen.findByText('새 작업 카드')).toBeInTheDocument();
+    window.history.replaceState(null, '', '/?tab=__proto__');
+    fireEvent(window, new PopStateEvent('popstate', { state: { tab: 'evil-tab' } }));
+    await waitFor(() => {
+      expect(within(nav).getByRole('button', { name: '오늘' })).toHaveAttribute('aria-current', 'page');
+    });
+  });
+
+  it('보안: 로그인·탭 이동·로그아웃 전 과정에서 URL과 history.state에 키(tai_)가 포함되지 않는다', async () => {
+    mockAuthedServer();
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+
+    render(<App />);
+    fireEvent.change(await openStartView(), {
+      target: { value: 'tai_t_SECRETKEY_SHOULD_NEVER_LEAK_1234' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    await screen.findByText('히스토리팀');
+
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' });
+    fireEvent.click(within(nav).getByRole('button', { name: '계획판' }));
+    await screen.findByText('새 작업 카드');
+    fireEvent.click(within(nav).getByRole('button', { name: '설정' }));
+    await screen.findByRole('navigation', { name: '설정 메뉴' });
+    fireEvent.click(screen.getByRole('button', { name: /키 변경\(로그아웃\)/ }));
+    await screen.findAllByRole('button', { name: '시작하기' });
+
+    const allCalls = [...pushSpy.mock.calls, ...replaceSpy.mock.calls];
+    expect(allCalls.length).toBeGreaterThan(0);
+    for (const [state, , url] of allCalls) {
+      expect(JSON.stringify(state ?? null)).not.toContain('tai_');
+      expect(String(url ?? '')).not.toContain('tai_');
+      if (url) {
+        expect(String(url).startsWith('/')).toBe(true);
+      }
+    }
+    expect(window.location.href).not.toContain('tai_');
+    expect(JSON.stringify(window.history.state ?? null)).not.toContain('tai_');
+  });
+});
