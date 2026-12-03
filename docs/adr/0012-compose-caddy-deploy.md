@@ -5,6 +5,7 @@
 
 ## 결정
 - `deploy/compose.prod.yaml` 하나로 postgres 17, server(Spring Boot jar), caddy(웹 정적 파일 + 프록시)를 띄운다. 이미지는 서버에서 직접 빌드한다(공식 멀티 아키텍처 이미지: `eclipse-temurin:25-jdk/jre`, `node:20`, `caddy:2.10`).
+- PostgreSQL 이미지는 provenance attestation 없이 빌드해 같은 실행 이미지와 설정으로 배포할 때 컨테이너를 유지한다. Compose는 이미지 ID나 실행 설정이 바뀌면 컨테이너를 교체한다.
 - 밖으로 여는 포트는 Caddy 80·443뿐. 웹과 API가 같은 주소(`https://TEAMAI_HOST`)라 CORS는 그 주소 하나만 허용한다.
 - 주소 종류는 `TEAMAI_TLS`로 고른다: `auto`(도메인, Caddy 자동 HTTPS), `ip`(Let's Encrypt `shortlived` 프로필 IP 인증서), `internal`(로컬 시험). `deploy.sh`가 `.env`를 처음 만들 때 IP면 `ip`로 채운다.
 - 확장 zip은 개발 컴퓨터에서 만든 것을 올려 `/downloads/`로 내보낸다. 서버에서 IntelliJ 빌드는 하지 않는다.

@@ -15,6 +15,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/postgres.Dockerfile
+      # 실행 이미지가 같으면 빌드 증명만으로 이미지 ID가 바뀌지 않게 한다.
+      provenance: false
     image: teamai/postgres:17.12
     restart: unless-stopped
     mem_limit: 1g
