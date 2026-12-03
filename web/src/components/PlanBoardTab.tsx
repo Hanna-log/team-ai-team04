@@ -516,7 +516,7 @@ function BoardCard({
     >
       {focused && <span className="text-xs font-medium text-emphasis">선택한 카드</span>}
       <h3 className="text-sm font-medium">
-        {card.number ? <span className="mr-1 font-mono text-muted-foreground">#{card.number}</span> : null}
+        {card.number ? <span className="mr-1 inline-block shrink-0 font-mono whitespace-nowrap text-muted-foreground">#{card.number}</span> : null}
         {card.title}
       </h3>
       {issue && (

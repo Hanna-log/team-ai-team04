@@ -116,7 +116,7 @@ export function WorkingNowTab({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <Button type="submit" variant="outline">
+              <Button type="submit" variant="outline" className="shrink-0 whitespace-nowrap">
                 <Search aria-hidden="true" />
                 찾기
               </Button>
@@ -189,7 +189,7 @@ function MemberView({ entries, noAi }: { entries: WorkingNowEntry[]; noAi: Reado
           <Card size="sm">
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
-                {e.memberName}
+                <span className="shrink-0 whitespace-nowrap">{e.memberName}</span>
                 <KindBadge kind={e.kind} agent={e.agent} />
                 {noAi.has(e.memberId) && <Badge variant="outline">{agentLabel(NO_AI)}</Badge>}
                 <span className="text-xs font-normal text-muted-foreground">{formatRelative(e.lastActiveAt)}</span>
@@ -206,7 +206,7 @@ function MemberView({ entries, noAi }: { entries: WorkingNowEntry[]; noAi: Reado
                 {e.files.map((f) => (
                   <li key={`${f.planned}-${f.path}`} className="flex flex-wrap items-center gap-2">
                     <FileCode aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                    <Mono className="break-all">{f.path}</Mono>
+                    <Mono className="min-w-0 break-all">{f.path}</Mono>
                     {f.planned && <PlannedTag />}
                     {f.overlap && <SignalNotice kind="overlap" />}
                   </li>

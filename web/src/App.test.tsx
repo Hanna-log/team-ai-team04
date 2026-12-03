@@ -14,6 +14,12 @@ function jsonResponse(body: unknown, status = 200): Response {
 let loggedIn = false;
 const loginBodies: string[] = [];
 
+async function openStartView() {
+  const buttons = await screen.findAllByRole('button', { name: '시작하기' });
+  fireEvent.click(buttons[0]);
+  return screen.findByLabelText('팀 키 또는 기록 키');
+}
+
 function sessionGate(url: string, init?: RequestInit): Response | null {
   const method = init?.method ?? 'GET';
   if (url === '/api/session' && method === 'POST') {
@@ -52,7 +58,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    fireEvent.change(await screen.findByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(await openStartView(), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -66,9 +72,9 @@ describe('team-ai 웹 화면', () => {
       expect(new Headers(init?.headers).has('Authorization')).toBe(false);
     }
 
-    // 키 변경(로그아웃)은 DELETE /api/session을 부르고 키 입력 화면으로 돌아간다.
+    // 키 변경(로그아웃)은 DELETE /api/session을 부르고 비로그인 첫 화면으로 돌아간다.
     fireEvent.click(screen.getByRole('button', { name: /키 변경\(로그아웃\)/ }));
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await screen.findAllByRole('button', { name: '시작하기' });
     expect(fetchSpy).toHaveBeenCalledWith('/api/session', expect.objectContaining({ method: 'DELETE' }));
     expect(loggedIn).toBe(false);
   });
@@ -235,7 +241,7 @@ describe('team-ai 웹 화면', () => {
 
     failLogout = false;
     fireEvent.click(logout);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await screen.findAllByRole('button', { name: '시작하기' });
   });
 
   it('예전 버전이 localStorage에 남긴 키는 한 번만 세션으로 바꾸고 바로 지운다', async () => {
@@ -286,24 +292,33 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await screen.findByText('같은 저장소를 고치는 팀의', { exact: false });
+    expect(screen.getByText('원문 기본 비전송')).toBeInTheDocument();
+    expect(screen.getByText(/프롬프트 원문은 기본으로 서버에 보내지 않습니다/)).toBeInTheDocument();
 
-    expect(screen.getByText('무엇이 기록되고 무엇이 공유되나요?')).toBeInTheDocument();
-    expect(screen.getByText(/원문은 기본으로 보내지 않습니다/)).toBeInTheDocument();
+    // 인터랙티브 ⌘K 검색 칩 전환 확인
+    fireEvent.click(screen.getByRole('button', { name: 'Reservation.java' }));
+    expect(screen.getByText(/파일 이력 · 세션 3건/)).toBeInTheDocument();
 
+    await openStartView();
+    fireEvent.click(screen.getByRole('button', { name: '소개 화면으로 돌아가기' }));
+    expect(screen.getByText('팀 데이터를 다루는 기본 원칙')).toBeInTheDocument();
+
+    await openStartView();
     fireEvent.click(screen.getByRole('tab', { name: '새 팀 만들기' }));
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '캡스톤 1팀' } });
-    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+    fireEvent.click(screen.getByRole('button', { name: '새 팀 만들기' }));
 
     await waitFor(() => {
       expect(screen.getByText('tai_t_TESTTEAMKEY12345678901234567890')).toBeInTheDocument();
     });
+    expect(screen.getByRole('button', { name: '키 파일 내려받기' })).toBeInTheDocument();
   });
 
   it('접속 방식 탭을 전환하면 팀 이름 입력칸은 비밀번호 입력칸과 다른 새 DOM 요소로 생성된다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => sessionGate(String(input), init) ?? jsonResponse([]));
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
 
     const passwordInput = screen.getByLabelText('팀 키 또는 기록 키');
     expect(passwordInput).toHaveAttribute('type', 'password');
@@ -361,7 +376,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
@@ -448,7 +463,7 @@ describe('team-ai 웹 화면', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
@@ -559,7 +574,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
@@ -668,7 +683,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_MINSU_12345678901234567890123456' },
     });
@@ -812,7 +827,7 @@ describe('team-ai 웹 화면', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('팀 키 또는 기록 키');
+    await openStartView();
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
       target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
     });

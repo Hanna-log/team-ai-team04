@@ -390,8 +390,8 @@ function LiveSection({
           data-testid="overlap-line"
           className="flex flex-wrap items-center gap-2.5 rounded-t-lg border border-signal-overlap-border bg-signal-overlap-bg px-3 py-2 text-sm text-signal-overlap"
         >
-          <Layers aria-hidden="true" className="size-3.5" />
-          <strong>겹침</strong>
+          <Layers aria-hidden="true" className="size-3.5 shrink-0" />
+          <strong className="shrink-0 whitespace-nowrap">겹침</strong>
           <FileChip path={line.path} className="min-w-0 rounded-sm border border-signal-overlap-border bg-card px-1.5">
             {line.path}
             {line.planned && ' (예정 범위)'}
@@ -403,7 +403,7 @@ function LiveSection({
             </button>
           )}
           {me.kind === 'MEMBER' && line.mine && (
-            <div className="ml-auto flex gap-1.5">
+            <div className="ml-auto flex flex-wrap gap-1.5">
               {myCard && (
                 <button
                   type="button"
@@ -802,7 +802,7 @@ function MyCardItem({ card, onOpen }: { card: HomeMyCard; onOpen: () => void }) 
   return (
     <li className="flex flex-col gap-2 border-b border-border px-3.5 py-3 last:border-b-0">
       <div className="flex items-center gap-2">
-        <span className="font-mono text-sm text-muted-foreground">#{card.number}</span>
+        <span className="shrink-0 font-mono text-sm whitespace-nowrap text-muted-foreground">#{card.number}</span>
         <button type="button" className="min-w-0 flex-1 truncate text-left font-semibold hover:underline" onClick={onOpen}>
           {card.title}
         </button>
@@ -1017,11 +1017,11 @@ function RecordItem({
           {fields.length === 0 ? (
             <p className="m-0 text-muted-foreground">정해진 칸 요약이 아직 없어요.</p>
           ) : (
-            <dl className="m-0 grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2.5 gap-y-1">
+            <dl className="m-0 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
               {fields.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="m-0">{v}</dd>
+                  <dd className="m-0 min-w-0 break-words">{v}</dd>
                 </div>
               ))}
             </dl>

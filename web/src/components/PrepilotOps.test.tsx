@@ -191,6 +191,7 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
       )
       .mockResolvedValueOnce(undefined);
     render(<ConnectScreen onConnect={onConnect} />);
+    fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'tai_t_test_only' } });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
     fireEvent.click(await screen.findByRole('button', { name: '이 팀 되살리기' }));
@@ -204,6 +205,7 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
       throw new ApiError(401, '키가 올바르지 않습니다.');
     });
     render(<ConnectScreen onConnect={onConnect} />);
+    fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
     fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'tai_t_wrong' } });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
     expect(await screen.findByText('키가 올바르지 않습니다.')).toBeInTheDocument();

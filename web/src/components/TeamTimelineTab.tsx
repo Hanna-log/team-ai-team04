@@ -25,8 +25,8 @@ function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle:
       className="flex flex-col gap-2 rounded-md border border-dashed bg-card p-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <strong>{item.memberName}</strong>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <strong className="shrink-0 whitespace-nowrap">{item.memberName}</strong>
           {left && <LeftBadge />}
           <Badge variant="outline">
             <GitCommitHorizontal aria-hidden="true" />
@@ -238,8 +238,8 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                   onClick={() => selectSession(s.id)}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <strong>{s.memberName}</strong>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <strong className="shrink-0 whitespace-nowrap">{s.memberName}</strong>
                       {isLeft(members, s.memberId) && <LeftBadge />}
                       <Badge variant="outline">{agentLabel(s.agent)}</Badge>
                       <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
