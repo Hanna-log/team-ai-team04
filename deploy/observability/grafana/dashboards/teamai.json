@@ -249,6 +249,165 @@
       ]
     },
     {
+      "id": 14,
+      "title": "팀 수",
+      "description": "등록된 전체 팀 수입니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(teamai_teams_total{job=\"teamai\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "활성 팀원 수",
+      "description": "나간 팀원을 제외한 현재 활성 팀원 수입니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(teamai_members_total{job=\"teamai\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "세션 수",
+      "description": "기록된 전체 에이전트 세션 수입니다.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "teamai-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(teamai_sessions_total{job=\"teamai\"})",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
       "id": 1,
       "title": "서버 요청률",
       "description": "Actuator를 제외한 초당 애플리케이션 요청 수입니다.",
@@ -261,7 +420,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 4
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -303,7 +462,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 4
+        "y": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -352,7 +511,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 11
+        "y": 15
       },
       "fieldConfig": {
         "defaults": {
@@ -402,7 +561,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 11
+        "y": 15
       },
       "fieldConfig": {
         "defaults": {
@@ -458,7 +617,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 22
       },
       "fieldConfig": {
         "defaults": {
@@ -500,7 +659,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 22
       },
       "fieldConfig": {
         "defaults": {
@@ -543,7 +702,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 25
+        "y": 29
       },
       "fieldConfig": {
         "defaults": {
@@ -585,7 +744,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 25
+        "y": 29
       },
       "fieldConfig": {
         "defaults": {
@@ -640,7 +799,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 36
       },
       "fieldConfig": {
         "defaults": {
@@ -659,6 +818,43 @@
         {
           "refId": "A",
           "expr": "{app=\"teamai\",status=~\"${log_status:raw}\"}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "서버 앱 로그 (INFO · WARN · ERROR)",
+      "description": "Spring Boot 애플리케이션 로그입니다. level 라벨로 INFO·WARN·ERROR를 구분해 볼 수 있습니다.",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "teamai-loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"teamai\",stream=\"app\"}",
           "queryType": "range"
         }
       ]

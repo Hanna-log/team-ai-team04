@@ -57,6 +57,7 @@ services:
       TEAMAI_DIGEST_WEBHOOK_PREFIXES: ${TEAMAI_DIGEST_WEBHOOK_PREFIXES:-https://discord.com/api/webhooks/,https://discordapp.com/api/webhooks/}
       SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE: 2MB
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 2MB
+      TEAMAI_APP_LOG_FILE: /var/log/teamai-status/app.log
 
   caddy:
     build:

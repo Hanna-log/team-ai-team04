@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ import dev.teamai.team.internal.WebSessionRepository;
 @Service
 @Transactional(readOnly = true)
 public class TeamService {
+
+	private static final Logger log = LoggerFactory.getLogger(TeamService.class);
 
 	/** AI를 쓰지 않고 직접(IDE·Git)만 작업하는 팀원의 에이전트 값. */
 	public static final String NO_AI = "none";
@@ -88,6 +92,7 @@ public class TeamService {
 	public TeamInfo.Created createTeam(String name) {
 		String teamKey = Keys.newTeamKey();
 		Team team = teams.save(new Team(name.strip(), Keys.hash(teamKey), clock.instant()));
+		log.info("team created teamId={}", team.getId());
 		return new TeamInfo.Created(team.getId(), team.getName(), team.getCreatedAt(), teamKey);
 	}
 
@@ -103,6 +108,7 @@ public class TeamService {
 		}
 		Member member = members.save(new Member(teamId, name.strip(), agent, clock.instant()));
 		audit.record(caller, AuditLog.Action.MEMBER_ADDED, member.getName(), agent);
+		log.info("member added teamId={} memberId={} agent={}", teamId, member.getId(), agent);
 		return toInfo(member, null);
 	}
 

@@ -14,7 +14,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
+import dev.teamai.observability.TeamAiMetrics;
 import example.teamai.TeamAiMetricsSender;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,6 +89,8 @@ class ObservabilityIntegrationTest {
 	@Autowired TestClock clock;
 	@Autowired TeamAiMetricsSender sender;
 	@Autowired JdbcClient sql;
+	@Autowired TeamAiMetrics teamAiMetrics;
+	@Autowired MeterRegistry meterRegistry;
 
 	RestClient http;
 
@@ -294,6 +298,28 @@ class ObservabilityIntegrationTest {
 		finally {
 			off(a);
 		}
+	}
+
+	@Test
+	void teamAiMetricsExposeTeamMemberAndSessionCounts() {
+		teamAiMetrics.refresh();
+		double teamsBefore = meterRegistry.get("teamai.teams.total").gauge().value();
+		double membersBefore = meterRegistry.get("teamai.members.total").gauge().value();
+		double sessionsBefore = meterRegistry.get("teamai.sessions.total").gauge().value();
+
+		Team a = team();
+		String mKey = memberKey(a);
+		assertThat(call(HttpMethod.POST, "/v1/events", mKey, Map.of(
+				"eventId", "metrics-" + UUID.randomUUID(),
+				"event", "SessionStart",
+				"agent", "claude-code",
+				"sessionId", "s-" + UUID.randomUUID(),
+				"timestamp", Instant.ofEpochSecond(NOW).toString())).status()).isEqualTo(202);
+
+		teamAiMetrics.refresh();
+		assertThat(meterRegistry.get("teamai.teams.total").gauge().value()).isEqualTo(teamsBefore + 1);
+		assertThat(meterRegistry.get("teamai.members.total").gauge().value()).isEqualTo(membersBefore + 1);
+		assertThat(meterRegistry.get("teamai.sessions.total").gauge().value()).isEqualTo(sessionsBefore + 1);
 	}
 
 	private void seedSlot(Team team, int slot) {
