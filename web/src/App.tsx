@@ -178,9 +178,9 @@ export function App() {
       } catch (err) {
         if (cancelled) return;
         setMe(null);
-        // 쿠키가 없거나 끝난 세션(401)이면 조용히 키 입력 화면을 보인다.
+        // 쿠키가 없거나 끝난 세션(401) 또는 백엔드 미연결(5xx)이면 조용히 첫 화면을 보인다.
         if (legacyError) setConnectError(legacyError);
-        else if (err instanceof ApiError && err.status !== 401) setConnectError(err.message);
+        else if (err instanceof ApiError && err.status !== 401 && err.status < 500) setConnectError(err.message);
       }
     })().finally(() => {
       if (!cancelled) setBooting(false);

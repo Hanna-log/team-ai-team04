@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowUpRight, Check, Copy, Download, Layers, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Copy, Download, Layers, Search, ShieldAlert, Terminal } from 'lucide-react';
 import { api, ApiError } from '../api';
 import type { TeamCreated } from '../types';
 import { ErrorAlert, SecretBox, SuccessAlert } from './common';
@@ -198,14 +198,27 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </a>
             <ThemeButton />
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => openStart('connect')}
-              className="shrink-0 whitespace-nowrap bg-emphasis text-primary-foreground hover:opacity-90"
-            >
-              시작하기
-            </Button>
+            {view === 'landing' ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => openStart('connect')}
+                className="shrink-0 whitespace-nowrap bg-emphasis text-primary-foreground hover:opacity-90"
+              >
+                시작하기
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setView('landing')}
+                className="shrink-0 whitespace-nowrap"
+              >
+                <ArrowLeft aria-hidden="true" className="size-3.5" />
+                <span>소개 화면</span>
+              </Button>
+            )}
           </nav>
         </div>
       </header>
@@ -401,7 +414,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                 </ul>
               </div>
 
-              <div className="flex h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+              <div className="flex min-h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm md:h-[316px]">
                 <div className="flex items-center overflow-x-auto border-b border-border bg-muted text-sm">
                   <div className="shrink-0 border-r border-border bg-card px-3.5 py-2 font-mono font-semibold whitespace-nowrap text-foreground shadow-[inset_0_-2px_0_var(--emphasis)]">
                     ReservationService.java
@@ -449,10 +462,96 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
             </div>
           </section>
 
-          {/* 기능 2: 인터랙티브 ⌘K 검색 팔레트 */}
+          {/* 기능 2: 다음 AI 세션 자동 맥락 주입 */}
           <section className="border-t border-border bg-background py-12 sm:py-14">
             <div className="mx-auto grid max-w-[1020px] grid-cols-1 items-center gap-7 px-4 sm:px-8 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:gap-10">
-              <div className="order-2 flex h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm md:order-1">
+              <div className="order-2 flex min-h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm md:order-1 md:h-[316px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-3.5 py-2 text-sm">
+                  <div className="flex min-w-0 items-center gap-2 font-mono font-semibold text-foreground">
+                    <Terminal aria-hidden="true" className="size-3.5 shrink-0 text-emphasis" />
+                    <span className="truncate">SessionStart 훅 · Claude Code</span>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-signal-context-border bg-signal-context-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-signal-context">
+                    맥락 3건 자동 주입
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col gap-2.5 overflow-hidden bg-background p-3.5">
+                  <div className="truncate font-mono text-xs text-muted-foreground">
+                    $ claude # .teamai/hooks/session-start.sh → #2 예약 API
+                  </div>
+
+                  <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+                    <div className="px-3.5 py-2.5">
+                      <div className="mb-0.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-signal-check-failed">PR 리뷰 수정 요청</span>
+                        <span className="font-mono text-muted-foreground">PR #7 · 김예준</span>
+                      </div>
+                      <p className="truncate text-sm text-foreground">
+                        중복 예약 예외 응답 코드를 <code className="font-mono">409 Conflict</code>로 통일해 주세요.
+                      </p>
+                    </div>
+                    <div className="px-3.5 py-2.5">
+                      <div className="mb-0.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-emphasis">카드 결정</span>
+                        <span className="font-mono text-muted-foreground">#2 · 박서연</span>
+                      </div>
+                      <p className="truncate text-sm text-foreground">
+                        애플리케이션 락 대신 DB 유니크 제약으로 동시성을 처리합니다.
+                      </p>
+                    </div>
+                    <div className="px-3.5 py-2.5">
+                      <div className="mb-0.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-signal-context">인수인계 요약</span>
+                        <span className="font-mono text-muted-foreground">어제 18:20 · 이도윤</span>
+                      </div>
+                      <p className="truncate text-sm text-foreground">
+                        취소 제한 30분 검증 테스트 완료, 알림 재시도 구현이 남았습니다.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border bg-muted px-3.5 py-1.5 font-mono text-xs text-muted-foreground">
+                  <span className="truncate">원문 비전송 · 요약·결정만 주입</span>
+                  <span className="shrink-0 whitespace-nowrap">Claude Code · Codex · Antigravity</span>
+                </div>
+              </div>
+
+              <div className="order-1 min-w-0 md:order-2">
+                <h2 className="text-[1.35rem] leading-[1.26] font-bold tracking-tight text-foreground sm:text-[1.7rem]">
+                  다음 AI 세션에 어제의 맥락을 자동으로 건넵니다
+                </h2>
+                <p className="mt-3 text-[14.5px] leading-[1.65] text-foreground-2">
+                  새 세션을 열면 <code className="font-mono">SessionStart</code> 훅이 연결된 작업 카드의 결정 사항, PR 리뷰 수정 요청, 인수인계 요약을 에이전트에 바로 주입합니다.
+                </p>
+                <ul className="mt-4 divide-y divide-border border-t border-b border-border text-[13.5px] text-foreground">
+                  <li className="py-2">Claude Code · Codex · Antigravity에서 동일한 팀 맥락으로 바로 이어갑니다</li>
+                  <li className="py-2">이전 세션 요약이나 PR 리뷰 코멘트를 매번 복사해 붙여 넣을 필요가 없습니다</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* 기능 3: 인터랙티브 ⌘K 검색 팔레트 */}
+          <section className="border-t border-border bg-muted/50 py-12 sm:py-14">
+            <div className="mx-auto grid max-w-[1020px] grid-cols-1 items-center gap-7 px-4 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-10">
+              <div className="min-w-0">
+                <h2 className="text-[1.35rem] leading-[1.26] font-bold tracking-tight text-foreground sm:text-[1.7rem]">
+                  이틀 전 AI가 왜 그렇게 고쳤는지 바로 찾습니다
+                </h2>
+                <p className="mt-3 text-[14.5px] leading-[1.65] text-foreground-2">
+                  단축키 <code className="font-mono">⌘K</code>로 세션 요약, 직접 작업 커밋, 카드 대화, PR 리뷰를 단어와 파일명으로 즉시 찾습니다.
+                </p>
+                <ul className="mt-4 divide-y divide-border border-t border-b border-border text-[13.5px] text-foreground">
+                  <li className="py-2">
+                    PostgreSQL <code className="font-mono">pg_trgm</code> 부분 일치로 여러 낱말을 한 번에 검색합니다
+                  </li>
+                  <li className="py-2">파일 칩을 누르면 해당 파일의 수정 이력만 바로 모아 봅니다</li>
+                </ul>
+              </div>
+
+              <div className="flex min-h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm md:h-[316px]">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2 text-base font-semibold text-foreground">
                     <kbd className="shrink-0 rounded-sm border border-input bg-card px-1.5 py-0.5 font-mono text-xs text-foreground-2">
@@ -553,26 +652,134 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                   </div>
                 )}
               </div>
+            </div>
+          </section>
+
+          {/* 기능 4: 공용 규칙 교차 승인 & 자동 안전장치 */}
+          <section className="border-t border-border bg-background py-12 sm:py-14">
+            <div className="mx-auto grid max-w-[1020px] grid-cols-1 items-center gap-7 px-4 sm:px-8 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:gap-10">
+              <div className="order-2 flex min-h-[316px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm md:order-1 md:h-[316px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-3.5 py-2 text-sm">
+                  <div className="flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+                    <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0 text-signal-unapproved-rule" />
+                    <span className="truncate">공용 규칙 변경</span>
+                    <code className="shrink-0 font-mono text-xs text-muted-foreground">AGENTS.md</code>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-signal-unapproved-rule-border bg-signal-unapproved-rule-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-signal-unapproved-rule">
+                    교차 승인 대기
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between gap-2.5 overflow-hidden bg-background p-3.5">
+                  <div className="overflow-hidden rounded-lg border border-border bg-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 py-2 text-xs">
+                      <span className="text-foreground-2">김예준(Claude Code) 수정 · 본인 승인 불가</span>
+                      <span className="shrink-0 rounded-sm bg-emphasis px-2 py-0.5 font-semibold whitespace-nowrap text-primary-foreground">
+                        승인하기 (박서연)
+                      </span>
+                    </div>
+                    <div className="divide-y divide-border font-mono text-xs leading-relaxed">
+                      <div className="truncate bg-signal-check-failed-bg px-3 py-1.5 text-signal-check-failed">
+                        - 컨트롤러에서 Service와 Repository를 함께 호출한다
+                      </div>
+                      <div className="truncate bg-signal-check-passed-bg px-3 py-1.5 text-signal-check-passed">
+                        + ..web.. 컨트롤러는 ..internal.. 및 Repository 직접 참조 금지
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
+                    <span className="font-semibold text-foreground">세션 끝 자동 안전장치</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full border border-signal-check-passed-border bg-signal-check-passed-bg px-2 py-0.5 font-semibold whitespace-nowrap text-signal-check-passed">
+                        아키텍처 경계 통과
+                      </span>
+                      <span className="rounded-full bg-signal-n-plus-one-bg px-2 py-0.5 font-semibold whitespace-nowrap text-signal-n-plus-one">
+                        N+1 의심 0건
+                      </span>
+                      <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-medium whitespace-nowrap text-foreground-2">
+                        위험 git 차단 켜짐
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border bg-muted px-3.5 py-1.5 font-mono text-xs text-muted-foreground">
+                  <span className="truncate">.teamai/standards.md 기준</span>
+                  <span className="shrink-0 whitespace-nowrap">Spring Modulith · ArchUnit</span>
+                </div>
+              </div>
 
               <div className="order-1 min-w-0 md:order-2">
                 <h2 className="text-[1.35rem] leading-[1.26] font-bold tracking-tight text-foreground sm:text-[1.7rem]">
-                  이틀 전 AI가 왜 그렇게 고쳤는지 바로 찾습니다
+                  공용 규칙은 팀원이 교차 승인하고, 경계와 N+1은 자동 검사합니다
                 </h2>
                 <p className="mt-3 text-[14.5px] leading-[1.65] text-foreground-2">
-                  단축키 <code className="font-mono">⌘K</code>로 세션 요약, 직접 작업 커밋, 카드 대화, PR 리뷰를 단어와 파일명으로 즉시 찾습니다.
+                  <code className="font-mono">AGENTS.md</code>나 <code className="font-mono">.teamai/standards.md</code>가 바뀌면 변경 전후 diff를 띄우고, 고친 사람이 아닌 다른 팀원이 승인해야 반영됩니다.
                 </p>
                 <ul className="mt-4 divide-y divide-border border-t border-b border-border text-[13.5px] text-foreground">
+                  <li className="py-2">세션 끝마다 Spring Modulith 경계 위반과 N+1 쿼리 의심을 자동 검사합니다</li>
                   <li className="py-2">
-                    PostgreSQL <code className="font-mono">pg_trgm</code> 부분 일치로 여러 낱말을 한 번에 검색합니다
+                    <code className="font-mono">git reset --hard</code>·강제 push 같은 위험 명령은 훅에서 실행 전 차단합니다
                   </li>
-                  <li className="py-2">파일 칩을 누르면 해당 파일의 수정 이력만 바로 모아 봅니다</li>
                 </ul>
               </div>
             </div>
           </section>
 
+          {/* 전체 협업 기능 한눈에 보기 (타이포 3열 목록) */}
+          <section className="border-t border-border bg-muted/50 py-12 sm:py-14">
+            <div className="mx-auto max-w-[1020px] px-4 sm:px-8">
+              <h2 className="text-[1.35rem] leading-[1.26] font-bold tracking-tight text-foreground sm:text-[1.7rem]">
+                협업의 모든 흐름을 한 곳에 모았습니다
+              </h2>
+              <p className="mt-2 max-w-[58ch] text-[14.5px] leading-[1.6] text-foreground-2">
+                계획판과 알림부터 AI 미사용 팀원 지원, GitHub 연동, 데이터 관리까지 팀에 필요한 도구가 모두 들어 있습니다.
+              </p>
+
+              <div className="mt-7 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">계획판 &amp; 작업 카드</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    <code className="font-mono">@멘션</code> 답장, 인수인계 받기, 60초 되돌리기, 카드 예정 파일 범위를 한 화면에서 관리합니다.
+                  </p>
+                </div>
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">디스코드 알림 &amp; 매일 팀 요약</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    파일 겹침, 규칙 승인 요청, 검사 실패를 디스코드로 즉시 알리고 매일 정해진 시각에 팀 요약을 보냅니다.
+                  </p>
+                </div>
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">팀·키 관리 &amp; AI 미사용 지원</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    에이전트 &lsquo;AI 안 씀&rsquo; 등록, 키 파일(<code className="font-mono">.json</code>) 내려받기, 팀원 내보내기, 키트 버전 갱신 경고를 제공합니다.
+                  </p>
+                </div>
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">아키텍처·N+1 &amp; 위험 git 차단</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    모듈 경계와 N+1 쿼리 의심을 자동 검사하고, <code className="font-mono">reset --hard</code>·강제 push를 훅에서 막습니다.
+                  </p>
+                </div>
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">GitHub Actions 연동</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    PR마다 팀 작업 요약 코멘트를 남기고, PR 리뷰 코멘트를 카드 대화와 다음 AI 세션으로 자동 전달합니다.
+                  </p>
+                </div>
+                <div className="border-t border-border pt-4">
+                  <h3 className="text-lg font-bold text-foreground">프라이버시 &amp; 데이터 관리</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-foreground-2">
+                    원문 기본 비전송, 이중 비밀 마스킹, 감사 기록 90일 보관, <code className="font-mono">zip</code> 내보내기 및 30일 유예 삭제를 지원합니다.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* 보안 원칙 3열 타이포 스트립 */}
-          <section id="trust-sec" className="border-t border-border bg-muted/50 py-12">
+          <section id="trust-sec" className="border-t border-border bg-background py-12">
             <div className="mx-auto max-w-[1020px] px-4 sm:px-8">
               <h2 className="text-[1.35rem] leading-[1.26] font-bold tracking-tight text-foreground sm:text-[1.7rem]">
                 팀 데이터를 다루는 기본 원칙
@@ -599,20 +806,41 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
               </div>
             </div>
           </section>
+
+          {/* 마지막 CTA 줄 */}
+          <section className="border-t border-border bg-muted/50 py-10 sm:py-12">
+            <div className="mx-auto flex max-w-[1020px] flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-8">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-foreground">지금 팀 작업 공간을 시작하세요</h2>
+                <p className="mt-1 text-sm text-foreground-2">
+                  발급받은 키로 바로 들어가거나 새 팀을 만들어 팀원에게 키를 나눌 수 있습니다.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => openStart('connect')}
+                className="h-10 shrink-0 whitespace-nowrap bg-emphasis px-5 text-base font-semibold text-primary-foreground hover:opacity-90"
+              >
+                시작하기
+              </Button>
+            </div>
+          </section>
         </main>
       ) : (
         /* 분리된 시작하기 뷰 */
-        <main className="mx-auto max-w-[1020px] px-4 py-10 sm:px-8 sm:py-12">
-          <button
-            type="button"
-            onClick={() => setView('landing')}
-            className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-foreground-2 transition-colors hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            <span>소개 화면으로 돌아가기</span>
-          </button>
+        <main className="mx-auto max-w-[1020px] px-4 py-10 sm:px-8 sm:py-14">
+          <div className="mx-auto w-full max-w-[440px]">
+            <button
+              type="button"
+              onClick={() => setView('landing')}
+              className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-foreground-2 transition-colors hover:text-foreground"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              <span>소개 화면으로 돌아가기</span>
+            </button>
 
-          <div className="max-w-[440px] rounded-xl border border-border bg-card p-6 sm:p-7">
+            <div className="rounded-xl border border-border bg-card p-6 sm:p-7">
             <h1 className="text-xl font-bold tracking-tight text-foreground">팀 작업 공간 시작하기</h1>
             <p className="mt-1.5 text-sm text-foreground-2">발급받은 키로 접속하거나 새 팀을 만들 수 있습니다.</p>
 
@@ -754,6 +982,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                 삭제 예정 팀 되살리기
               </button>
             </div>
+          </div>
           </div>
         </main>
       )}

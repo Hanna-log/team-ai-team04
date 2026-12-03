@@ -330,6 +330,31 @@ describe('team-ai 웹 화면', () => {
     expect(teamNameInput).not.toBe(passwordInput);
   });
 
+  it('초기 상태 확인이 500으로 실패해도 소개 화면을 유지하고, 시작하기 화면에서는 상단 시작하기 대신 소개 화면 버튼을 보인다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/me') return jsonResponse({ error: 'proxy error' }, 500);
+      return sessionGate(url, init) ?? jsonResponse([]);
+    });
+
+    render(<App />);
+    await screen.findByText('같은 저장소를 고치는 팀의', { exact: false });
+    expect(screen.getByText('다음 AI 세션에 어제의 맥락을 자동으로 건넵니다')).toBeInTheDocument();
+    expect(screen.getByText('공용 규칙은 팀원이 교차 승인하고, 경계와 N+1은 자동 검사합니다')).toBeInTheDocument();
+    expect(screen.getByText('협업의 모든 흐름을 한 곳에 모았습니다')).toBeInTheDocument();
+    expect(screen.getByText('지금 팀 작업 공간을 시작하세요')).toBeInTheDocument();
+
+    await openStartView();
+    expect(screen.queryByRole('button', { name: '시작하기' })).toBeNull();
+    expect(screen.getByRole('button', { name: '소개 화면' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // 잘못된 키를 직접 제출하면 로그인 오류 배너가 표시된다.
+    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'bad-key' } });
+    fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
+    expect(await screen.findByText('키가 올바르지 않습니다.')).toBeInTheDocument();
+  });
+
   it('팀 키로 접속하면 팀원을 추가하고 기록 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
     const members: Array<Record<string, unknown>> = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
