@@ -2,6 +2,7 @@
 # 값은 deploy/.env (deploy/.env.example 참고). 밖으로 여는 포트는 Caddy 80·443뿐.
 # 어느 컨테이너에도 Docker 소켓을 넣지 않는다. 이미지 버전은 태그로 고정한다.
 name: teamai
+x-teamai-aot: "${TEAMAI_AOT:-on}"
 
 x-logging: &logging
   driver: json-file

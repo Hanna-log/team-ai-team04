@@ -25,7 +25,8 @@ mkdir "$tmp/source" "$tmp/downloads"
 git -C "$repo" ls-files -z -- .dockerignore gradlew settings.gradle gradle/wrapper \
   server/build.gradle server/src/main web docs/guide docs/design/screenshots deploy/.env.example deploy/Caddyfile \
   deploy/compose.prod.yaml deploy/deploy.sh deploy/ensure-env.sh deploy/healthcheck.sh deploy/backup.sh \
-  deploy/server.Dockerfile deploy/web.Dockerfile deploy/postgres.Dockerfile deploy/postgres-init \
+  deploy/server.Dockerfile deploy/start-server.sh deploy/train-aot.sh \
+  deploy/web.Dockerfile deploy/postgres.Dockerfile deploy/postgres-init \
   deploy/observability/README.md deploy/observability/compose.yaml deploy/observability/prometheus.yml \
   deploy/observability/https.compose.yaml deploy/observability/Grafana.Caddyfile \
   deploy/observability/loki.yaml deploy/observability/teamai.alloy \
@@ -118,6 +119,8 @@ remote_args="$(printf '%q ' "$remote_dir" "$host" "$observability")"
 ssh "$alias_name" "bash -s -- $remote_args" <<'REMOTE'
 set -euo pipefail
 cd ~/"$1"
+exec 9>.deploy.lock
+flock 9
 bash deploy/ensure-env.sh "$PWD" "$2"
 
 compose=(docker compose --env-file deploy/.env -f deploy/compose.prod.yaml)
@@ -144,8 +147,58 @@ if ((${#extra_composes[@]} > 0)); then
   done < <(printf '%s\n' "${extra_composes[@]}" | LC_ALL=C sort)
 fi
 "${compose[@]}" config --quiet
-COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --build
+"${compose[@]}" build
+if aot_config="$("${compose[@]}" config --format json | python3 -c '
+import json, sys
+
+config = json.load(sys.stdin)
+print(config.get("x-teamai-aot", "on"))
+for name in ("server", "postgres"):
+    print(config["services"][name]["image"])
+for name in ("server", "postgres"):
+    print(config["services"][name]["mem_limit"])
+env = config["services"]["server"].get("environment", {})
+for key in ("SPRING_PROFILES_ACTIVE", "SPRING_PROFILES_INCLUDE"):
+    print(env.get(key) or "")
+')"; then
+  aot=()
+  while IFS= read -r field; do aot+=("$field"); done <<< "$aot_config"
+  if [[ "${aot[0]}" != off ]]; then
+    echo "새 서버 이미지의 기동을 훈련합니다."
+    if ! bash deploy/train-aot.sh "${aot[@]:1:6}"; then
+      echo "경고: AOT 훈련에 실패했거나 제한 시간을 넘겼습니다. 캐시 없이 배포합니다." >&2
+    fi
+  fi
+else
+  echo "경고: AOT 훈련 설정을 읽지 못했습니다. 캐시 없이 배포합니다." >&2
+fi
+COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --no-build
 "${compose[@]}" ps
+
+server_container="$("${compose[@]}" ps -q server)" || server_container=""
+spring_time=""
+if [[ -n "$server_container" ]] && started_at="$(docker inspect --format '{{.State.StartedAt}}' "$server_container")"; then
+  deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    spring_time="$(docker logs --since "$started_at" --tail 200 "$server_container" 2>&1 |
+      sed -nE 's/.*Started TeamAiServerApplication in ([0-9.]+) seconds.*/\1/p' | tail -n 1)" || break
+    [[ -z "$spring_time" ]] || break
+    sleep 1
+  done
+fi
+if [[ -z "$spring_time" ]]; then
+  echo "AOT 캐시 확인 불가 · Spring 기동 시간 확인 불가"
+else
+  cache=미사용
+  if docker exec "$server_container" awk '
+    /Opened AOT cache \/app\/teamai[.]aot[.]/ {opened=1}
+    /Using AOT-linked classes: true/ {linked=1}
+    END {exit !(opened && linked)}
+  ' /tmp/teamai-aot.log >/dev/null 2>&1; then
+    cache=사용
+  fi
+  echo "AOT 캐시 $cache · Spring 기동 ${spring_time}초"
+fi
 REMOTE
 
 echo "4/4 상태 확인"

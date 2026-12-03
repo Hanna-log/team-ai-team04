@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy/.env가 없으면 .env.example로 만들고 POSTGRES_PASSWORD를 무작위로 채운다. 있으면 그대로 둔다.
+# deploy/.env가 없으면 .env.example로 만들고 DB 비밀번호를 무작위로 채운다.
 # 사용: bash deploy/ensure-env.sh [저장소 폴더] [TEAMAI_HOST]
 # 비밀번호는 화면에 출력하지 않는다.
 set -euo pipefail
@@ -10,7 +10,10 @@ env_file="$root/deploy/.env"
 example="$root/deploy/.env.example"
 
 if [ -f "$env_file" ]; then
-  echo "deploy/.env 있음 — 그대로 둡니다."
+  if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?TEAMAI_AOT[[:space:]]*=' "$env_file"; then
+    printf '\n# 배포 때 서버 기동을 훈련한다. 끄려면 off.\nTEAMAI_AOT=on\n' >> "$env_file"
+  fi
+  echo "deploy/.env 확인 완료."
   exit 0
 fi
 
