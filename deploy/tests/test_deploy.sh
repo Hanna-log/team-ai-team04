@@ -174,7 +174,8 @@ case "$*" in
     if grep -qx TEAMAI_AOT=off deploy/.env; then mode=off; fi
     if [[ "$model" == overlay* || "$model" == https* ]]; then profiles=observability; fi
     printf '{"x-teamai-aot":"%s","services":{"server":{"image":"teamai/server:local","mem_limit":"1610612736","environment":{"SPRING_PROFILES_INCLUDE":"%s"}},"postgres":{"image":"teamai/postgres:17.12","mem_limit":"1073741824"}}}\n' "$mode" "$profiles" ;;
-  build) ;;
+  build)
+    printf '%s build BUILDX_NO_DEFAULT_ATTESTATIONS=%s\n' "$model" "${BUILDX_NO_DEFAULT_ATTESTATIONS:-}" >> "$TEAMAI_TEST_COMPOSE_CALLS" ;;
   'up -d --no-build') [[ "$COMPOSE_REMOVE_ORPHANS" == false ]] ;;
   'ps -q server') echo fixture-server ;;
   ps) ;;
@@ -204,12 +205,13 @@ run_deploy() {
     TEAMAI_TEST_RSYNC="$real_rsync" TEAMAI_TEST_DEPLOY_ROOT="$dest" \
     TEAMAI_TEST_COMPOSE_CALLS="$tmp/$scenario.calls" TEAMAI_TEST_SERVICES="$services" \
     TEAMAI_TEST_GRAFANA_READY="$grafana_ready" TEAMAI_TEST_AOT_EXIT="${aot_exit:-0}" \
-    TEAMAI_TEST_WAIT="${aot_wait:-}" COMPOSE_REMOVE_ORPHANS=true \
+    TEAMAI_TEST_WAIT="${aot_wait:-}" COMPOSE_REMOVE_ORPHANS=true BUILDX_NO_DEFAULT_ATTESTATIONS=0 \
     bash "$repo/deploy/deploy.sh" test-alias "$@" > "$tmp/$scenario.out" 2>&1
 }
 
 run_deploy default $'caddy\npostgres\nserver\ngrafana-backup' no
 check "기본 배포는 새 이미지를 준비한 뒤 서비스 교체" "grep -qx 'base build' '$tmp/default.calls' && grep -qx 'base up -d --no-build' '$tmp/default.calls'"
+check "원격 Compose 빌드에서 기본 attestation을 끔" "grep -Fxq 'base build BUILDX_NO_DEFAULT_ATTESTATIONS=1' '$tmp/default.calls'"
 check "기본으로 새 이미지의 기동을 훈련" "grep -Eq '^run .* --train$' '$tmp/default.calls' && grep -qx 'AOT 캐시 사용 · Spring 기동 5.79초' '$tmp/default.out'"
 check "훈련과 캐시 준비가 서비스 교체보다 먼저 끝남" "awk '/^base build$/ {built=1} /^commit / {cached=built} /^base up / {deployed=cached} END {exit !deployed}' '$tmp/default.calls'"
 check "임시 내부망과 임시 볼륨만 사용하고 호스트에 포트를 열지 않음" "grep -Eq '^network create --internal teamai-aot-' '$tmp/default.calls' && grep -Eq '^run .*--network teamai-aot-.*source=teamai-aot-.*-data,target=' '$tmp/default.calls' && ! grep -Eq '^run .*(--publish| -p |--env-file)' '$tmp/default.calls'"

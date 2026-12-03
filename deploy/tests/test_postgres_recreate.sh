@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 사용: bash deploy/tests/test_postgres_recreate.sh <docker-context>
+# 지정한 Docker 컨텍스트에서 PostgreSQL 컨테이너 유지와 교체를 확인한다.
 set -euo pipefail
 docker_cli=(docker --context "${1:?Docker 컨텍스트를 지정해 주세요}")
 repo="$(cd "$(dirname "$0")/../.." && pwd -P)"
@@ -34,15 +35,13 @@ import json, sys
 config = json.load(sys.stdin)
 postgres = config["services"]["postgres"]
 build = postgres["build"]
-if build.get("provenance") not in (False, "false"):
-    sys.exit("PostgreSQL 빌드에서 provenance를 꺼야 합니다.")
 build["context"], project, postgres["image"] = sys.argv[1:]
 build.setdefault("labels", {})["dev.teamai.test"] = project
 json.dump(config, sys.stdout)
 ' "$tmp" "$project" "$image" > "$tmp/compose.json"
 
 deploy() {
-  "${compose[@]}" build >&2 || return
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 "${compose[@]}" build >&2 || return
   COMPOSE_REMOVE_ORPHANS=false "${compose[@]}" up -d --no-build --wait >&2 || return
   "${compose[@]}" ps -q postgres
 }

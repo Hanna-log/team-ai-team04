@@ -147,7 +147,8 @@ if ((${#extra_composes[@]} > 0)); then
   done < <(printf '%s\n' "${extra_composes[@]}" | LC_ALL=C sort)
 fi
 "${compose[@]}" config --quiet
-"${compose[@]}" build
+# 기본 attestation이 바뀔 때 containerd의 이미지 ID까지 바뀌는 일을 막는다.
+BUILDX_NO_DEFAULT_ATTESTATIONS=1 "${compose[@]}" build
 if aot_config="$("${compose[@]}" config --format json | python3 -c '
 import json, sys
 

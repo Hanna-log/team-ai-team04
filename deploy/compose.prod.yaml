@@ -1,4 +1,4 @@
-# 운영 배포: docker compose -f deploy/compose.prod.yaml up -d --build
+# 운영 배포: bash deploy/deploy.sh <ssh 별칭>
 # 값은 deploy/.env (deploy/.env.example 참고). 밖으로 여는 포트는 Caddy 80·443뿐.
 # 어느 컨테이너에도 Docker 소켓을 넣지 않는다. 이미지 버전은 태그로 고정한다.
 name: teamai
@@ -15,8 +15,6 @@ services:
     build:
       context: ..
       dockerfile: deploy/postgres.Dockerfile
-      # 실행 이미지가 같으면 빌드 증명만으로 이미지 ID가 바뀌지 않게 한다.
-      provenance: false
     image: teamai/postgres:17.12
     restart: unless-stopped
     mem_limit: 1g
