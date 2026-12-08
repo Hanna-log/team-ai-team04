@@ -46,7 +46,35 @@ public class Member {
 	@Column(name = "share_prompts")
 	private Boolean sharePrompts;
 
+	/** 웹 내 설정에서 고른 AI별 작업 모델. {@code null}이면 팀원 기본값을 따른다. */
+	@Column(name = "claude_model")
+	private String claudeModel;
+
+	@Column(name = "codex_model")
+	private String codexModel;
+
+	@Column(name = "agy_model")
+	private String agyModel;
+
 	protected Member() {
+	}
+
+	public String getClaudeModel() {
+		return claudeModel;
+	}
+
+	public String getCodexModel() {
+		return codexModel;
+	}
+
+	public String getAgyModel() {
+		return agyModel;
+	}
+
+	public void changeModels(String claudeModel, String codexModel, String agyModel) {
+		this.claudeModel = claudeModel;
+		this.codexModel = codexModel;
+		this.agyModel = agyModel;
 	}
 
 	public String getKitVersion() {

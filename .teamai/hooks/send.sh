@@ -45,6 +45,7 @@ CHECK_OVERLAP="$(printf '%s\n' "$PARSED" | sed -n '7p')"
 ENCODED_SESSION_ID="$(printf '%s\n' "$PARSED" | sed -n '8p')"
 REFRESH_WATCH="$(printf '%s\n' "$PARSED" | sed -n '9p')"
 AGENT="$(printf '%s\n' "$PARSED" | sed -n '10p')"
+REFRESH_MODELS="$(printf '%s\n' "$PARSED" | sed -n '11p')"
 
 if [ -z "$SERVER_URL" ] || [ -z "$PAYLOAD_JSON" ]; then
   exit 0
@@ -96,7 +97,17 @@ if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
           printf '%s' "$WATCH_JSON" | teamai_py "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
         fi ) </dev/null >/dev/null 2>&1 &
     fi
-    # 6) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
+    # 6) SessionStart·Stop·SessionEnd이면 웹 내 설정의 AI별 모델을 받아 이 프로젝트 설정에만 반영한다.
+    #    백그라운드로 받아 세션을 막지 않는다. 서버가 꺼져 있거나 답이 틀리면 지난 값과 설정 파일을 그대로 둔다.
+    if [ "$REFRESH_MODELS" = "1" ]; then
+      ( MODELS_JSON="$(curl -sS -f --connect-timeout 1 -m 3 \
+          -H "Authorization: Bearer $KEY" \
+          "$SERVER_URL/api/me/models" 2>/dev/null || true)"
+        if [ -n "$MODELS_JSON" ]; then
+          printf '%s' "$MODELS_JSON" | teamai_py "$LIB_PY" save-models "$PROJECT_ROOT" 2>/dev/null || true
+        fi ) </dev/null >/dev/null 2>&1 &
+    fi
+    # 7) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.
     if [ "$SHOULD_SUMMARIZE" = "1" ] && [ -x "$SCRIPT_DIR/summarize.sh" ]; then
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "$SCRIPT_DIR/summarize.sh" \
         "$SERVER_URL" "$SESSION_ID" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" "$AGENT" \

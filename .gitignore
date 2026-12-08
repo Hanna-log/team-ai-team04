@@ -23,3 +23,4 @@ web/dist/
 .teamai/agy-prompt/
 .teamai/hooks/__pycache__/
 .teamai/hooks/tests/__pycache__/
+.teamai/models.json

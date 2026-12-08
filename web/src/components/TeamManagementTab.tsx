@@ -7,6 +7,7 @@ import { DigestSettingsCard } from './DigestSettingsCard';
 import { IntegrationKeyCard } from './IntegrationKeyCard';
 import { ObservabilityCard } from './ObservabilityCard';
 import { AlertSettingsCard, MyDiscordIdCard } from './AlertSettings';
+import { MyModelsCard } from './MyModelsCard';
 import { CommandLine, EmptyState, ErrorAlert, HelpLink, KitOutdatedBadge, LeftBadge, Mono, SecretBox } from './common';
 import { TeamDataCard } from './TeamDataCard';
 import { currentKeyFileSetupCommand, downloadKeyFile, keyFileName, keyFilePaths } from '../setupCommand';
@@ -483,6 +484,8 @@ export function TeamManagementTab({
           onSaved={onMembersChanged}
         />
       )}
+
+      {!isTeamAdmin && me.member && <MyModelsCard memberKey={accessKey} myAgent={me.member.agent} />}
 
       {isTeamAdmin && (
         <Card role="region" aria-label="팀 키 재발급">

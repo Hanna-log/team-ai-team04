@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import dev.teamai.team.AgentModels;
 import dev.teamai.team.Caller;
 import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamInfo;
@@ -86,6 +87,22 @@ class TeamController {
 	MemberInfo changeDiscordId(@RequestBody DiscordIdRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return teams.changeOwnDiscordId(teams.resolve(auth), request.discordUserId());
+	}
+
+	/**
+	 * 내 AI별 작업 모델(기록 키 전용, 본인 것만). 훅이 세션 시작·끝에 받아 그 프로젝트 설정과 요약에 쓴다. 값이 {@code null}이면 내
+	 * 기본값을 따른다.
+	 */
+	@GetMapping("/api/me/models")
+	AgentModels models(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.ownModels(teams.resolve(auth));
+	}
+
+	/** 내 AI별 작업 모델 바꾸기(기록 키 전용). 비운 칸은 '내 기본값 따름'. */
+	@org.springframework.web.bind.annotation.PutMapping("/api/me/models")
+	AgentModels changeModels(@RequestBody AgentModels request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return teams.changeOwnModels(teams.resolve(auth), request);
 	}
 
 	@PostMapping("/api/teams/{teamId}/members")

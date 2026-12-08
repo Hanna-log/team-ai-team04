@@ -128,6 +128,7 @@ IGNORES=".teamai/key
 .teamai/git-state/
 .teamai/summary.log
 .teamai/overlap-watch.json
+.teamai/models.json
 .teamai/overlap-asked/
 .teamai/rules-state.json
 .teamai/arch-state/

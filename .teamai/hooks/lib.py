@@ -161,6 +161,7 @@ INTERNAL_TEAMAI_FILES = {
     ".teamai/summary.log",
     ".teamai/overlap-watch.json",
     ".teamai/rules-state.json",
+    ".teamai/models.json",
 }
 INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
@@ -975,6 +976,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         print("0")
         print("")
         print("0")
+        print("")
+        print("0")
         return 0
     if event_name not in ALLOWED_EVENTS:
         return 2
@@ -1092,6 +1095,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print(urllib.parse.quote(session_id[:100], safe=""))
     print("1" if event_name in ("SessionStart", "UserPromptSubmit") else "0")
     print(agent)
+    # 세션 시작·끝에 웹 내 설정의 모델을 받아 이 프로젝트 설정에 반영한다(다음 세션부터 확실히 적용).
+    print("1" if event_name in ("SessionStart", "Stop", "SessionEnd") else "0")
     return 0
 
 
@@ -1540,6 +1545,9 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
 
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
+    # 웹 내 설정에서 고른 Claude 모델이 있을 때만 붙인다(없으면 팀원 기본값).
+    model = chosen_model(project_root, "claude")
+    model_args = ["--model", model] if model else []
 
     try:
         proc = subprocess.run(
@@ -1556,6 +1564,7 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
                 "json",
                 "--json-schema",
                 json.dumps(SUMMARY_SCHEMA, ensure_ascii=False, separators=(",", ":")),
+                *model_args,
                 "--",
                 summary_prompt(excerpt),
             ],
@@ -1603,6 +1612,9 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
         return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
+    # 웹 내 설정에서 고른 Codex 모델이 있을 때만 붙인다(없으면 팀원 기본값).
+    model = chosen_model(project_root, "codex")
+    model_args = ["-m", model] if model else []
     work = tempfile.mkdtemp(prefix="teamai-codex-")
     try:
         schema_file = os.path.join(work, "schema.json")
@@ -1620,6 +1632,7 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
                     "-C", work,
                     "--output-schema", schema_file,
                     "-o", out_file,
+                    *model_args,
                     "--",
                     summary_prompt(excerpt),
                 ],
@@ -1858,7 +1871,7 @@ def review_todos_section(raw):
 def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
     빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
-    모델은 TEAMAI_AGY_MODEL 또는 local.json summaryModel이 있으면 그것, 없으면 팀원 기본 설정을 따른다."""
+    모델은 TEAMAI_AGY_MODEL → 웹 내 설정의 Antigravity 모델 → local.json summaryModel 순으로 처음 있는 값, 없으면 팀원 기본 설정."""
     import shutil
     import tempfile
 
@@ -1867,7 +1880,7 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
         return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    model = single_line(os.environ.get("TEAMAI_AGY_MODEL"))
+    model = single_line(os.environ.get("TEAMAI_AGY_MODEL")) or chosen_model(project_root, "antigravity")
     if not model:
         cfg = _read_json(os.path.join(project_root, ".teamai", "local.json"), {})
         model = single_line(cfg.get("summaryModel")) if isinstance(cfg, dict) else ""
@@ -1899,6 +1912,280 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     if len(summary) > 4000:
         summary = summary[:3999] + "…"
     print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+# ---- AI별 작업 모델(웹 내 설정) ----
+# 서버(GET /api/me/models)에서 받은 값을 .teamai/models.json에 두고, 그 프로젝트 설정에만 넣는다.
+#   Claude Code: .claude/settings.local.json의 "model"(다른 키는 그대로)
+#   Codex:       .codex/config.toml의 맨 위 model = "..."(신뢰한 프로젝트에서만 Codex가 읽는다)
+#   Antigravity: 프로젝트 단위 설정이 없어 요약(agy -p --model)에만 쓴다.
+# 비운 값은 아무것도 쓰지 않는다. team-ai가 넣은 값만 기억해 두었다가(applied) 비우면 그 값만 지우고
+# 원래 팀원이 넣어 둔 값(previous)이 있었으면 되돌린다. 팀원이 그 뒤 손으로 바꾼 값은 팀원 것으로 보고 건드리지 않는다.
+MODELS_FILE = "models.json"
+MODEL_MAX = 100
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@()\[\] -]*")
+# (models.json 안 이름, 서버 응답 칸)
+MODEL_FIELDS = (("claude", "claudeCode"), ("codex", "codex"), ("antigravity", "antigravity"))
+CLAUDE_LOCAL_SETTINGS = ".claude/settings.local.json"
+CODEX_PROJECT_CONFIG = ".codex/config.toml"
+
+
+def clean_model(value):
+    """서버와 같은 규칙. 틀리면 빈 값(= 내 기본값)."""
+    if not isinstance(value, str):
+        return ""
+    v = value.strip()
+    if not v or len(v) > MODEL_MAX or not MODEL_RE.fullmatch(v):
+        return ""
+    return v
+
+
+def models_path(project_root):
+    return os.path.join(project_root, ".teamai", MODELS_FILE)
+
+
+def read_models_state(project_root):
+    data = _read_json(models_path(project_root), {})
+    return data if isinstance(data, dict) else {}
+
+
+def chosen_model(project_root, name):
+    """마지막으로 받아 둔 웹 값(name = claude|codex|antigravity). 없으면 빈 값."""
+    values = read_models_state(project_root).get("values")
+    return clean_model(values.get(name)) if isinstance(values, dict) else ""
+
+
+def _rel_to_top(top, full):
+    return os.path.relpath(full, top).replace(os.sep, "/")
+
+
+def git_tracked(project_root, full):
+    """저장소에 커밋된 파일이면 참(팀이 함께 쓰는 파일에는 개인 모델을 쓰지 않는다)."""
+    top = git_toplevel(project_root)
+    if not top:
+        return False
+    rc, _ = git_run(top, ["ls-files", "--error-unmatch", "--", _rel_to_top(top, os.path.realpath(full))])
+    return rc == 0
+
+
+def ensure_git_ignored(project_root, full):
+    """새로 만든 개인 설정 파일이 커밋되지 않게: 이미 무시되면 그대로, 아니면 이 복제본의 .git/info/exclude에만 적는다."""
+    top = git_toplevel(project_root)
+    if not top:
+        return
+    rel = _rel_to_top(top, os.path.realpath(full))
+    rc, _ = git_run(top, ["check-ignore", "-q", "--", rel])
+    if rc == 0:
+        return
+    rc, out = git_run(top, ["rev-parse", "--git-path", "info/exclude"])
+    if rc != 0:
+        return
+    path = out.decode("utf-8", errors="replace").strip()
+    if not path:
+        return
+    if not os.path.isabs(path):
+        path = os.path.join(top, path)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        prefix = ""
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            with open(path, "rb") as f:
+                f.seek(-1, os.SEEK_END)
+                if f.read(1) != b"\n":
+                    prefix = "\n"
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(f"{prefix}/{rel}\n")
+    except OSError:
+        pass
+
+
+def plan_model_sync(cur, web, st):
+    """cur: 파일에 지금 있는 값(None = 없음), web: 웹 값(빈 값 = 내 기본값), st: team-ai가 넣었던 기록 또는 None.
+    (바꿀지, 넣을 값(None이면 키 지움), 새 기록)을 돌려준다."""
+    if isinstance(st, dict) and cur != st.get("applied"):
+        st = None  # team-ai가 넣은 뒤 손으로 바꿨다 → 그 값은 팀원 것
+    if not isinstance(st, dict):
+        st = None
+    if web:
+        if st is not None:
+            return cur != web, web, {**st, "applied": web}
+        return cur != web, web, {"applied": web, "previous": cur, "created": False}
+    if st is None:
+        return False, None, None  # 비웠고 team-ai가 넣은 값도 없다 → 아무것도 안 함
+    prev = st.get("previous")
+    return prev != cur, prev, None
+
+
+def _write_text_atomic(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def apply_claude_model(project_root, web, st):
+    """.claude/settings.local.json의 model만 고친다. (새 기록, 메모)."""
+    path = os.path.join(project_root, CLAUDE_LOCAL_SETTINGS)
+    exists = os.path.isfile(path)
+    cfg = {}
+    if exists:
+        try:
+            with open(path, "r", encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+        except Exception:
+            return st, "broken"  # 못 읽는 파일은 손대지 않는다
+        if not isinstance(cfg, dict):
+            return st, "broken"
+    cur = cfg.get("model") if "model" in cfg else None
+    change, value, new_st = plan_model_sync(cur, web, st)
+    if not change:
+        return new_st, ""
+    if exists and git_tracked(project_root, path):
+        return st, "tracked"
+    if value is None:
+        cfg.pop("model", None)
+    else:
+        cfg["model"] = value
+    if new_st is not None and not exists:
+        new_st["created"] = True
+    if value is None and not cfg and isinstance(st, dict) and st.get("created"):
+        try:
+            os.remove(path)  # team-ai가 만든 빈 파일은 지운다
+        except OSError:
+            pass
+        return new_st, ""
+    _write_text_atomic(path, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+    ensure_git_ignored(project_root, path)
+    return new_st, ""
+
+
+_TOML_TABLE_RE = re.compile(r"^\s*\[")
+_TOML_MODEL_RE = re.compile(r"^\s*model\s*=")
+
+
+def toml_top_model(lines):
+    """맨 위(첫 [표] 앞)의 model 줄. (줄 번호, 값) — 값을 못 읽으면 (줄 번호, False), 없으면 (None, None)."""
+    for i, line in enumerate(lines):
+        if _TOML_TABLE_RE.match(line):
+            break
+        if _TOML_MODEL_RE.match(line):
+            rhs = line.split("=", 1)[1].strip()
+            if rhs.startswith('"""') or rhs.startswith("'''"):
+                return i, False
+            m = re.match(r'"((?:[^"\\]|\\.)*)"\s*(#.*)?$', rhs)
+            if m:
+                try:
+                    return i, json.loads('"' + m.group(1) + '"')
+                except ValueError:
+                    return i, False
+            m = re.match(r"'([^']*)'\s*(#.*)?$", rhs)
+            if m:
+                return i, m.group(1)
+            return i, False
+    return None, None
+
+
+def apply_codex_model(project_root, web, st):
+    """.codex/config.toml의 맨 위 model 한 줄만 고친다. 다른 줄은 글자 그대로 둔다. (새 기록, 메모)."""
+    path = os.path.join(project_root, CODEX_PROJECT_CONFIG)
+    exists = os.path.isfile(path)
+    text = ""
+    if exists:
+        try:
+            with open(path, "r", encoding="utf-8", newline="") as f:
+                text = f.read()
+        except Exception:
+            return st, "broken"
+    lines = text.splitlines(keepends=True)
+    idx, cur = toml_top_model(lines)
+    if cur is False:
+        return st, "unparsed"  # 여러 줄 문자열 등 못 읽는 값은 손대지 않는다
+    change, value, new_st = plan_model_sync(cur, web, st)
+    if not change:
+        return new_st, ""
+    if exists and git_tracked(project_root, path):
+        return st, "tracked"
+    eol = "\r\n" if "\r\n" in text else "\n"
+    if value is None:
+        if idx is not None:
+            del lines[idx]
+    else:
+        new_line = "model = " + json.dumps(value) + eol
+        if idx is None:
+            lines.insert(0, new_line)
+        else:
+            lines[idx] = new_line
+    out = "".join(lines)
+    if new_st is not None and not exists:
+        new_st["created"] = True
+    if value is None and not out.strip() and isinstance(st, dict) and st.get("created"):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return new_st, ""
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        out += eol
+    _write_text_atomic(path, out)
+    ensure_git_ignored(project_root, path)
+    return new_st, ""
+
+
+def cmd_save_models(project_root):
+    """서버에서 받은 내 모델 값을 저장하고 이 프로젝트 설정에 반영한다. 형식이 틀리면 아무것도 바꾸지 않는다."""
+    try:
+        data = json.loads(sys.stdin.read())
+    except Exception:
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    values = {name: clean_model(data.get(field)) for name, field in MODEL_FIELDS}
+    state = read_models_state(project_root)
+    applied = state.get("applied") if isinstance(state.get("applied"), dict) else {}
+    notes = {}
+    for name, apply in (("claude", apply_claude_model), ("codex", apply_codex_model)):
+        try:
+            new_st, note = apply(project_root, values[name], applied.get(name))
+        except Exception:
+            new_st, note = applied.get(name), "error"
+        if new_st is None:
+            applied.pop(name, None)
+        else:
+            applied[name] = new_st
+        if note:
+            notes[name] = note
+    out = {"values": values, "applied": applied}
+    if notes:
+        out["notes"] = notes
+    try:
+        _write_json_atomic(models_path(project_root), out)
+    except Exception:
+        pass
+    return 0
+
+
+def cmd_models_report(project_root):
+    """setup.sh용 한 줄 안내: 지금 받아 둔 AI별 모델과 반영하지 못한 까닭."""
+    state = read_models_state(project_root)
+    values = state.get("values") if isinstance(state.get("values"), dict) else {}
+    notes = state.get("notes") if isinstance(state.get("notes"), dict) else {}
+    why = {
+        "tracked": "커밋된 파일이라 건드리지 않음",
+        "broken": "파일을 읽을 수 없어 건드리지 않음",
+        "unparsed": "model 값을 읽을 수 없어 건드리지 않음",
+        "error": "반영 실패",
+    }
+    labels = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity(요약만)"))
+    parts = []
+    for name, label in labels:
+        v = clean_model(values.get(name))
+        text = f"{label} {v}" if v else f"{label} 내 기본값"
+        if notes.get(name) in why:
+            text += f"({why[notes[name]]})"
+        parts.append(text)
+    print(", ".join(parts))
     return 0
 
 
@@ -2006,6 +2293,10 @@ def main():
         return cmd_parse(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "pre-edit" and len(sys.argv) >= 3:
         return cmd_pre_edit(sys.argv[2])
+    if sub == "models-report" and len(sys.argv) >= 3:
+        return cmd_models_report(sys.argv[2])
+    if sub == "save-models" and len(sys.argv) >= 3:
+        return cmd_save_models(sys.argv[2])
     if sub == "save-watch" and len(sys.argv) >= 3:
         return cmd_save_watch(sys.argv[2])
     if sub == "path-cases" and len(sys.argv) >= 3:

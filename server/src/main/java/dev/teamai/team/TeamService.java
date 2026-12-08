@@ -587,4 +587,22 @@ public class TeamService {
 		return members(member.getTeamId()).stream().filter(m -> m.id().equals(member.getId())).findFirst().orElseThrow();
 	}
 
+
+	/** 기록 키 주인의 AI별 작업 모델(본인 것만). 팀 키·연동 키는 403. */
+	public AgentModels ownModels(Caller caller) {
+		caller.requireMemberKey();
+		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		return new AgentModels(member.getClaudeModel(), member.getCodexModel(), member.getAgyModel());
+	}
+
+	/** 기록 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
+	@Transactional
+	public AgentModels changeOwnModels(Caller caller, AgentModels requested) {
+		caller.requireMemberKey();
+		AgentModels models = (requested == null ? AgentModels.EMPTY : requested).normalized();
+		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+		member.changeModels(models.claudeCode(), models.codex(), models.antigravity());
+		return models;
+	}
+
 }

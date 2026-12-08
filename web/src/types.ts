@@ -74,6 +74,13 @@ export interface TeamCreated extends TeamInfo {
   teamKey: string;
 }
 
+/** 내 설정의 AI별 작업 모델. null이면 그 AI는 내 기본값을 따른다(team-ai가 아무것도 쓰지 않음). */
+export interface AgentModels {
+  claudeCode: string | null;
+  codex: string | null;
+  antigravity: string | null;
+}
+
 export interface MemberInfo {
   id: string;
   teamId: string;
