@@ -6,14 +6,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { AppSelect } from '@/components/ui/app-select';
+import { SessionCommands } from './SessionCommands';
 
 type Form = Record<keyof AgentModels, string>;
 
 const DEFAULT_LABEL = '내 기본값 따름';
 const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '' };
-// 팀·키 관리 화면의 다른 드롭다운과 같은 모양(기존 native select 규칙).
-const selectStyle =
-  'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 dark:bg-input/30 md:text-sm';
+const AGY_SCOPE = '명령으로 시작하면 작업에도, 그 밖은 요약만';
 
 function toForm(m: Partial<AgentModels>): Form {
   return {
@@ -65,14 +65,8 @@ function Picker({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} className={selectStyle} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{DEFAULT_LABEL}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <AppSelect id={id} value={value} disabled={disabled} onValueChange={onChange}
+        options={[{ value: '', label: DEFAULT_LABEL }, ...options]} />
     </div>
   );
 }
@@ -94,7 +88,7 @@ function AgentRow({
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold">
         {title}
-        <Badge variant={scope === '요약만' ? 'outline' : 'secondary'}>{scope}</Badge>
+        <Badge variant={scope === AGY_SCOPE ? 'outline' : 'secondary'}>{scope}</Badge>
         {mine && <Badge variant="outline">내 에이전트</Badge>}
       </legend>
       <div className="flex flex-col gap-3 sm:flex-row">{children}</div>
@@ -219,9 +213,13 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
           </AgentRow>
           <AgentRow
             title="Antigravity"
-            scope="요약만"
+            scope={AGY_SCOPE}
             mine={myAgent === 'antigravity'}
-            where="프로젝트 단위 작업 모델 설정이 없어 요약에만 써요 · 노력치는 모델 이름에 들어 있어요"
+            where={
+              <>
+                <Mono>bash .teamai/run.sh agy</Mono>로 시작하면 이 모델로 작업해요 · 그냥 agy를 열면 프로젝트 설정이 없어 요약에만 써요 · 노력치는 모델 이름에 들어 있어요
+              </>
+            }
           >
             <Picker id="my-model-agy" label="Antigravity 모델(노력치 포함)" value={form.antigravity}
               options={catalog?.antigravityModels ?? []} disabled={loading || busy} onChange={(v) => set('antigravity', v)} />
@@ -237,6 +235,7 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
               모두 내 기본값으로
             </Button>
           </div>
+          <SessionCommands />
         </form>
       </CardContent>
     </Card>

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption, optionNames, selectedText } from '../test/select';
 import { TeamManagementTab } from './TeamManagementTab';
 import { MemberConnectionList } from './MemberConnectionList';
 import { WorkingNowTab } from './WorkingNowTab';
@@ -34,9 +35,9 @@ describe('AI 안 쓰는 팀원 (demo/05)', () => {
     render(<TeamManagementTab me={teamMe} accessKey="" members={[yejun]} onMembersChanged={async () => {}} onSwitchKey={async () => {}} />);
 
     fireEvent.change(screen.getByLabelText('팀원 이름'), { target: { value: '최하린' } });
-    const agent = screen.getByLabelText('사용 에이전트');
-    expect(within(agent).getByRole('option', { name: '없음(AI 안 씀, 직접 작업만)' })).toBeInTheDocument();
-    fireEvent.change(agent, { target: { value: 'none' } });
+    const agent = screen.getByRole('combobox', { name: '사용 에이전트' });
+    expect(await optionNames(agent)).toContain('없음(AI 안 씀, 직접 작업만)');
+    await chooseOption(agent, '없음(AI 안 씀, 직접 작업만)');
     expect(screen.getByText(/AI 세션 대신 IntelliJ 편집과 Git 커밋/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '팀원 추가하고 키 발급' }));
 
@@ -50,9 +51,9 @@ describe('AI 안 쓰는 팀원 (demo/05)', () => {
     const changed = vi.fn(async () => {});
     render(<TeamManagementTab me={teamMe} accessKey="" members={[yejun]} onMembersChanged={changed} onSwitchKey={async () => {}} />);
 
-    const select = screen.getByRole('combobox', { name: '김예준 에이전트' }) as HTMLSelectElement;
-    expect(select.value).toBe('claude-code');
-    fireEvent.change(select, { target: { value: 'none' } });
+    const select = screen.getByRole('combobox', { name: '김예준 에이전트' });
+    expect(selectedText(select)).toBe('Claude Code');
+    await chooseOption(select, 'AI 안 씀');
 
     await waitFor(() => expect(changed).toHaveBeenCalled());
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');

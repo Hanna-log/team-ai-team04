@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption } from '../test/select';
 import { DigestSettingsCard } from './DigestSettingsCard';
 
 function json(body: unknown, status = 200): Response {
@@ -34,7 +35,7 @@ describe('매일 진행 요약 설정', () => {
     fireEvent.change(screen.getByLabelText('디스코드 웹훅 주소'), {
       target: { value: 'https://discord.com/api/webhooks/1/abcwxyz' },
     });
-    fireEvent.change(screen.getByLabelText('보내는 시각'), { target: { value: '8' } });
+    await chooseOption(screen.getByRole('combobox', { name: '보내는 시각' }), '08:00');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
     await screen.findByText('저장했습니다.');

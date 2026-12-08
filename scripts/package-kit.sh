@@ -25,6 +25,7 @@ git -C "$REPO" ls-files -z -- \
   '.teamai/hooks/*.py' \
   '.teamai/githooks/*' \
   .teamai/setup.sh \
+  .teamai/run.sh \
   .teamai/VERSION \
   .teamai/rules.json \
   .claude/settings.json \

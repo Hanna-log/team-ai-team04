@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MyModelsCard } from './MyModelsCard';
+import { chooseOption, optionNames, selectedText } from '../test/select';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -32,37 +33,40 @@ function mockApi(mine: object, onPut?: (body: unknown) => Response) {
   });
 }
 
-const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const select = (name: string) => screen.getByRole('combobox', { name });
+const shown = (name: string) => selectedText(select(name));
 
 describe('내 설정: AI별 작업 모델·노력치 드롭다운', () => {
   it('맨 위 선택지는 내 기본값 따름이고, 서버 목록과 저장된 값을 보여 준다', async () => {
     mockApi({ ...none, claudeCode: 'sonnet', claudeCodeEffort: 'high' });
     render(<MyModelsCard memberKey="tai_m_x" myAgent="claude-code" />);
 
-    await waitFor(() => expect(select('Claude Code 모델').value).toBe('sonnet'));
-    expect(select('Claude Code 노력치').value).toBe('high');
+    await waitFor(() => expect(shown('Claude Code 모델')).toBe('sonnet (최신 Sonnet)'));
+    expect(shown('Claude Code 노력치')).toBe('high');
+    expect(shown('Codex 모델')).toBe('내 기본값 따름');
     for (const name of ['Claude Code 모델', 'Claude Code 노력치', 'Codex 모델', 'Codex 노력치', 'Antigravity 모델(노력치 포함)']) {
-      const options = within(select(name)).getAllByRole('option');
-      expect(options[0]).toHaveTextContent('내 기본값 따름');
-      expect((options[0] as HTMLOptionElement).value).toBe('');
+      expect((await optionNames(select(name)))[0]).toBe('내 기본값 따름');
     }
-    expect(within(select('Antigravity 모델(노력치 포함)')).getByRole('option', { name: 'Gemini 4 Hydrogen (High)' })).toBeInTheDocument();
+    expect(await optionNames(select('Antigravity 모델(노력치 포함)'))).toContain('Gemini 4 Hydrogen (High)');
     expect(screen.getByText('내 에이전트')).toBeInTheDocument();
-    expect(screen.getByText('요약만')).toBeInTheDocument();
+    expect(screen.getByText('명령으로 시작하면 작업에도, 그 밖은 요약만')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    const commands = screen.getByRole('region', { name: '내 세션 시작 명령' });
+    expect(within(commands).getByText('bash .teamai/run.sh')).toBeInTheDocument();
+    expect(within(commands).getByText('bash .teamai/run.sh --continue')).toBeInTheDocument();
   });
 
   it('고른 값과 비운 칸(null)을 보내고, Codex는 모델이 받는 노력치만 보여 준다', async () => {
     const fetchMock = mockApi({ ...none, codex: 'gpt-6.2-sol', codexEffort: 'ultra' });
     render(<MyModelsCard memberKey="tai_m_x" />);
-    await waitFor(() => expect(select('Codex 노력치').value).toBe('ultra'));
+    await waitFor(() => expect(shown('Codex 노력치')).toBe('ultra'));
 
     // ultra를 받지 않는 모델로 바꾸면 노력치가 비고 목록에서도 빠진다.
-    fireEvent.change(select('Codex 모델'), { target: { value: 'gpt-6-luna' } });
-    expect(select('Codex 노력치').value).toBe('');
-    expect(within(select('Codex 노력치')).queryByRole('option', { name: 'ultra' })).not.toBeInTheDocument();
-    fireEvent.change(select('Codex 노력치'), { target: { value: 'max' } });
-    fireEvent.change(select('Claude Code 모델'), { target: { value: 'opus' } });
+    await chooseOption(select('Codex 모델'), 'GPT-6-Luna');
+    await waitFor(() => expect(shown('Codex 노력치')).toBe('내 기본값 따름'));
+    expect(await optionNames(select('Codex 노력치'))).not.toContain('ultra');
+    await chooseOption(select('Codex 노력치'), 'max');
+    await chooseOption(select('Claude Code 모델'), 'opus (최신 Opus)');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
@@ -78,14 +82,14 @@ describe('내 설정: AI별 작업 모델·노력치 드롭다운', () => {
       return calls === 1 ? json(body) : json({ error: 'Claude Code 모델은(는) 목록에 있는 값만 고를 수 있어요.' }, 400);
     });
     render(<MyModelsCard memberKey="tai_m_x" />);
-    await waitFor(() => expect(select('Claude Code 모델').value).toBe('sonnet'));
+    await waitFor(() => expect(shown('Claude Code 모델')).toBe('sonnet (최신 Sonnet)'));
 
     fireEvent.click(screen.getByRole('button', { name: '모두 내 기본값으로' }));
-    await waitFor(() => expect(select('Claude Code 모델').value).toBe(''));
+    await waitFor(() => expect(shown('Claude Code 모델')).toBe('내 기본값 따름'));
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual(none);
 
-    fireEvent.change(select('Claude Code 노력치'), { target: { value: 'low' } });
+    await chooseOption(select('Claude Code 노력치'), 'low');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(screen.getByText(/목록에 있는 값만/)).toBeInTheDocument());
   });

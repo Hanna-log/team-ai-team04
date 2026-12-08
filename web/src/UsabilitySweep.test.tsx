@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { optionNames } from './test/select';
 import { App } from './App';
 import { CardThreadPanel } from './components/CardThreadPanel';
 import { connectionState } from './components/MemberConnectionList';
@@ -66,8 +67,7 @@ describe('나간 팀원 흔적', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
     fireEvent.click(within(nav()).getByRole('button', { name: '계획판' }));
-    const assignee = (await screen.findByLabelText('담당자')) as HTMLSelectElement;
-    const names = Array.from(assignee.options).map((o) => o.textContent);
+    const names = await optionNames(await screen.findByRole('combobox', { name: '담당자' }));
     expect(names.some((n) => n?.includes('김예준'))).toBe(true);
     expect(names.some((n) => n?.includes('나간이'))).toBe(false);
 

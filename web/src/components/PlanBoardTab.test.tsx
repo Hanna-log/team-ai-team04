@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption, optionDisabled, selectedText } from '../test/select';
 import { App } from '../App';
 import { branchName } from './PlanBoardTab';
 import type { WorkCard } from '../types';
@@ -63,7 +64,7 @@ describe('계획판', () => {
       .toBe('https://github.com/example/project/issues/new');
     fireEvent.change(screen.getByLabelText('이슈 제목 검색 또는 GitHub 이슈 URL'), { target: { value: issue.url } });
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
-    fireEvent.change(await screen.findByLabelText('연결할 작업 카드'), { target: { value: local.id } });
+    await chooseOption(await screen.findByRole('combobox', { name: '연결할 작업 카드' }), new RegExp(local.title));
     fireEvent.click(screen.getByRole('button', { name: '기존 카드에 연결' }));
 
     const linked = await screen.findByRole('article', { name: 'GitHub 작업' });
@@ -140,7 +141,7 @@ describe('계획판', () => {
 
     fireEvent.change(await screen.findByLabelText('카드 제목'), { target: { value: '로그인 API 고치기' } });
     fireEvent.change(screen.getByLabelText('설명'), { target: { value: '만료된 토큰은 401로 응답한다.' } });
-    fireEvent.change(screen.getByLabelText('담당자'), { target: { value: 'm-1' } });
+    await chooseOption(screen.getByRole('combobox', { name: '담당자' }), /^지민/);
     fireEvent.change(screen.getByLabelText('마감일'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('건드릴 파일 범위'), { target: { value: 'auth/**\nweb/src/**' } });
     fireEvent.click(screen.getByRole('button', { name: '카드 만들기' }));
@@ -325,12 +326,12 @@ describe('계획판', () => {
     fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
 
     const card = await screen.findByRole('article', { name: '카드로 세션 시작' });
-    expect(within(card).getByText('TEAMAI_CARD=card-uuid-42 claude')).toBeInTheDocument();
+    expect(within(card).getByText('bash .teamai/run.sh --card card-uuid-42')).toBeInTheDocument();
     expect(within(card).getByText(/AI 세션 끝남/)).toBeInTheDocument();
 
     fireEvent.click(within(card).getByRole('button', { name: '이 카드로 세션 시작' }));
     await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith('TEAMAI_CARD=card-uuid-42 claude');
+      expect(writeText).toHaveBeenCalledWith('bash .teamai/run.sh --card card-uuid-42');
     });
     expect(await within(card).findByRole('button', { name: '복사됨' })).toBeInTheDocument();
 
@@ -690,10 +691,10 @@ describe('계획판', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
 
-    const select = (await screen.findByRole('combobox', { name: '로그인 고치기 담당자' })) as HTMLSelectElement;
-    expect(within(select).getByRole('option', { name: '담당자 없음' })).toBeDisabled();
-    fireEvent.change(select, { target: { value: 'm-2' } });
-    await waitFor(() => expect(select.value).toBe('m-2'));
+    const select = await screen.findByRole('combobox', { name: '로그인 고치기 담당자' });
+    expect(await optionDisabled(select, '담당자 없음')).toBe(true);
+    await chooseOption(select, '서준');
+    await waitFor(() => expect(selectedText(screen.getByRole('combobox', { name: '로그인 고치기 담당자' }))).toBe('서준'));
     const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/cards/card-a/assignee');
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ assigneeId: 'm-2' });
   });

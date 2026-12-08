@@ -5,6 +5,7 @@ import { formatDateTime } from '../format';
 import { josa } from '../lib/josa';
 import type { DataPolicy, TeamInfo } from '../types';
 import { ErrorAlert, HelpLink, SuccessAlert } from './common';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -157,18 +158,13 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
               </Label>
               <p className="text-sm text-muted-foreground">팀원이 공유한 원문(프롬프트)을 얼마나 둘지 정해요. 지난 원문은 지워요.</p>
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <AppSelect
                   id={retentionId}
-                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+                  className="w-auto min-w-40"
                   value={retention}
-                  onChange={(e) => setRetention(e.target.value)}
-                >
-                  {RETENTION_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setRetention}
+                  options={RETENTION_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                />
                 <Button
                   type="button"
                   variant="outline"

@@ -2218,6 +2218,8 @@ def cmd_save_models(project_root):
     created = [x for x in state.get("created", []) if isinstance(x, str)] if isinstance(state.get("created"), list) else []
     notes = apply_model_targets(project_root, values, applied, created)
     out = {"values": values, "applied": applied}
+    if run_agent_name(state.get("agent")):
+        out["agent"] = run_agent_name(state.get("agent"))  # run.sh가 적어 둔 내 에이전트는 남긴다
     if created:
         out["created"] = created
     if notes:
@@ -2253,6 +2255,103 @@ def cmd_models_report(project_root):
             text += f"({why[note]})"
         parts.append(text)
     print(", ".join(parts))
+    return 0
+
+
+RUN_AGENTS = {"claude": "claude", "claude-code": "claude", "codex": "codex", "agy": "agy", "antigravity": "agy"}
+
+
+def run_agent_name(value):
+    """run.sh가 받는 에이전트 이름(claude·codex·agy). 모르면 빈 값."""
+    return RUN_AGENTS.get(single_line(value).lower(), "") if isinstance(value, str) else ""
+
+
+def build_run_args(project_root, agent, mode, resume_id, extra):
+    """run.sh가 실행할 인자(실행 파일 제외)와 붙인 옵션 목록.
+    mode: "" | continue | resume. 웹 값이 비면 옵션을 붙이지 않는다.
+    agy는 노력치가 붙은 ID 하나를 --model로만 넘긴다(--effort와 섞으면 TUI가 기본 모델로 돈다)."""
+    opts = []
+    if agent == "claude":
+        model, effort = chosen_model(project_root, "claude"), chosen_model(project_root, "claudeEffort")
+        if model:
+            opts += ["--model", model]
+        if effort:
+            opts += ["--effort", effort]
+        head = []
+        if mode == "continue":
+            head = ["--continue"]
+        elif mode == "resume":
+            head = ["--resume"] + ([resume_id] if resume_id else [])
+        return head + opts + list(extra), opts
+    if agent == "codex":
+        model, effort = chosen_model(project_root, "codex"), chosen_model(project_root, "codexEffort")
+        if model:
+            opts += ["-m", model]
+        if effort:
+            opts += ["-c", "model_reasoning_effort=" + json.dumps(effort)]
+        if mode == "continue":
+            return ["resume"] + opts + ["--last"] + list(extra), opts
+        if mode == "resume":
+            return ["resume"] + opts + ([resume_id] if resume_id else []) + list(extra), opts
+        return opts + list(extra), opts
+    if agent == "agy":
+        model = chosen_model(project_root, "antigravity")
+        if model:
+            opts += ["--model", model]
+        head = []
+        if mode == "continue":
+            head = ["--continue"]
+        elif mode == "resume":
+            head = ["--conversation", resume_id] if resume_id else []
+        return head + opts + list(extra), opts
+    return None, []
+
+
+def cmd_run_args(project_root, agent, mode, resume_id, extra):
+    """run.sh용: 첫 칸은 안내 한 줄, 그 뒤는 실행 인자. NUL로 나눠 출력한다."""
+    agent = run_agent_name(agent)
+    args, opts = build_run_args(project_root, agent, mode, resume_id, extra)
+    if args is None:
+        return 2
+    shown = " ".join(opts) if opts else "옵션 없음(모두 내 기본값)"
+    out = [shown] + args
+    # Windows에서 파이프 출력은 로캘 인코딩이라 한글 안내·넘김 인자가 깨질 수 있어, UTF-8 바이트로 직접 쓴다.
+    data = ("\0".join(out) + "\0").encode("utf-8", "surrogateescape")
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.flush()
+    return 0
+
+
+def cmd_run_agent(project_root, local_cfg_path):
+    """에이전트를 고르지 않았을 때: TEAMAI_AGENT → local.json agent → 마지막으로 받은 내 에이전트(models.json)."""
+    cfg = _read_json(local_cfg_path, {})
+    cfg = cfg if isinstance(cfg, dict) else {}
+    for v in (os.environ.get("TEAMAI_AGENT"), cfg.get("agent"), read_models_state(project_root).get("agent")):
+        name = run_agent_name(v) if isinstance(v, str) else ""
+        if name:
+            print(name)
+            return 0
+    return 1
+
+
+def cmd_save_agent(project_root):
+    """GET /api/me 응답에서 내 에이전트를 models.json에 적어 둔다(다음에 서버가 꺼져도 쓴다)."""
+    try:
+        data = json.loads(sys.stdin.read())
+    except Exception:
+        return 1
+    member = data.get("member") if isinstance(data, dict) else None
+    name = run_agent_name(member.get("agent")) if isinstance(member, dict) and isinstance(member.get("agent"), str) else ""
+    if not name:
+        return 1
+    state = read_models_state(project_root)
+    state["agent"] = name
+    try:
+        _write_json_atomic(models_path(project_root), state)
+    except Exception:
+        pass
+    print(name)
     return 0
 
 
@@ -2360,6 +2459,12 @@ def main():
         return cmd_parse(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "pre-edit" and len(sys.argv) >= 3:
         return cmd_pre_edit(sys.argv[2])
+    if sub == "run-args" and len(sys.argv) >= 6:
+        return cmd_run_args(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:])
+    if sub == "run-agent" and len(sys.argv) >= 4:
+        return cmd_run_agent(sys.argv[2], sys.argv[3])
+    if sub == "save-agent" and len(sys.argv) >= 3:
+        return cmd_save_agent(sys.argv[2])
     if sub == "models-report" and len(sys.argv) >= 3:
         return cmd_models_report(sys.argv[2])
     if sub == "save-models" and len(sys.argv) >= 3:

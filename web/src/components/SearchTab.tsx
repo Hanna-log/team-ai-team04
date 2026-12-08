@@ -18,6 +18,7 @@ import type { MeResponse, MemberInfo } from '../types';
 import { EmptyState, ErrorAlert } from './common';
 import { FileChip } from './FileChip';
 import { Highlighted, HitWho, KindTag, hitTitle } from './SearchHitParts';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -30,9 +31,6 @@ interface SearchTabProps {
   onOpenSession: (sessionPk: string) => void;
   onOpenCard: (cardNumber: number) => void;
 }
-
-const SELECT_CLASS =
-  'h-8 w-full min-w-0 rounded-md border border-input bg-card px-2 text-base text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none';
 
 /** 검색 화면(팀 기록 › 검색). 상태는 주소(`?tab=search&q=…`)에 담아 링크로 나눌 수 있다. */
 export function SearchTab({ me, accessKey, members, initial, onOpenSession, onOpenCard }: SearchTabProps) {
@@ -190,16 +188,13 @@ export function SearchTab({ me, accessKey, members, initial, onOpenSession, onOp
           </label>
           <label className="flex flex-col gap-1 text-sm text-foreground-2">
             사람
-            <select aria-label="사람" value={state.member} onChange={(e) => update({ member: e.target.value })} className={SELECT_CLASS}>
-              <option value="">모든 팀원</option>
-              {/* 고르는 후보는 지금 팀원만(ui/02 나간 팀원 규칙). 링크로 나간 팀원이 이미 골라져 왔으면 그 한 명은 표시와 함께 남긴다. */}
-              {members.filter((m) => !m.removedAt || m.id === state.member).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                  {m.removedAt ? ' (나간 팀원)' : ''}
-                </option>
-              ))}
-            </select>
+            {/* 고르는 후보는 지금 팀원만(ui/02 나간 팀원 규칙). 링크로 나간 팀원이 이미 골라져 왔으면 그 한 명은 표시와 함께 남긴다. */}
+            <AppSelect aria-label="사람" value={state.member} onValueChange={(v) => update({ member: v })}
+              options={[
+                { value: '', label: '모든 팀원' },
+                ...members.filter((m) => !m.removedAt || m.id === state.member)
+                  .map((m) => ({ value: m.id, label: m.removedAt ? `${m.name} (나간 팀원)` : m.name })),
+              ]} />
           </label>
           <label className="flex flex-col gap-1 text-sm text-foreground-2">
             부터

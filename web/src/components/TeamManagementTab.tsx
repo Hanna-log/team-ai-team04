@@ -11,6 +11,7 @@ import { MyModelsCard } from './MyModelsCard';
 import { CommandLine, EmptyState, ErrorAlert, HelpLink, KitOutdatedBadge, LeftBadge, Mono, SecretBox } from './common';
 import { TeamDataCard } from './TeamDataCard';
 import { currentKeyFileSetupCommand, downloadKeyFile, keyFileName, keyFilePaths } from '../setupCommand';
+import { AppSelect } from '@/components/ui/app-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -318,19 +319,15 @@ export function TeamManagementTab({
                       </TableCell>
                       <TableCell>
                         {isTeamAdmin ? (
-                          <select
+                          <AppSelect
                             aria-label={`${m.name} 에이전트`}
-                            className="h-7 rounded-lg border border-input bg-transparent px-2 text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+                            size="sm"
+                            className="w-auto min-w-36"
                             value={m.agent}
                             disabled={busyMemberId === m.id}
-                            onChange={(e) => void handleChangeAgent(m, e.target.value as AgentType)}
-                          >
-                            {AGENT_CHOICES.map((c) => (
-                              <option key={c.value} value={c.value}>
-                                {c.value === 'none' ? agentLabel('none') : c.label}
-                              </option>
-                            ))}
-                          </select>
+                            onValueChange={(v) => void handleChangeAgent(m, v as AgentType)}
+                            options={AGENT_CHOICES.map((c) => ({ value: c.value, label: c.value === 'none' ? agentLabel('none') : c.label }))}
+                          />
                         ) : (
                           <Badge variant="outline">{agentLabel(m.agent)}</Badge>
                         )}
@@ -422,18 +419,12 @@ export function TeamManagementTab({
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="member-agent">사용 에이전트</Label>
-                    <select
+                    <AppSelect
                       id="member-agent"
-                      className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
                       value={agent}
-                      onChange={(e) => setAgent(e.target.value as AgentType)}
-                    >
-                      {AGENT_CHOICES.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(v) => setAgent(v as AgentType)}
+                      options={AGENT_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+                    />
                     {agent === 'none' && (
                       <p className="text-sm text-muted-foreground">
                         AI 세션 대신 IntelliJ 편집과 Git 커밋으로 &lsquo;지금 작업 중&rsquo;·겹침에 보여요. 키는 똑같이 발급해요.

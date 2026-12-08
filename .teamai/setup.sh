@@ -111,7 +111,7 @@ fi
 check_kit_files() {
   CRLF_FILES=""
   NOEXEC_FILES=""
-  for f in "$TEAMAI_DIR"/setup.sh "$TEAMAI_DIR"/hooks/*.sh "$TEAMAI_DIR"/githooks/*; do
+  for f in "$TEAMAI_DIR"/setup.sh "$TEAMAI_DIR"/run.sh "$TEAMAI_DIR"/hooks/*.sh "$TEAMAI_DIR"/githooks/*; do
     [ -f "$f" ] || continue
     if grep -q $'\r' "$f" 2>/dev/null; then CRLF_FILES="$CRLF_FILES ${f#"$ROOT"/}"; fi
     case "$f" in

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GettingStartedTab } from './GettingStartedTab';
 import type { MeResponse } from '../types';
@@ -26,6 +26,9 @@ describe('시작하기 설정 명령 안내', () => {
     expect(keyCommand.closest('details')).not.toBeNull();
     expect(screen.getByText(/셸 기록에 남을 수 있어 키 파일 방식을 권합니다/)).toBeInTheDocument();
     expect(screen.getByText(/설치가 끝나면 받은 키 파일은 지우세요/)).toBeInTheDocument();
+    const session = screen.getByRole('region', { name: '내 세션 시작 명령' });
+    expect(within(session).getByText('bash .teamai/run.sh')).toBeInTheDocument();
+    expect(within(session).getByText('bash .teamai/run.sh --continue')).toBeInTheDocument();
   });
 
   it('팀 키 화면에서는 작업 저장소 루트 한 줄 키트 설치 명령을 보여 준다', () => {

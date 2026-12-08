@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import type { GitHubIssue, GitHubIssueSettings, WorkCard } from '../types';
 import { ErrorAlert } from './common';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -136,13 +137,11 @@ function IssueForm({ teamId, accessKey, cards, onConnected }: Props) {
             </label>
           ))}
           <Label htmlFor="github-issue-card">연결할 작업 카드</Label>
-          <select id="github-issue-card" className="rounded-lg border border-input bg-background p-1.5"
-            value={cardId} onChange={(event) => setCardId(event.target.value)}>
-            <option value="">새 작업 카드로 가져오기</option>
-            {cards.filter((card) => !card.githubIssue).map((card) => (
-              <option key={card.id} value={card.id}>#{card.number} {card.title}</option>
-            ))}
-          </select>
+          <AppSelect id="github-issue-card" value={cardId} onValueChange={setCardId}
+            options={[
+              { value: '', label: '새 작업 카드로 가져오기' },
+              ...cards.filter((card) => !card.githubIssue).map((card) => ({ value: card.id, label: `#${card.number} ${card.title}` })),
+            ]} />
           <Button type="button" className="self-start" disabled={!selected || busy} onClick={() => void connect()}>
             {cardId ? '기존 카드에 연결' : '작업 카드로 가져오기'}
           </Button>

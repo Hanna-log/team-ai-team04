@@ -32,6 +32,7 @@ OUT="$(bash "$KIT/scripts/install-kit.sh" "$R1" 2>&1)"
 check "훅 복사" '[ -x "$R1/.teamai/hooks/send.sh" ] && [ -f "$R1/.teamai/hooks/lib.py" ]'
 check "githooks 복사" '[ -x "$R1/.teamai/githooks/post-commit" ]'
 check "setup.sh 복사" '[ -f "$R1/.teamai/setup.sh" ]'
+check "run.sh 복사(실행 권한 포함)" '[ -x "$R1/.teamai/run.sh" ]'
 check "규칙 예시 복사" '[ -f "$R1/.teamai/rules.json" ]'
 check "시험 폴더는 안 복사" '[ ! -e "$R1/.teamai/hooks/tests" ]'
 check "에이전트 설정" '[ -f "$R1/.claude/settings.json" ] && [ -f "$R1/.codex/hooks.json" ] && [ -f "$R1/.agents/hooks.json" ]'
@@ -308,6 +309,7 @@ bash "$KIT/scripts/package-kit.sh" "$PKG_OUT"
 check "패키징 출력 파일 3종" '[ -s "$PKG_OUT/teamai-kit.tar.gz" ] && [ -s "$PKG_OUT/teamai-kit.tar.gz.sha256" ] && [ -x "$PKG_OUT/install-kit.sh" ]'
 check "패키징 체크섬 유효" '(cd "$PKG_OUT" && shasum -a 256 -c teamai-kit.tar.gz.sha256 >/dev/null)'
 check "패키징에 테스트·로컬 비밀 없음" '! tar -tzf "$PKG_OUT/teamai-kit.tar.gz" | grep -qE "hooks/tests/|\\.teamai/key$|\\.teamai/local\\.json$|outbox"'
+check "패키징에 run.sh 포함" 'tar -tzf "$PKG_OUT/teamai-kit.tar.gz" | grep -q "teamai/run.sh$"'
 
 DL_PORTFILE="$WORK/dl_port"
 python3 - "$PKG_OUT" "$DL_PORTFILE" <<'PY' &

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import type { DigestSetting } from '../types';
 import { ErrorAlert, HelpLink, Mono, SuccessAlert } from './common';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -100,18 +101,13 @@ export function DigestSettingsCard({ teamId, teamKey }: { teamId: string; teamKe
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2">
               <Label htmlFor="digest-hour">보내는 시각</Label>
-              <select
+              <AppSelect
                 id="digest-hour"
-                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                value={sendHour}
-                onChange={(e) => setSendHour(Number(e.target.value))}
-              >
-                {HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}:00
-                  </option>
-                ))}
-              </select>
+                className="w-28"
+                value={String(sendHour)}
+                onValueChange={(v) => setSendHour(Number(v))}
+                options={HOURS.map((h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))}
+              />
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />

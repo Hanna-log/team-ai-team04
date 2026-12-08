@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { optionNames } from '../test/select';
 import { TeamManagementTab } from './TeamManagementTab';
 import { TeamTimelineTab } from './TeamTimelineTab';
 import { PlanBoardTab } from './PlanBoardTab';
@@ -97,8 +98,8 @@ describe('팀원 내보내기 (team/01)', () => {
     );
     render(<PlanBoardTab me={me} accessKey="" members={[yejun, seo]} />);
     expect(await screen.findByText(/박서연\(나간 팀원\) → \(없음\)/)).toBeInTheDocument();
-    const select = screen.getByRole('combobox', { name: '로그인 담당자' });
-    expect(within(select).queryByText('박서연')).toBeNull();
-    expect(within(select).getByText('김예준')).toBeInTheDocument();
+    const names = await optionNames(screen.getByRole('combobox', { name: '로그인 담당자' }));
+    expect(names).not.toContain('박서연');
+    expect(names).toContain('김예준');
   });
 });

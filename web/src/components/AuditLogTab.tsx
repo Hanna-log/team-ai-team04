@@ -3,6 +3,7 @@ import { api, ApiError } from '../api';
 import { formatDateTime } from '../format';
 import type { AuditAction, AuditEntry, MeResponse } from '../types';
 import { EmptyState, ErrorAlert, Mono } from './common';
+import { AppSelect } from '@/components/ui/app-select';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 /** 감사 기록 종류 표시 이름(서버 `AuditLog.Action` 순서). */
@@ -88,19 +89,13 @@ export function AuditLogTab({ me, accessKey }: AuditLogTabProps) {
           <label htmlFor={filterId} className="text-sm text-foreground-2">
             종류
           </label>
-          <select
+          <AppSelect
             id={filterId}
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30"
+            className="w-auto min-w-44"
             value={filter}
-            onChange={(e) => setFilter(e.target.value as AuditAction | '')}
-          >
-            <option value="">전체</option>
-            {ACTIONS.map((a) => (
-              <option key={a} value={a}>
-                {AUDIT_ACTION_LABELS[a]}
-              </option>
-            ))}
-          </select>
+            onValueChange={(v) => setFilter(v as AuditAction | '')}
+            options={[{ value: '', label: '전체' }, ...ACTIONS.map((a) => ({ value: a, label: AUDIT_ACTION_LABELS[a] }))]}
+          />
         </div>
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {entries === null ? (

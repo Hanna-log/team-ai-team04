@@ -26,6 +26,7 @@ import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
 import { GitHubIssuePicker } from './GitHubIssuePicker';
 import { CardThreadPanel } from './CardThreadPanel';
+import { AppSelect } from '@/components/ui/app-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -255,19 +256,12 @@ export function PlanBoardTab({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="card-assignee">담당자</Label>
-              <select
+              <AppSelect
                 id="card-assignee"
                 value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-                className={SELECT_CLASS}
-              >
-                <option value="">담당자 없음</option>
-                {current.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · {agentLabel(m.agent)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setAssigneeId}
+                options={[{ value: '', label: '담당자 없음' }, ...current.map((m) => ({ value: m.id, label: `${m.name} · ${agentLabel(m.agent)}` }))]}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="card-due">마감일</Label>
@@ -494,7 +488,7 @@ function BoardCard({
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
-  const startCommand = `TEAMAI_CARD=${card.id} claude`;
+  const startCommand = `bash .teamai/run.sh --card ${card.id}`;
   const copied = copiedKey === card.id;
   const branch = card.number ? branchName(card.number, card.title) : null;
   const branchKey = `${card.id}:branch`;
@@ -603,22 +597,18 @@ function BoardCard({
           <User aria-hidden="true" className="size-3" />
           <dt className="sr-only">담당자</dt>
           <dd className="min-w-0 flex-1">
-            {issue ? (issue.assignees.join(', ') || 'GitHub 담당자 없음') : <select
+            {issue ? (issue.assignees.join(', ') || 'GitHub 담당자 없음') : <AppSelect
               aria-label={`${card.title} 담당자`}
+              size="sm"
+              className="text-xs"
               value={card.assignee?.memberId ?? ''}
               disabled={busy}
-              onChange={(e) => onAssign(e.target.value || null)}
-              className={cn(SELECT_CLASS, 'h-7 text-xs')}
-            >
-              <option value="" disabled={card.status === 'IN_PROGRESS'}>
-                담당자 없음
-              </option>
-              {currentMembers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>}
+              onValueChange={(v) => onAssign(v || null)}
+              options={[
+                { value: '', label: '담당자 없음', disabled: card.status === 'IN_PROGRESS' },
+                ...currentMembers.map((m) => ({ value: m.id, label: m.name })),
+              ]}
+            />}
           </dd>
         </div>
         {card.dueDate && (

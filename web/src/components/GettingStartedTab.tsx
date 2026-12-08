@@ -5,6 +5,7 @@ import { formatDateTime } from '../format';
 import { currentKeyFileSetupCommand, currentKitInstallCommand, currentSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MeResponse, MemberInfo, RecordStatus } from '../types';
 import { CommandLine, ErrorAlert, HelpLink, Mono } from './common';
+import { SessionCommands } from './SessionCommands';
 import { MemberConnectionList } from './MemberConnectionList';
 import { SignalNotice } from './SignalNotice';
 import { Button } from '@/components/ui/button';
@@ -166,6 +167,7 @@ export function GettingStartedTab({ me, members, onOpenTeam, onOpenCheck }: {
                   <p>키 파일과 기록 키는 개인 대화에서만 다루고 커밋하거나 화면을 공유할 때 가립니다.</p>
                   {windows && <p>명령을 못 찾으면 Git Bash와 Python 3을 확인합니다. CRLF 오류가 나오면 작업 파일을 보관하고 팀장에게 LF로 받은 키트가 필요하다고 알려 주세요.</p>}
                   {usesAi && <p>저장소 최상위에서 평소 쓰는 AI를 엽니다. Codex는 처음 한 번 <Mono>/hooks</Mono>에서 훅을 신뢰하고, Antigravity는 <Mono>/hooks</Mono>에서 team-ai 훅을 확인합니다.</p>}
+                  {usesAi && <SessionCommands />}
                 </li>
                 <li>
                   <strong>진단과 첫 기록 확인</strong>

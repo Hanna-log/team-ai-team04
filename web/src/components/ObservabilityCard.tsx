@@ -2,13 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { ObservabilitySettings, ObservabilityView } from '../types';
 import { EmptyState, ErrorAlert, SecretBox } from './common';
+import { AppSelect } from '@/components/ui/app-select';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
-const selectStyle = 'h-8 rounded-lg border border-input bg-transparent px-2.5 focus-visible:ring-3 focus-visible:ring-ring/50';
 
 export function ObservabilityCard({ teamId, accessKey, canManage }: {
   teamId: string;
@@ -68,25 +68,27 @@ export function ObservabilityCard({ teamId, accessKey, canManage }: {
           <form className="flex flex-wrap items-end gap-3" onSubmit={save}>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="observe-mode">관측 모드</Label>
-              <select id="observe-mode" className={selectStyle} value={draft.mode} disabled={busy}
-                onChange={(e) => {
-                  const mode = e.target.value as ObservabilitySettings['mode'];
+              <AppSelect id="observe-mode" className="w-44" value={draft.mode} disabled={busy}
+                onValueChange={(v) => {
+                  const mode = v as ObservabilitySettings['mode'];
                   setDraft(mode === 'EXTERNAL' ? { mode, provider: 'GRAFANA', dashboardUrl: '' } : { mode });
-                }}>
-                <option value="OFF">끔</option>
-                <option value="BASIC">기본 제공</option>
-                <option value="EXTERNAL">자체 도구 연결</option>
-              </select>
+                }}
+                options={[
+                  { value: 'OFF', label: '끔' },
+                  { value: 'BASIC', label: '기본 제공' },
+                  { value: 'EXTERNAL', label: '자체 도구 연결' },
+                ]} />
             </div>
             {draft.mode === 'EXTERNAL' && (
               <>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="observe-provider">도구</Label>
-                  <select id="observe-provider" className={selectStyle} value={draft.provider ?? "GRAFANA"} disabled={busy}
-                    onChange={(e) => setDraft({ ...draft, provider: e.target.value as ObservabilitySettings['provider'] })}>
-                    <option value="GRAFANA">Grafana</option>
-                    <option value="DATADOG">Datadog</option>
-                  </select>
+                  <AppSelect id="observe-provider" className="w-36" value={draft.provider ?? 'GRAFANA'} disabled={busy}
+                    onValueChange={(v) => setDraft({ ...draft, provider: v as ObservabilitySettings['provider'] })}
+                    options={[
+                      { value: 'GRAFANA', label: 'Grafana' },
+                      { value: 'DATADOG', label: 'Datadog' },
+                    ]} />
                 </div>
                 <div className="flex min-w-48 grow flex-col gap-1.5">
                   <Label htmlFor="observe-url">대시보드 HTTPS 주소</Label>

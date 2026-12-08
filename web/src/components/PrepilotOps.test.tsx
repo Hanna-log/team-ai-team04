@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption } from '../test/select';
 import { ApiError } from '../api';
 import { AuditLogTab } from './AuditLogTab';
 import { ConnectScreen } from './ConnectScreen';
@@ -111,7 +112,7 @@ describe('감사 기록 화면 (ops/01)', () => {
     expect(items[1]).toHaveTextContent('원문 공유 바꿈');
     expect(items[1]).toHaveTextContent('누가: 박서연');
 
-    fireEvent.change(screen.getByLabelText('종류'), { target: { value: 'KEY_ISSUED' } });
+    await chooseOption(screen.getByRole('combobox', { name: '종류' }), '기록 키 발급');
     await waitFor(() => expect(within(screen.getByRole('list', { name: '감사 기록 목록' })).getAllByRole('listitem')).toHaveLength(1));
     expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/teams/t1/audit?action=KEY_ISSUED')).toBe(true);
   });
@@ -149,7 +150,7 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
     render(<TeamDataCard team={team} accessKey="" />);
     const select = await screen.findByRole('combobox', { name: '원문 보존 기간' });
     await waitFor(() => expect(screen.getByRole('button', { name: '저장' })).toBeDisabled());
-    fireEvent.change(select, { target: { value: '90' } });
+    await chooseOption(select, '90일');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(await screen.findByText(/90일 동안 보관해요/)).toBeInTheDocument();
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!;

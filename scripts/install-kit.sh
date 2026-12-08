@@ -55,7 +55,7 @@ copy_file() { # $1 = 저장소 기준 경로
 
 # 1) 훅 스크립트와 git 훅, 팀원 설정 명령
 # .teamai/VERSION은 키트 버전(훅이 이벤트에 싣고, 서버가 옛 키트면 '키트 갱신 필요'를 보여 준다).
-for f in "$KIT"/.teamai/hooks/*.sh "$KIT"/.teamai/hooks/*.py "$KIT"/.teamai/githooks/* "$KIT/.teamai/setup.sh" "$KIT/.teamai/VERSION"; do
+for f in "$KIT"/.teamai/hooks/*.sh "$KIT"/.teamai/hooks/*.py "$KIT"/.teamai/githooks/* "$KIT/.teamai/setup.sh" "$KIT/.teamai/run.sh" "$KIT/.teamai/VERSION"; do
   [ -f "$f" ] || continue
   copy_file "${f#"$KIT"/}"
 done
@@ -151,6 +151,7 @@ if [ "$GI_TOUCHED" = 1 ]; then echo ".gitignore" >> "$CHANGED_LIST"; fi
 
 # 5) .gitattributes: Windows 팀원이 받아도 키트 셸 파일 줄 끝이 LF로 남게 한다.
 ATTRS=".teamai/setup.sh text eol=lf
+.teamai/run.sh text eol=lf
 .teamai/hooks/*.sh text eol=lf
 .teamai/hooks/*.py text eol=lf
 .teamai/githooks/* text eol=lf"
@@ -179,7 +180,7 @@ if [ -d "$BACKUP_DIR" ]; then
 fi
 echo
 echo "커밋할 것 (스크립트는 커밋하지 않아요):"
-echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
+echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
 echo "  git commit -m \"chore: team-ai 키트 넣기\""
 echo
 echo "팀원에게: 웹 팀·키 관리에서 키를 발급하면 나오는 명령을 저장소 맨 위에서 실행하게 하세요."

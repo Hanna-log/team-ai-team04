@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { chooseOption } from '../test/select';
 import { ObservabilityCard } from './ObservabilityCard';
 
 afterEach(() => {
@@ -29,7 +30,7 @@ it('팀장이 기본 제공을 고르고 저장하면 빈 구간을 표시한다
     return new Response(JSON.stringify({ enabled: true, settings: { mode }, keyActive: false, points: [] }));
   });
   render(<ObservabilityCard teamId="t1" accessKey="" canManage />);
-  fireEvent.change(await screen.findByLabelText('관측 모드'), { target: { value: 'BASIC' } });
+  await chooseOption(await screen.findByRole('combobox', { name: '관측 모드' }), '기본 제공');
   fireEvent.click(screen.getByRole('button', { name: '관측 설정 저장' }));
   expect(await screen.findByText('최근 1시간에 수집된 구간이 없습니다.')).toBeInTheDocument();
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true);

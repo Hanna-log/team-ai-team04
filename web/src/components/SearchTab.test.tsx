@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption, optionNames, selectedText } from '../test/select';
 import { SearchTab } from './SearchTab';
 import { EMPTY_SEARCH, type SearchHit, type SearchState } from '../search';
 import type { MeResponse, MemberInfo } from '../types';
@@ -109,8 +110,8 @@ describe('기록 검색 화면', () => {
 
     fireEvent.change(screen.getByRole('textbox', { name: '파일' }), { target: { value: 'src/auth/**' } });
     // 사람 후보는 지금 팀원만(ui/02 나간 팀원 규칙)
-    expect(screen.queryByRole('option', { name: '서준 (나간 팀원)' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: '사람' }), { target: { value: 'm1' } });
+    expect(await optionNames(screen.getByRole('combobox', { name: '사람' }))).not.toContain('서준 (나간 팀원)');
+    await chooseOption(screen.getByRole('combobox', { name: '사람' }), '김예준');
     fireEvent.click(within(screen.getByRole('group', { name: '종류' })).getByRole('button', { name: '카드 대화' }));
     fireEvent.click(within(screen.getByRole('group', { name: '종류' })).getByRole('button', { name: '인수인계' }));
     fireEvent.change(screen.getByLabelText('부터'), { target: { value: '2026-11-24' } });
@@ -135,8 +136,8 @@ describe('기록 검색 화면', () => {
     renderTab({ ...EMPTY_SEARCH, member: 'm2' });
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastUrl().searchParams.get('member')).toBe('m2');
-    expect(screen.getByRole('combobox', { name: '사람' })).toHaveValue('m2');
-    expect(screen.getByRole('option', { name: '서준 (나간 팀원)' })).toBeInTheDocument();
+    expect(selectedText(screen.getByRole('combobox', { name: '사람' }))).toBe('서준 (나간 팀원)');
+    expect(await optionNames(screen.getByRole('combobox', { name: '사람' }))).toContain('서준 (나간 팀원)');
   });
 
   it('맞는 기록이 없으면 빈 결과 안내를 보인다', async () => {
