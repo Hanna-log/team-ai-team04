@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import dev.teamai.team.AgentModelOptions;
 import dev.teamai.team.AgentModels;
 import dev.teamai.team.Caller;
 import dev.teamai.team.MemberInfo;
@@ -96,6 +97,14 @@ class TeamController {
 	@GetMapping("/api/me/models")
 	AgentModels models(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return teams.ownModels(teams.resolve(auth));
+	}
+
+	/** 내 설정 드롭다운의 AI별 모델·노력치 허용 목록(서버 고정 목록). 어느 키로든 읽을 수 있다. */
+	@GetMapping("/api/agent-model-options")
+	AgentModelOptions.Catalog modelOptions(
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		teams.resolve(auth);
+		return AgentModelOptions.CATALOG;
 	}
 
 	/** 내 AI별 작업 모델 바꾸기(기록 키 전용). 비운 칸은 '내 기본값 따름'. */

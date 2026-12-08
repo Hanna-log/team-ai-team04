@@ -56,6 +56,13 @@ public class Member {
 	@Column(name = "agy_model")
 	private String agyModel;
 
+	/** 웹 내 설정에서 고른 노력치(Claude Code effortLevel, Codex model_reasoning_effort). */
+	@Column(name = "claude_effort")
+	private String claudeEffort;
+
+	@Column(name = "codex_effort")
+	private String codexEffort;
+
 	protected Member() {
 	}
 
@@ -71,9 +78,20 @@ public class Member {
 		return agyModel;
 	}
 
-	public void changeModels(String claudeModel, String codexModel, String agyModel) {
+	public String getClaudeEffort() {
+		return claudeEffort;
+	}
+
+	public String getCodexEffort() {
+		return codexEffort;
+	}
+
+	public void changeModels(String claudeModel, String claudeEffort, String codexModel, String codexEffort,
+			String agyModel) {
 		this.claudeModel = claudeModel;
+		this.claudeEffort = claudeEffort;
 		this.codexModel = codexModel;
+		this.codexEffort = codexEffort;
 		this.agyModel = agyModel;
 	}
 

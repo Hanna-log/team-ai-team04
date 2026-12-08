@@ -4,6 +4,7 @@ import type {
   RuleApproval,
   RulesOverview,
   RuleVersion,
+  AgentModelCatalog,
   AgentModels,
   AlertSetting,
   AuditAction,
@@ -354,6 +355,9 @@ export const api = {
   },
   saveMyDiscordId(discordUserId: string | null, memberKey: string): Promise<MemberInfo> {
     return request<MemberInfo>('/api/me/discord', { method: 'PUT', body: JSON.stringify({ discordUserId }) }, memberKey);
+  },
+  getModelOptions(key: string): Promise<AgentModelCatalog> {
+    return request<AgentModelCatalog>('/api/agent-model-options', { method: 'GET' }, key);
   },
   getMyModels(memberKey: string): Promise<AgentModels> {
     return request<AgentModels>('/api/me/models', { method: 'GET' }, memberKey);

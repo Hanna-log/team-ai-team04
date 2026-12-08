@@ -93,7 +93,7 @@ git -C "$R" add -f "$CODEX" && git -C "$R" -c user.email=t@t -c user.name=t comm
 save "$R" '{"codex":"gpt-test-1"}'
 check "커밋된 .codex/config.toml은 건드리지 않음" "$([ -z "$(git -C "$R" status --porcelain)" ] && echo 1)"
 check "커밋됨 메모·요약용 값은 저장" "$(jq_ 'd["notes"]["codex"]=="tracked" and d["values"]["codex"]=="gpt-test-1"' "$R/.teamai/models.json")"
-check "setup 안내 문구" "$(python3 "$LIB" models-report "$R" | grep -q 'Codex gpt-test-1(커밋된 파일이라 건드리지 않음)' && echo 1)"
+check "setup 안내 문구" "$(python3 "$LIB" models-report "$R" | grep -q 'Codex gpt-test-1·노력치 내 기본값(커밋된 파일이라 건드리지 않음)' && echo 1)"
 
 # ---- Codex: .codex/config.toml ----
 R="$TMP/codex"; new_repo "$R"; mkdir -p "$R/.codex"
@@ -125,6 +125,45 @@ check "Codex: 직접 넣은 줄 → 웹 값" "$([ "$(head -n1 "$R/$CODEX")" = 'm
 save "$R" '{"codex":""}'
 check "Codex: 비우면 직접 넣었던 값" "$([ "$(head -n1 "$R/$CODEX")" = 'model = "my-own"' ] && [ "$(tail -n1 "$R/$CODEX")" = 'y = 1' ] && echo 1)"
 
+# ---- 노력치: 모델과 같은 규칙(웹 우선, 비우면 아무것도 안 씀, team-ai 값만 지움) ----
+R="$TMP/effort"; new_repo "$R"; mkdir -p "$R/.claude" "$R/.codex"
+printf '{"permissions":{"allow":["Read"]},"effortLevel":"low"}\n' > "$R/$SETTINGS"
+printf 'approval_policy = "never"\n[x]\ny = 1\n' > "$R/$CODEX"
+cp "$R/$CODEX" "$TMP/effort-orig.toml"
+save "$R" '{"claudeCode":null,"claudeCodeEffort":null,"codex":null,"codexEffort":null}'
+check "노력치 비움 → 직접 넣은 effortLevel 그대로" "$(jq_ 'd["effortLevel"]=="low" and "model" not in d' "$R/$SETTINGS")"
+check "노력치 비움 → config.toml 그대로" "$(cmp -s "$R/$CODEX" "$TMP/effort-orig.toml" && echo 1)"
+save "$R" '{"claudeCode":"opus","claudeCodeEffort":"xhigh","codex":"gpt-6-luna","codexEffort":"max"}'
+check "Claude effortLevel·model 함께, 다른 키 보존" "$(jq_ 'd=={"permissions":{"allow":["Read"]},"effortLevel":"xhigh","model":"opus"}' "$R/$SETTINGS")"
+check "Codex 맨 위 model_reasoning_effort·model" "$(grep -qx 'model_reasoning_effort = "max"' "$R/$CODEX" && grep -qx 'model = "gpt-6-luna"' "$R/$CODEX" && [ "$(tail -n 3 "$R/$CODEX")" = "$(cat "$TMP/effort-orig.toml")" ] && echo 1)"
+if python3 -c 'import tomllib' 2>/dev/null; then
+  check "Codex: TOML로 읽힘(맨 위 키)" "$(python3 -c 'import tomllib,sys; d=tomllib.load(open(sys.argv[1],"rb")); print(1 if d["model_reasoning_effort"]=="max" and d["model"]=="gpt-6-luna" and d["x"]=={"y":1} else 0)' "$R/$CODEX")"
+fi
+# 손으로 바꿔도 웹 값이 있으면 다음 반영 때 웹 값으로 맞춘다(웹 우선).
+python3 - "$R/$SETTINGS" <<'PY2'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["effortLevel"] = "medium"; json.dump(d, open(p, "w"), indent=2)
+PY2
+save "$R" '{"claudeCode":"opus","claudeCodeEffort":"xhigh","codex":"gpt-6-luna","codexEffort":"max"}'
+check "웹 값이 있으면 손으로 바꾼 노력치를 덮어씀" "$(jq_ 'd["effortLevel"]=="xhigh"' "$R/$SETTINGS")"
+save "$R" '{"claudeCode":"opus","claudeCodeEffort":null,"codex":"gpt-6-luna","codexEffort":null}'
+# 덮어쓴 손 값(medium)이 팀원의 마지막 값이라 비우면 그 값으로 되돌린다.
+check "노력치만 비우면 팀원의 마지막 effortLevel로 되돌리고 model은 그대로" "$(jq_ 'd["effortLevel"]=="medium" and d["model"]=="opus"' "$R/$SETTINGS")"
+check "Codex 노력치만 비우면 그 줄만 지움" "$(! grep -q model_reasoning_effort "$R/$CODEX" && grep -qx 'model = "gpt-6-luna"' "$R/$CODEX" && echo 1)"
+save "$R" '{}'
+check "모두 비우면 team-ai 값만 빠짐" "$(cmp -s "$R/$CODEX" "$TMP/effort-orig.toml" && jq_ 'd=={"permissions":{"allow":["Read"]},"effortLevel":"medium"}' "$R/$SETTINGS")"
+
+# 노력치만 골라 새 파일을 만들고, 모델을 더했다가 모두 비우면 만든 파일을 지운다.
+R="$TMP/effort-fresh"; new_repo "$R"
+save "$R" '{"claudeCodeEffort":"high","codexEffort":"low"}'
+check "노력치만 → 새 파일에 그 키만" "$(jq_ 'd=={"effortLevel":"high"}' "$R/$SETTINGS")"
+save "$R" '{"claudeCode":"sonnet","claudeCodeEffort":"high","codex":"gpt-6-sol","codexEffort":"low"}'
+save "$R" '{}'
+check "모두 비우면 team-ai가 만든 파일 지움" "$([ ! -e "$R/$SETTINGS" ] && [ ! -e "$R/$CODEX" ] && echo 1)"
+check "git status 깨끗" "$([ -z "$(git -C "$R" status --porcelain)" ] && echo 1)"
+save "$R" '{"claudeCodeEffort":"High; rm"}'
+check "모양이 틀린 노력치는 비움으로 봄" "$([ ! -e "$R/$SETTINGS" ] && echo 1)"
+
 # ---- 틀린 응답은 아무것도 바꾸지 않는다 ----
 R="$TMP/bad"; new_repo "$R"
 save "$R" '{"claudeCode":"sonnet"}'
@@ -152,18 +191,20 @@ has_pair() { python3 -c 'import sys; a=open(sys.argv[1]).read().split("\n"); pri
 
 R="$TMP/sum"; new_repo "$R"
 python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
-check "Claude 요약: 비우면 --model 없음" "$(grep -qx -- '--model' "$FAKE_ARGS" || echo 1)"
+check "Claude 요약: 비우면 --model·--effort 없음" "$( { grep -qx -- '--model' "$FAKE_ARGS" || grep -qx -- '--effort' "$FAKE_ARGS"; } || echo 1)"
 python3 "$LIB" summarize-codex "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
-check "Codex 요약: 비우면 -m 없음" "$(grep -qx -- '-m' "$FAKE_ARGS" || echo 1)"
+check "Codex 요약: 비우면 -m·-c 없음" "$( { grep -qx -- '-m' "$FAKE_ARGS" || grep -qx -- '-c' "$FAKE_ARGS"; } || echo 1)"
 python3 "$LIB" summarize-agy "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "agy 요약: 비우면 --model 없음" "$(grep -qx -- '--model' "$FAKE_ARGS" || echo 1)"
 
-save "$R" '{"claudeCode":"sonnet","codex":"gpt-test-4","antigravity":"gemini-test-low"}'
+save "$R" '{"claudeCode":"sonnet","claudeCodeEffort":"high","codex":"gpt-test-4","codexEffort":"xhigh","antigravity":"gemini-test-low"}'
 OUT="$(python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R")"
 check "Claude 요약: --model sonnet" "$(has_pair --model sonnet)"
+check "Claude 요약: --effort high" "$(has_pair --effort high)"
 check "Claude 요약: 결과는 그대로" "$(printf '%s' "$OUT" | grep -q '로그인 고침' && echo 1)"
 python3 "$LIB" summarize-codex "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "Codex 요약: -m gpt-test-4" "$(has_pair -m gpt-test-4)"
+check "Codex 요약: -c model_reasoning_effort" "$(has_pair -c 'model_reasoning_effort="xhigh"')"
 python3 "$LIB" summarize-agy "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "agy 요약: 웹 값 --model" "$(has_pair --model gemini-test-low)"
 printf '{"summaryModel":"gemini-local"}' > "$R/.teamai/local.json"

@@ -592,7 +592,8 @@ public class TeamService {
 	public AgentModels ownModels(Caller caller) {
 		caller.requireMemberKey();
 		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
-		return new AgentModels(member.getClaudeModel(), member.getCodexModel(), member.getAgyModel());
+		return new AgentModels(member.getClaudeModel(), member.getClaudeEffort(), member.getCodexModel(),
+				member.getCodexEffort(), member.getAgyModel());
 	}
 
 	/** 기록 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
@@ -601,7 +602,8 @@ public class TeamService {
 		caller.requireMemberKey();
 		AgentModels models = (requested == null ? AgentModels.EMPTY : requested).normalized();
 		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
-		member.changeModels(models.claudeCode(), models.codex(), models.antigravity());
+		member.changeModels(models.claudeCode(), models.claudeCodeEffort(), models.codex(), models.codexEffort(),
+				models.antigravity());
 		return models;
 	}
 

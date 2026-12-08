@@ -1545,9 +1545,12 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
 
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    # 웹 내 설정에서 고른 Claude 모델이 있을 때만 붙인다(없으면 팀원 기본값).
+    # 웹 내 설정에서 고른 Claude 모델·노력치가 있을 때만 붙인다(없으면 팀원 기본값).
     model = chosen_model(project_root, "claude")
     model_args = ["--model", model] if model else []
+    effort = chosen_model(project_root, "claudeEffort")
+    if effort:
+        model_args += ["--effort", effort]
 
     try:
         proc = subprocess.run(
@@ -1612,9 +1615,12 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
         return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    # 웹 내 설정에서 고른 Codex 모델이 있을 때만 붙인다(없으면 팀원 기본값).
+    # 웹 내 설정에서 고른 Codex 모델·노력치가 있을 때만 붙인다(없으면 팀원 기본값).
     model = chosen_model(project_root, "codex")
     model_args = ["-m", model] if model else []
+    effort = chosen_model(project_root, "codexEffort")
+    if effort:
+        model_args += ["-c", "model_reasoning_effort=" + json.dumps(effort)]
     work = tempfile.mkdtemp(prefix="teamai-codex-")
     try:
         schema_file = os.path.join(work, "schema.json")
@@ -1915,30 +1921,52 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     return 0
 
 
-# ---- AI별 작업 모델(웹 내 설정) ----
+# ---- AI별 작업 모델·노력치(웹 내 설정) ----
 # 서버(GET /api/me/models)에서 받은 값을 .teamai/models.json에 두고, 그 프로젝트 설정에만 넣는다.
-#   Claude Code: .claude/settings.local.json의 "model"(다른 키는 그대로)
-#   Codex:       .codex/config.toml의 맨 위 model = "..."(신뢰한 프로젝트에서만 Codex가 읽는다)
-#   Antigravity: 프로젝트 단위 설정이 없어 요약(agy -p --model)에만 쓴다.
-# 비운 값은 아무것도 쓰지 않는다. team-ai가 넣은 값만 기억해 두었다가(applied) 비우면 그 값만 지우고
-# 원래 팀원이 넣어 둔 값(previous)이 있었으면 되돌린다. 팀원이 그 뒤 손으로 바꾼 값은 팀원 것으로 보고 건드리지 않는다.
+#   Claude Code: .claude/settings.local.json의 "model"·"effortLevel"(다른 키는 그대로)
+#   Codex:       .codex/config.toml 맨 위 model·model_reasoning_effort(신뢰한 프로젝트에서만 Codex가 읽는다)
+#   Antigravity: 프로젝트 단위 설정이 없어 요약(agy -p --model)에만 쓴다. 노력치는 모델 이름에 들어 있다.
+# 비운 값은 아무것도 쓰지 않는다. 웹 값이 있으면 세션마다 그 값으로 맞춘다(웹 우선, 직접 정하려면 웹을 비운다).
+# team-ai가 넣은 값만 기억해 두었다가(applied) 비우면 그 값만 지우고, 원래 팀원이 넣어 둔 값(previous)이 있었으면 되돌린다.
+# team-ai가 넣은 뒤 팀원이 손으로 바꾼 값은 팀원 것으로 보고, 웹을 비워도 지우지 않는다.
 MODELS_FILE = "models.json"
 MODEL_MAX = 100
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@()\[\] -]*")
-# (models.json 안 이름, 서버 응답 칸)
-MODEL_FIELDS = (("claude", "claudeCode"), ("codex", "codex"), ("antigravity", "antigravity"))
+EFFORT_RE = re.compile(r"[a-z]{1,20}")
+# (models.json 안 이름, 서버 응답 칸, 검사)
+MODEL_FIELDS = (
+    ("claude", "claudeCode", "model"),
+    ("claudeEffort", "claudeCodeEffort", "effort"),
+    ("codex", "codex", "model"),
+    ("codexEffort", "codexEffort", "effort"),
+    ("antigravity", "antigravity", "model"),
+)
 CLAUDE_LOCAL_SETTINGS = ".claude/settings.local.json"
 CODEX_PROJECT_CONFIG = ".codex/config.toml"
+# (models.json 안 이름, 파일, 키)
+MODEL_TARGETS = (
+    ("claude", "claude-json", "model"),
+    ("claudeEffort", "claude-json", "effortLevel"),
+    ("codex", "codex-toml", "model"),
+    ("codexEffort", "codex-toml", "model_reasoning_effort"),
+)
 
 
 def clean_model(value):
-    """서버와 같은 규칙. 틀리면 빈 값(= 내 기본값)."""
+    """서버와 같은 모양 규칙. 틀리면 빈 값(= 내 기본값)."""
     if not isinstance(value, str):
         return ""
     v = value.strip()
     if not v or len(v) > MODEL_MAX or not MODEL_RE.fullmatch(v):
         return ""
     return v
+
+
+def clean_effort(value):
+    if not isinstance(value, str):
+        return ""
+    v = value.strip()
+    return v if EFFORT_RE.fullmatch(v) else ""
 
 
 def models_path(project_root):
@@ -1951,9 +1979,11 @@ def read_models_state(project_root):
 
 
 def chosen_model(project_root, name):
-    """마지막으로 받아 둔 웹 값(name = claude|codex|antigravity). 없으면 빈 값."""
+    """마지막으로 받아 둔 웹 값(name = claude|claudeEffort|codex|codexEffort|antigravity). 없으면 빈 값."""
     values = read_models_state(project_root).get("values")
-    return clean_model(values.get(name)) if isinstance(values, dict) else ""
+    if not isinstance(values, dict):
+        return ""
+    return clean_effort(values.get(name)) if name.endswith("Effort") else clean_model(values.get(name))
 
 
 def _rel_to_top(top, full):
@@ -1961,7 +1991,7 @@ def _rel_to_top(top, full):
 
 
 def git_tracked(project_root, full):
-    """저장소에 커밋된 파일이면 참(팀이 함께 쓰는 파일에는 개인 모델을 쓰지 않는다)."""
+    """저장소에 커밋된 파일이면 참(팀이 함께 쓰는 파일에는 개인 값을 쓰지 않는다)."""
     top = git_toplevel(project_root)
     if not top:
         return False
@@ -2010,7 +2040,7 @@ def plan_model_sync(cur, web, st):
     if web:
         if st is not None:
             return cur != web, web, {**st, "applied": web}
-        return cur != web, web, {"applied": web, "previous": cur, "created": False}
+        return cur != web, web, {"applied": web, "previous": cur}
     if st is None:
         return False, None, None  # 비웠고 team-ai가 넣은 값도 없다 → 아무것도 안 함
     prev = st.get("previous")
@@ -2025,52 +2055,79 @@ def _write_text_atomic(path, text):
     os.replace(tmp, path)
 
 
-def apply_claude_model(project_root, web, st):
-    """.claude/settings.local.json의 model만 고친다. (새 기록, 메모)."""
-    path = os.path.join(project_root, CLAUDE_LOCAL_SETTINGS)
-    exists = os.path.isfile(path)
-    cfg = {}
-    if exists:
+class _ModelFile:
+    """설정 파일 하나를 읽고, 키 하나의 지금 값과 바꾼 내용을 다룬다."""
+
+    def __init__(self, project_root, kind):
+        self.kind = kind
+        self.rel = CLAUDE_LOCAL_SETTINGS if kind == "claude-json" else CODEX_PROJECT_CONFIG
+        self.path = os.path.join(project_root, self.rel)
+        self.exists = os.path.isfile(self.path)
+        self.broken = False
+        self.cfg = {}
+        self.text = ""
+        if not self.exists:
+            return
         try:
-            with open(path, "r", encoding="utf-8-sig") as f:
-                cfg = json.load(f)
+            if kind == "claude-json":
+                with open(self.path, "r", encoding="utf-8-sig") as f:
+                    self.cfg = json.load(f)
+                self.broken = not isinstance(self.cfg, dict)
+            else:
+                with open(self.path, "r", encoding="utf-8", newline="") as f:
+                    self.text = f.read()
         except Exception:
-            return st, "broken"  # 못 읽는 파일은 손대지 않는다
-        if not isinstance(cfg, dict):
-            return st, "broken"
-    cur = cfg.get("model") if "model" in cfg else None
-    change, value, new_st = plan_model_sync(cur, web, st)
-    if not change:
-        return new_st, ""
-    if exists and git_tracked(project_root, path):
-        return st, "tracked"
-    if value is None:
-        cfg.pop("model", None)
-    else:
-        cfg["model"] = value
-    if new_st is not None and not exists:
-        new_st["created"] = True
-    if value is None and not cfg and isinstance(st, dict) and st.get("created"):
-        try:
-            os.remove(path)  # team-ai가 만든 빈 파일은 지운다
-        except OSError:
-            pass
-        return new_st, ""
-    _write_text_atomic(path, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-    ensure_git_ignored(project_root, path)
-    return new_st, ""
+            self.broken = True
+
+    def current(self, key):
+        """(값, 읽을 수 있는지). 값이 없으면 None."""
+        if self.kind == "claude-json":
+            return (self.cfg.get(key) if key in self.cfg else None), True
+        _, val = toml_top_key(self.text.splitlines(keepends=True), key)
+        return (None, False) if val is False else (val, True)
+
+    def put(self, key, value):
+        if self.kind == "claude-json":
+            if value is None:
+                self.cfg.pop(key, None)
+            else:
+                self.cfg[key] = value
+            return
+        lines = self.text.splitlines(keepends=True)
+        idx, _ = toml_top_key(lines, key)
+        eol = "\r\n" if "\r\n" in self.text else "\n"
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += eol
+        if value is None:
+            if idx is not None:
+                del lines[idx]
+        else:
+            new_line = f"{key} = " + json.dumps(value) + eol
+            if idx is None:
+                lines.insert(0, new_line)
+            else:
+                lines[idx] = new_line
+        self.text = "".join(lines)
+
+    def empty(self):
+        return not self.cfg if self.kind == "claude-json" else not self.text.strip()
+
+    def render(self):
+        if self.kind == "claude-json":
+            return json.dumps(self.cfg, ensure_ascii=False, indent=2) + "\n"
+        return self.text
 
 
 _TOML_TABLE_RE = re.compile(r"^\s*\[")
-_TOML_MODEL_RE = re.compile(r"^\s*model\s*=")
 
 
-def toml_top_model(lines):
-    """맨 위(첫 [표] 앞)의 model 줄. (줄 번호, 값) — 값을 못 읽으면 (줄 번호, False), 없으면 (None, None)."""
+def toml_top_key(lines, key):
+    """맨 위(첫 [표] 앞)의 key 줄. (줄 번호, 값) — 값을 못 읽으면 (줄 번호, False), 없으면 (None, None)."""
+    key_re = re.compile(r"^\s*" + re.escape(key) + r"\s*=")
     for i, line in enumerate(lines):
         if _TOML_TABLE_RE.match(line):
             break
-        if _TOML_MODEL_RE.match(line):
+        if key_re.match(line):
             rhs = line.split("=", 1)[1].strip()
             if rhs.startswith('"""') or rhs.startswith("'''"):
                 return i, False
@@ -2087,76 +2144,82 @@ def toml_top_model(lines):
     return None, None
 
 
-def apply_codex_model(project_root, web, st):
-    """.codex/config.toml의 맨 위 model 한 줄만 고친다. 다른 줄은 글자 그대로 둔다. (새 기록, 메모)."""
-    path = os.path.join(project_root, CODEX_PROJECT_CONFIG)
-    exists = os.path.isfile(path)
-    text = ""
-    if exists:
+def toml_top_model(lines):
+    return toml_top_key(lines, "model")
+
+
+def apply_model_targets(project_root, values, applied, created):
+    """MODEL_TARGETS를 파일별로 반영한다. applied·created를 고쳐 쓰고 {이름: 메모}를 돌려준다."""
+    notes = {}
+    for kind in ("claude-json", "codex-toml"):
+        targets = [(name, key) for name, k, key in MODEL_TARGETS if k == kind]
         try:
-            with open(path, "r", encoding="utf-8", newline="") as f:
-                text = f.read()
+            mf = _ModelFile(project_root, kind)
         except Exception:
-            return st, "broken"
-    lines = text.splitlines(keepends=True)
-    idx, cur = toml_top_model(lines)
-    if cur is False:
-        return st, "unparsed"  # 여러 줄 문자열 등 못 읽는 값은 손대지 않는다
-    change, value, new_st = plan_model_sync(cur, web, st)
-    if not change:
-        return new_st, ""
-    if exists and git_tracked(project_root, path):
-        return st, "tracked"
-    eol = "\r\n" if "\r\n" in text else "\n"
-    if value is None:
-        if idx is not None:
-            del lines[idx]
-    else:
-        new_line = "model = " + json.dumps(value) + eol
-        if idx is None:
-            lines.insert(0, new_line)
-        else:
-            lines[idx] = new_line
-    out = "".join(lines)
-    if new_st is not None and not exists:
-        new_st["created"] = True
-    if value is None and not out.strip() and isinstance(st, dict) and st.get("created"):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-        return new_st, ""
-    if lines and not lines[-1].endswith(("\n", "\r")):
-        out += eol
-    _write_text_atomic(path, out)
-    ensure_git_ignored(project_root, path)
-    return new_st, ""
+            for name, _ in targets:
+                notes[name] = "error"
+            continue
+        changed = False
+        new_states = {}
+        for name, key in targets:
+            if mf.broken:
+                notes[name] = "broken"  # 못 읽는 파일은 손대지 않는다
+                new_states[name] = applied.get(name)
+                continue
+            cur, readable = mf.current(key)
+            if not readable:
+                notes[name] = "unparsed"  # 여러 줄 문자열 등 못 읽는 값은 손대지 않는다
+                new_states[name] = applied.get(name)
+                continue
+            change, value, st = plan_model_sync(cur, values.get(name, ""), applied.get(name))
+            new_states[name] = st
+            if change:
+                mf.put(key, value)
+                changed = True
+        if changed and mf.exists and git_tracked(project_root, mf.path):
+            for name, _ in targets:
+                if name not in notes:
+                    notes[name] = "tracked"  # 커밋된 파일은 건드리지 않는다(기록도 그대로)
+                    new_states[name] = applied.get(name)
+            changed = False
+        if changed:
+            if mf.empty() and mf.rel in created:
+                try:
+                    os.remove(mf.path)  # team-ai가 만든 파일이 비면 지운다
+                except OSError:
+                    pass
+                created.remove(mf.rel)
+            else:
+                if not mf.exists:
+                    created.append(mf.rel)
+                _write_text_atomic(mf.path, mf.render())
+                ensure_git_ignored(project_root, mf.path)
+        for name, st in new_states.items():
+            if st is None:
+                applied.pop(name, None)
+            else:
+                applied[name] = st
+    return notes
 
 
 def cmd_save_models(project_root):
-    """서버에서 받은 내 모델 값을 저장하고 이 프로젝트 설정에 반영한다. 형식이 틀리면 아무것도 바꾸지 않는다."""
+    """서버에서 받은 내 모델·노력치를 저장하고 이 프로젝트 설정에 반영한다. 형식이 틀리면 아무것도 바꾸지 않는다."""
     try:
         data = json.loads(sys.stdin.read())
     except Exception:
         return 0
     if not isinstance(data, dict):
         return 0
-    values = {name: clean_model(data.get(field)) for name, field in MODEL_FIELDS}
+    values = {}
+    for name, field, kind in MODEL_FIELDS:
+        values[name] = clean_effort(data.get(field)) if kind == "effort" else clean_model(data.get(field))
     state = read_models_state(project_root)
     applied = state.get("applied") if isinstance(state.get("applied"), dict) else {}
-    notes = {}
-    for name, apply in (("claude", apply_claude_model), ("codex", apply_codex_model)):
-        try:
-            new_st, note = apply(project_root, values[name], applied.get(name))
-        except Exception:
-            new_st, note = applied.get(name), "error"
-        if new_st is None:
-            applied.pop(name, None)
-        else:
-            applied[name] = new_st
-        if note:
-            notes[name] = note
+    created = [x for x in state.get("created", []) if isinstance(x, str)] if isinstance(state.get("created"), list) else []
+    notes = apply_model_targets(project_root, values, applied, created)
     out = {"values": values, "applied": applied}
+    if created:
+        out["created"] = created
     if notes:
         out["notes"] = notes
     try:
@@ -2167,23 +2230,27 @@ def cmd_save_models(project_root):
 
 
 def cmd_models_report(project_root):
-    """setup.sh용 한 줄 안내: 지금 받아 둔 AI별 모델과 반영하지 못한 까닭."""
+    """setup.sh용 한 줄 안내: 지금 받아 둔 AI별 모델·노력치와 반영하지 못한 까닭."""
     state = read_models_state(project_root)
-    values = state.get("values") if isinstance(state.get("values"), dict) else {}
     notes = state.get("notes") if isinstance(state.get("notes"), dict) else {}
     why = {
         "tracked": "커밋된 파일이라 건드리지 않음",
         "broken": "파일을 읽을 수 없어 건드리지 않음",
-        "unparsed": "model 값을 읽을 수 없어 건드리지 않음",
+        "unparsed": "값을 읽을 수 없어 건드리지 않음",
         "error": "반영 실패",
     }
-    labels = (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity(요약만)"))
+    rows = (("Claude Code", "claude", "claudeEffort"), ("Codex", "codex", "codexEffort"),
+            ("Antigravity(요약만)", "antigravity", None))
     parts = []
-    for name, label in labels:
-        v = clean_model(values.get(name))
-        text = f"{label} {v}" if v else f"{label} 내 기본값"
-        if notes.get(name) in why:
-            text += f"({why[notes[name]]})"
+    for label, m, e in rows:
+        mv = chosen_model(project_root, m)
+        ev = chosen_model(project_root, e) if e else ""
+        text = f"{label} {mv or '내 기본값'}"
+        if e:
+            text += f"·노력치 {ev or '내 기본값'}"
+        note = notes.get(m) or (notes.get(e) if e else None)
+        if note in why:
+            text += f"({why[note]})"
         parts.append(text)
     print(", ".join(parts))
     return 0

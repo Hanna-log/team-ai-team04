@@ -19,7 +19,7 @@ import dev.teamai.team.TeamInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 내 설정의 AI별 작업 모델: 본인 기록 키로만 읽고 쓰고, 빈 값은 '내 기본값'(null), 모양 검사, 팀 경계. */
+/** 내 설정의 AI별 작업 모델·노력치: 본인 기록 키로만 읽고 쓰고, 빈 값은 '내 기본값'(null), 허용 목록 검사, 팀 경계. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemberModelsIntegrationTest {
@@ -43,51 +43,59 @@ class MemberModelsIntegrationTest {
 		// 처음에는 모두 비어 있다(내 기본값 따름).
 		Res empty = call(HttpMethod.GET, "/api/me/models", yejunKey, null);
 		assertThat(empty.status()).isEqualTo(200);
-		assertThat(empty.body().get("claudeCode")).isNull();
-		assertThat(empty.body().get("codex")).isNull();
-		assertThat(empty.body().get("antigravity")).isNull();
+		for (String k : List.of("claudeCode", "claudeCodeEffort", "codex", "codexEffort", "antigravity")) {
+			assertThat(empty.body().containsKey(k)).isTrue();
+			assertThat(empty.body().get(k)).isNull();
+		}
 
 		Map<String, Object> body = new HashMap<>();
 		body.put("claudeCode", "  sonnet ");
+		body.put("claudeCodeEffort", "high");
 		body.put("codex", "");
-		body.put("antigravity", "Orchestrator (Neon)");
+		body.put("codexEffort", null);
+		body.put("antigravity", "gemini-4-hydrogen-high");
 		Res saved = call(HttpMethod.PUT, "/api/me/models", yejunKey, body);
 		assertThat(saved.status()).isEqualTo(200);
 		assertThat(saved.body().get("claudeCode")).isEqualTo("sonnet");
+		assertThat(saved.body().get("claudeCodeEffort")).isEqualTo("high");
 		assertThat(saved.body().get("codex")).isNull();
-		assertThat(saved.body().get("antigravity")).isEqualTo("Orchestrator (Neon)");
+		assertThat(saved.body().get("antigravity")).isEqualTo("gemini-4-hydrogen-high");
 
 		Res read = call(HttpMethod.GET, "/api/me/models", yejunKey, null);
 		assertThat(read.body().get("claudeCode")).isEqualTo("sonnet");
-		assertThat(read.body().get("antigravity")).isEqualTo("Orchestrator (Neon)");
+		assertThat(read.body().get("claudeCodeEffort")).isEqualTo("high");
 
-		// 다른 팀원은 내 값을 보지 못하고 자기 값(빈 값)만 본다.
+		// 다른 팀원은 내 값을 보지 못하고 자기 값(빈 값)만 본다. 팀원 목록에도 실리지 않는다.
 		assertThat(call(HttpMethod.GET, "/api/me/models", jiminKey, null).body().get("claudeCode")).isNull();
-		// 팀원 목록에도 모델 값은 실리지 않는다.
 		List<?> listed = call(HttpMethod.GET, "/api/teams/" + team.id() + "/members", jiminKey, null).list();
 		assertThat(listed).allSatisfy(m -> assertThat(((Map<?, ?>) m).containsKey("claudeCode")).isFalse());
 
-		// 팀 키로는 읽지도 쓰지도 못한다(본인 것만).
+		// 팀 키로는 읽지도 쓰지도 못한다(본인 것만). 키 없음은 401.
 		assertThat(call(HttpMethod.GET, "/api/me/models", team.teamKey(), null).status()).isEqualTo(403);
 		assertThat(call(HttpMethod.PUT, "/api/me/models", team.teamKey(), Map.of("claudeCode", "opus")).status())
 			.isEqualTo(403);
-		// 키 없음은 401.
 		Integer anonymous = http.get().uri("/api/me/models").exchange((req, res) -> res.getStatusCode().value());
 		assertThat(anonymous).isEqualTo(401);
 
-		// 설정 파일을 깨뜨릴 문자·너무 긴 값은 400이고 저장된 값은 그대로다.
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("claudeCode", "sonnet\"\nx")).status())
-			.isEqualTo(400);
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("codex", "a".repeat(101))).status())
-			.isEqualTo(400);
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("codex", "-rf")).status()).isEqualTo(400);
+		// 허용 목록에 없는 값은 400이고 저장된 값은 그대로다.
+		for (Map<String, Object> bad : List.<Map<String, Object>>of(Map.of("claudeCode", "sonnet-typo"),
+				Map.of("claudeCode", "default"), Map.of("claudeCodeEffort", "max"), Map.of("codex", "o3"),
+				Map.of("codexEffort", "minimal"), Map.of("antigravity", "Gemini 4 Neon (High)"),
+				Map.of("codex", "gpt-6-luna", "codexEffort", "ultra"))) {
+			assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, bad).status()).as(bad.toString()).isEqualTo(400);
+		}
 		assertThat(call(HttpMethod.GET, "/api/me/models", yejunKey, null).body().get("claudeCode")).isEqualTo("sonnet");
 
-		// 전체 ID·[1m] 별칭은 받는다. 빠진 칸은 비움(내 기본값)으로 저장한다.
-		Res full = call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("claudeCode", "claude-sonnet-5-5[1m]"));
-		assertThat(full.status()).isEqualTo(200);
-		assertThat(full.body().get("claudeCode")).isEqualTo("claude-sonnet-5-5[1m]");
-		assertThat(full.body().get("antigravity")).isNull();
+		// Codex 모델과 그 모델이 받는 노력치. 빠진 칸은 비움(내 기본값)으로 저장한다.
+		Res codex = call(HttpMethod.PUT, "/api/me/models", yejunKey,
+				Map.of("codex", "gpt-6.2-sol", "codexEffort", "ultra"));
+		assertThat(codex.status()).isEqualTo(200);
+		assertThat(codex.body().get("codex")).isEqualTo("gpt-6.2-sol");
+		assertThat(codex.body().get("codexEffort")).isEqualTo("ultra");
+		assertThat(codex.body().get("claudeCode")).isNull();
+		// 모델은 비우고 노력치만 고를 수도 있다.
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("codexEffort", "medium")).status())
+			.isEqualTo(200);
 
 		// 나간 팀원의 키는 401.
 		TeamInfo.Created other = createTeam();
@@ -99,6 +107,31 @@ class MemberModelsIntegrationTest {
 			.get("key");
 		call(HttpMethod.DELETE, "/api/teams/" + other.id() + "/members/" + harin.get("id"), other.teamKey(), null);
 		assertThat(call(HttpMethod.GET, "/api/me/models", otherKey, null).status()).isEqualTo(401);
+	}
+
+	@Test
+	void optionsListComesFromServer() {
+		TeamInfo.Created team = createTeam();
+		String key = memberKey(team, "김예준");
+		Res options = call(HttpMethod.GET, "/api/agent-model-options", key, null);
+		assertThat(options.status()).isEqualTo(200);
+		List<?> claude = (List<?>) options.body().get("claudeCodeModels");
+		assertThat(claude).anySatisfy(o -> assertThat(((Map<?, ?>) o).get("value")).isEqualTo("sonnet"));
+		List<?> codex = (List<?>) options.body().get("codexModels");
+		Map<?, ?> luna = codex.stream()
+			.map(Map.class::cast)
+			.filter(m -> "gpt-6-luna".equals(m.get("value")))
+			.findFirst()
+			.orElseThrow();
+		assertThat(((List<?>) luna.get("efforts")).contains("ultra")).isFalse();
+		assertThat(((List<?>) luna.get("efforts")).contains("max")).isTrue();
+		assertThat((List<?>) options.body().get("claudeCodeEfforts")).hasSize(4);
+		// 팀 키로도 읽힌다(목록일 뿐 개인 값이 없다). 키 없으면 401.
+		assertThat(call(HttpMethod.GET, "/api/agent-model-options", team.teamKey(), null).status()).isEqualTo(200);
+		Integer anonymous = http.get()
+			.uri("/api/agent-model-options")
+			.exchange((req, res) -> res.getStatusCode().value());
+		assertThat(anonymous).isEqualTo(401);
 	}
 
 	private String memberKey(TeamInfo.Created team, String name) {

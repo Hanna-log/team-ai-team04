@@ -74,11 +74,27 @@ export interface TeamCreated extends TeamInfo {
   teamKey: string;
 }
 
-/** 내 설정의 AI별 작업 모델. null이면 그 AI는 내 기본값을 따른다(team-ai가 아무것도 쓰지 않음). */
+/** 내 설정의 AI별 작업 모델·노력치. null이면 그 칸은 내 기본값을 따른다(team-ai가 아무것도 쓰지 않음). */
 export interface AgentModels {
   claudeCode: string | null;
+  claudeCodeEffort: string | null;
   codex: string | null;
+  codexEffort: string | null;
   antigravity: string | null;
+}
+
+export interface ModelOption {
+  value: string;
+  label: string;
+}
+
+/** 서버 고정 목록(GET /api/agent-model-options). Codex 모델마다 받는 노력치가 다르다. */
+export interface AgentModelCatalog {
+  claudeCodeModels: ModelOption[];
+  claudeCodeEfforts: ModelOption[];
+  codexModels: (ModelOption & { efforts: string[] })[];
+  codexEfforts: ModelOption[];
+  antigravityModels: ModelOption[];
 }
 
 export interface MemberInfo {
