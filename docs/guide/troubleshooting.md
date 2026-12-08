@@ -65,10 +65,10 @@
 
 ## AI별 작업 모델이 반영되지 않아요
 
-- 웹에서 저장한 값은 다음 AI 세션부터 확실히 적용돼요. 바로 반영하려면 `bash .teamai/setup.sh`를 실행해요.
+- 웹에서 저장한 값은 다음 AI 세션부터 확실히 적용돼요. 바로 반영해 열려면 `bash .teamai/run.sh`를 실행해요(설정에만 반영하려면 `bash .teamai/setup.sh`).
 - `bash .teamai/setup.sh --check`에서 `AI별 작업 모델(마지막으로 받은 값)` 줄을 봐요. 괄호 안에 `커밋된 파일이라 건드리지 않음`, `파일을 읽을 수 없어 건드리지 않음`, `값을 읽을 수 없어 건드리지 않음`이 나오면 해당 파일을 확인해요.
 - Codex는 `/hooks`에서 프로젝트를 신뢰해야 `.codex/config.toml`도 함께 읽어요.
-- Claude Code의 `ANTHROPIC_MODEL`·`CLAUDE_CODE_EFFORT_LEVEL` 환경 변수나 `--model`·`--effort` 옵션은 설정 파일보다 먼저 적용돼요. Antigravity는 요약에만 적용돼요([AI별 작업 모델](features/18-agent-models.md)).
+- Claude Code의 `ANTHROPIC_MODEL`·`CLAUDE_CODE_EFFORT_LEVEL` 환경 변수나 `--model`·`--effort` 옵션은 설정 파일보다 먼저 적용돼요. Antigravity는 `bash .teamai/run.sh agy`로 시작할 때만 작업 모델이 적용되고, 그냥 agy를 열면 요약에만 적용돼요([AI별 작업 모델](features/18-agent-models.md)).
 
 ## 디스코드 알림이 안 와요
 

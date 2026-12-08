@@ -25,5 +25,5 @@ Antigravity 팀원도 Claude Code·Codex와 같은 훅 스크립트(`.teamai/hoo
 - `SessionEnd`가 없으므로 첫 이벤트에서 git 기준점을 저장하고, 바뀐 파일·요약은 매 Stop에서 보낸다.
 - 작업 전 겹침은 `decision: "ask"`로 묻는다. 멈춤 겹침 알림과 아키텍처 검사의 통과·시간 초과 문구는 Stop에 화면 알림 칸이 없어 내지 않는다(서버에는 기록된다). 검사 실패는 `decision: "continue"`로 돌려준다.
 - 위험 git 차단은 `{"decision":"deny"}`를 내고 종료 코드 2도 그대로 둔다.
-- 요약용 `agy -p`는 빈 임시 폴더에서 돌려 저장소의 `.agents/hooks.json`을 다시 부르지 않게 하고 `TEAMAI_SUMMARY=1`도 붙인다. 모델은 `TEAMAI_AGY_MODEL` → 웹 값(`.teamai/models.json`) → `.teamai/local.json`의 `summaryModel` 순으로 처음 있는 값에 `--model`을 붙여 쓰고, 모두 없으면 팀원 기본 설정이다. Antigravity에는 프로젝트 단위 작업 모델 설정이 없어 전역 설정(`~/.gemini`)은 건드리지 않고 요약에만 쓴다(노력치는 모델 이름에 들어 있어 따로 고르지 않는다).
+- 요약용 `agy -p`는 빈 임시 폴더에서 돌려 저장소의 `.agents/hooks.json`을 다시 부르지 않게 하고 `TEAMAI_SUMMARY=1`도 붙인다. 모델은 `TEAMAI_AGY_MODEL` → 웹 값(`.teamai/models.json`) → `.teamai/local.json`의 `summaryModel` 순으로 처음 있는 값에 `--model`을 붙여 쓰고, 모두 없으면 팀원 기본 설정이다. Antigravity에는 프로젝트 단위 작업 모델 설정이 없어 전역 설정(`~/.gemini`)은 건드리지 않으며, 그냥 `agy`를 열면 요약에만 쓰고 `bash .teamai/run.sh agy`로 시작할 때만 작업 실행에도 `--model`을 붙인다(노력치는 모델 이름에 들어 있어 `--effort`는 붙이지 않는다).
 - 확인 못 한 것: 훅에 주는 환경 변수와 명령의 작업 폴더는 문서에 없다. 출력 없는 PreToolUse 훅은 그냥 통과로 본다고 가정했다.

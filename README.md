@@ -85,7 +85,7 @@ PostgreSQL `pg_trgm` 기반 부분 일치와 파일·팀원·기간·종류 필�
 
 | 도구 / 연동 | 설정 위치 | 기록·연동 내용 |
 | --- | --- | --- |
-| **Claude Code** | [`.claude/settings.json`](.claude/settings.json) | 세션 시작·프롬프트·도구 실행·실패·종료 훅, 위험 `git` 명령 차단, `TEAMAI_CARD` 문맥 주입, `claude -p` 세션 요약, 세션 끝 아키텍처·N+1 검사 |
+| **Claude Code** | [`.claude/settings.json`](.claude/settings.json) | 세션 시작·프롬프트·도구 실행·실패·종료 훅, 위험 `git` 명령 차단, `--card`(`TEAMAI_CARD`) 문맥 주입, `claude -p` 세션 요약, 세션 끝 아키텍처·N+1 검사 |
 | **Codex** | [`.codex/hooks.json`](.codex/hooks.json) | 세션·도구·종료 훅, 위험 `git` 명령 차단, `SessionStart` 문맥 주입, `codex exec` 구조화 요약, 세션 끝 아키텍처 검사(`block`) |
 | **Antigravity** | [`.agents/hooks.json`](.agents/hooks.json) | `PreInvocation`·도구·Stop 훅, 위험 `git` 명령 차단, `injectSteps` 문맥 주입, `agy -p` 구조화 요약, 세션 끝 검사(`continue`) |
 | **IntelliJ IDEA** (2025.3+) | [`ide/intellij/`](ide/intellij/) | **AI 미사용 팀원 포함** — 편집 중인 파일 경로(코드 내용 미전송) 1분 주기 보고, 겹침 상단 배너·상태 표시줄·풍선 알림·프로젝트 트리 표시 |
@@ -153,20 +153,20 @@ npm run dev
 ### 2) 팀 저장소에 키트 설치 및 팀원 연결
 
 ```bash
-# 팀장 (한 줄 설치): 팀 저장소 루트에서 실행 (team-ai 저장소 clone 불필요)
+# 팀장: 팀 저장소 루트에서 실행 후 바뀐 키트 파일 커밋 (이미 설치한 팀의 키트 갱신도 같은 명령 다시 실행 뒤 커밋, 팀원은 git pull)
 curl -fsSL https://<서버_주소>/downloads/install-kit.sh | bash -s -- --server https://<서버_주소>
-
-# 팀장 (로컬 저장소에서 직접 넣을 때):
-bash scripts/install-kit.sh <팀_저장소_경로>
 
 # 팀원: 팀 저장소 루트에서 발급받은 키 파일로 연결
 bash .teamai/setup.sh --server <서버_주소> --web <웹_주소> --key-file <받은_키_파일>
+
+# AI 세션 시작 (웹에서 고른 모델·노력치를 이번 세션 옵션으로 붙임, 이어하기 --continue)
+bash .teamai/run.sh
 
 # 연결 및 훅 상태 진단
 bash .teamai/setup.sh --check
 ```
 
-기록 키로 접속한 웹 **설정 → 팀·키 관리**의 **AI별 작업 모델**에서 이 프로젝트에만 쓸 Claude Code·Codex(모델·노력치)와 Antigravity(요약 전용) 모델을 고를 수 있습니다(비워 두면 각자 기본값). 자세한 내용은 [AI별 작업 모델 안내](docs/guide/features/18-agent-models.md)를 참고하세요.
+기록 키로 접속한 웹 **설정 → 팀·키 관리**의 **AI별 작업 모델**에서 이 프로젝트에만 쓸 Claude Code·Codex·Antigravity(명령으로 시작 시 작업에도, 그 밖은 요약만) 모델을 고를 수 있습니다(비워 두면 각자 기본값). 자세한 내용은 [AI별 작업 모델 안내](docs/guide/features/18-agent-models.md)를 참고하세요.
 
 ### 3) 운영 배포 (Docker Compose + Caddy)
 

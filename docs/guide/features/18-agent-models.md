@@ -8,9 +8,9 @@
 
 | AI | 적용 범위 | 들어가는 곳 (이 프로젝트만) | 요약 옵션 |
 | --- | --- | --- | --- |
-| Claude Code | 작업 + 요약 | `.claude/settings.local.json`의 `model`·`effortLevel` | `claude -p --model --effort` |
-| Codex | 작업 + 요약 | `.codex/config.toml` 맨 위 `model`·`model_reasoning_effort` | `codex exec -m -c model_reasoning_effort=…` |
-| Antigravity | 요약만 | 설정 파일 안 씀(프로젝트 단위 작업 모델 설정 없음) | `agy -p --model` |
+| Claude Code | 작업 + 요약 | `.claude/settings.local.json`의 `model`·`effortLevel`, `run.sh` 실행 옵션 | `claude -p --model --effort` |
+| Codex | 작업 + 요약 | `.codex/config.toml` 맨 위 `model`·`model_reasoning_effort`, `run.sh` 실행 옵션 | `codex exec -m -c model_reasoning_effort=…` |
+| Antigravity | 명령으로 시작하면 작업에도, 그 밖은 요약만 | 설정 파일 안 씀(`bash .teamai/run.sh agy`로 시작할 때만 작업 모델 적용) | `agy -p --model` (`--effort` 없음) |
 
 - **선택지는 서버 고정 목록이에요.** 목록에 없는 값은 저장되지 않아요(`400`). 새 모델은 서버를 갱신한 뒤에 고를 수 있고, Codex·Antigravity 목록은 계정이나 CLI 버전에 따라 다를 수 있어요.
 
@@ -32,9 +32,29 @@
 
 1. 기록 키(`tai_m_…`)로 웹에 접속해 **설정 → 팀·키 관리**를 열고 **내 디스코드 아이디** 아래 **AI별 작업 모델** 카드로 가요(팀 키 화면에는 보이지 않아요).
 2. AI마다 모델과 노력치를 고르고 **저장**을 눌러요. Antigravity는 노력치가 붙은 모델 ID 하나를 골라요. 맨 위 **내 기본값 따름**으로 두거나 **모두 내 기본값으로**를 누르면 아무것도 쓰지 않아 각자 기본값을 따라요.
-3. 세션 시작(`SessionStart`)·끝(`Stop`, `SessionEnd`) 훅이 백그라운드로 서버(`/api/me/models`)에서 받아 `.teamai/models.json`과 이 프로젝트 설정에 반영해요. `bash .teamai/setup.sh`를 실행할 때도 바로 반영돼요.
-4. **반영 시점:** 세션 시작 훅이 돌 때는 이미 AI가 설정을 읽은 뒤일 수 있어요. 그래서 바꾼 값은 **다음 AI 세션부터 확실히** 적용돼요(Claude Code가 세션 도중 설정 파일 변경을 바로 다시 읽는지는 확인하지 못했어요).
-5. **확인(진단):** `bash .teamai/setup.sh --check`를 실행하면 `AI별 작업 모델(마지막으로 받은 값): Claude Code …·노력치 …, Codex …·노력치 …, Antigravity(요약만) …` 줄이 나와요. 이 기능은 키트 버전 `2026.12.08`부터 들어 있어요.
+3. **내 세션 시작 명령으로 바로 열기:** **AI별 작업 모델** 카드 아래(또는 **시작하기** 2단계)의 **내 세션 시작 명령**을 복사해 저장소 맨 위에서 실행해요.
+   - 시작: `bash .teamai/run.sh`
+   - 이어하기(마지막 세션): `bash .teamai/run.sh --continue`
+   - 다른 AI로 열려면 뒤에 `claude`·`codex`·`agy`를 붙여요. Windows는 **Git Bash**에서 실행해요.
+4. **그냥 AI를 열었을 때:** 세션 시작(`SessionStart`)·끝(`Stop`, `SessionEnd`) 훅이 백그라운드로 서버(`/api/me/models`)에서 받아 `.teamai/models.json`과 이 프로젝트 설정에 반영해요(`bash .teamai/setup.sh` 실행 때도 바로 반영). 다만 세션 시작 훅이 돌 때는 이미 AI가 설정을 읽은 뒤일 수 있어서, **다음 AI 세션부터 확실히** 적용돼요(Claude Code가 세션 도중 설정 파일 변경을 바로 다시 읽는지는 확인하지 못했어요). Antigravity는 그냥 `agy`를 열면 요약에만 써요.
+5. **확인(진단):** `bash .teamai/setup.sh --check`를 실행하면 `AI별 작업 모델(마지막으로 받은 값): Claude Code …·노력치 …, Codex …·노력치 …, Antigravity(요약만) …` 줄이 나와요. 이 기능은 키트 버전 `2026.12.08`부터 들어 있어요(이미 설치한 팀은 팀장이 한 줄 설치 명령을 다시 실행해 `.teamai/run.sh` 등을 커밋하고, 팀원이 `git pull`로 받아요).
+
+### `.teamai/run.sh` 사용법과 옵션
+
+`bash .teamai/run.sh [claude|codex|agy] [--card <카드 ID>] [--continue | --resume [<세션 ID>]] [넘길 인자…]`
+
+- 실행 직전 서버(`/api/me/models`)에서 최신 값을 2초 안에(`TEAMAI_RUN_TIMEOUT`) 받아 보고, 받으면 `.teamai/models.json`과 프로젝트 설정에도 반영해요. 못 받거나 키·주소가 없으면 마지막으로 받아 둔 값을 써요.
+- 실행 전 한 줄로 안내해요(`team-ai: claude --model sonnet --effort high · 서버에서 방금 받은 값`, 못 받았으면 `마지막으로 받은 값`, 비어 있으면 `옵션 없음(모두 내 기본값)`).
+- 웹 값을 그 세션의 실행 옵션으로 붙이므로 설정 파일보다 먼저 적용되고 그 세션에만 쓰여요. 비어 있는 칸은 옵션을 붙이지 않아요. 이어하기에도 같은 규칙으로 옵션을 붙여, Codex·Antigravity가 이어할 때 기본 모델로 돌아가는 일을 막아요.
+
+| AI | 시작 | `--continue` | `--resume <세션 ID>` |
+| --- | --- | --- | --- |
+| `claude` | `--model M --effort E` | `--continue` + 옵션 | `--resume <세션 ID>` + 옵션 |
+| `codex` | `-m M -c model_reasoning_effort="E"` | `resume` + 옵션 + `--last` | `resume` + 옵션 + `<세션 ID>` |
+| `agy` | `--model <노력치 포함 ID>` (`--effort` 안 붙임) | `--continue` + `--model …` | `--conversation <세션 ID>` + `--model …` |
+
+- **AI를 생략했을 때 고르는 순서:** `TEAMAI_AGENT` → `.teamai/local.json`의 `agent` → 마지막으로 받은 내 에이전트(`.teamai/models.json`) → 서버 `/api/me`의 내 에이전트 → 이 컴퓨터에 하나만 깔린 AI 순이에요. 모두 아니면 `claude`·`codex`·`agy` 중 하나를 붙여 달라고 나와요.
+- **카드·추가 인자·경로:** `--card <카드 ID>`는 스크립트 안에서 `TEAMAI_CARD`를 정하므로 PowerShell·cmd에서도 같은 명령을 써요(내 에이전트로 열려요). `--` 뒤 인자와 모르는 인자는 빈칸·한글을 포함해 그대로 넘기고, 저장소 맨 위에서 실행해요. 실행 파일은 `TEAMAI_CLAUDE_BIN`·`TEAMAI_CODEX_BIN`·`TEAMAI_AGY_BIN` → `PATH` → `~/.local/bin/claude` 순으로 찾아요(Windows Git Bash에서 `.cmd` 형태 `codex`의 `exec` 동작은 실기 확인하지 못했어요).
 
 주의할 점은 이래요.
 
@@ -46,4 +66,4 @@
 
 ## 화면 캡처
 
-![AI별 작업 모델 설정 화면](../../design/screenshots/24-agent-models-light.png)
+![AI별 작업 모델 설정과 내 세션 시작 명령](../../design/screenshots/24-agent-models-light.png)
