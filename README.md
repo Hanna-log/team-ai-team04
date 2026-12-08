@@ -166,6 +166,8 @@ bash .teamai/setup.sh --server <서버_주소> --web <웹_주소> --key-file <�
 bash .teamai/setup.sh --check
 ```
 
+기록 키로 접속한 웹 **설정 → 팀·키 관리**의 **AI별 작업 모델**에서 이 프로젝트에만 쓸 Claude Code·Codex(모델·노력치)와 Antigravity(요약 전용) 모델을 고를 수 있습니다(비워 두면 각자 기본값). 자세한 내용은 [AI별 작업 모델 안내](docs/guide/features/18-agent-models.md)를 참고하세요.
+
 ### 3) 운영 배포 (Docker Compose + Caddy)
 
 ```bash

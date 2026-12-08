@@ -12,7 +12,7 @@
    bash .teamai/setup.sh --check
    ```
 
-   키 끝 4글자, git 훅 경로, 파이썬, curl, 서버 연결, 아웃박스에 쌓인 수를 보여 줘요.
+   키 끝 4글자, git 훅 경로, 파이썬, curl, 서버 연결, AI별 작업 모델(마지막으로 받은 값), 아웃박스에 쌓인 수를 보여 줘요.
 2. **git 훅:** `git 훅 경로`가 `.teamai/githooks`가 아니면 `bash .teamai/hooks/install-git-hooks.sh`를 실행해요.
 3. **Windows Python:** Git Bash에서 `python --version`이 나와야 해요.
    - python.org에서 설치할 때 **'Add python.exe to PATH'**를 체크해요.
@@ -62,6 +62,13 @@
 
 - 팀장이 팀을 **삭제 예정**으로 두면 모든 키와 웹 로그인이 바로 막혀요. 30일 안에는 팀장이 팀 키로 로그인 화면에서 **이 팀 되살리기**를 누를 수 있어요([데이터 보관과 삭제](features/19-data-retention.md)).
 - 기록 키로는 되살릴 수 없어요. 팀장에게 물어봐요.
+
+## AI별 작업 모델이 반영되지 않아요
+
+- 웹에서 저장한 값은 다음 AI 세션부터 확실히 적용돼요. 바로 반영하려면 `bash .teamai/setup.sh`를 실행해요.
+- `bash .teamai/setup.sh --check`에서 `AI별 작업 모델(마지막으로 받은 값)` 줄을 봐요. 괄호 안에 `커밋된 파일이라 건드리지 않음`, `파일을 읽을 수 없어 건드리지 않음`, `값을 읽을 수 없어 건드리지 않음`이 나오면 해당 파일을 확인해요.
+- Codex는 `/hooks`에서 프로젝트를 신뢰해야 `.codex/config.toml`도 함께 읽어요.
+- Claude Code의 `ANTHROPIC_MODEL`·`CLAUDE_CODE_EFFORT_LEVEL` 환경 변수나 `--model`·`--effort` 옵션은 설정 파일보다 먼저 적용돼요. Antigravity는 요약에만 적용돼요([AI별 작업 모델](features/18-agent-models.md)).
 
 ## 디스코드 알림이 안 와요
 
