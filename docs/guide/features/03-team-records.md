@@ -22,7 +22,7 @@
 1. 위 메뉴에서 **팀 기록**을 눌러요.
 2. 세션 줄을 펼치면 요약, 바뀐 파일, 테스트 실행 기록이 보여요.
 3. 직접 작업 줄을 펼치면 그 커밋의 파일 목록이 보여요.
-4. 요약을 끄려면 `.teamai/local.json`에 `"summary": false`를 넣어요. 요약은 내 컴퓨터의 AI CLI가 설치·로그인되어 있을 때만 만들어져요. 요약에 쓸 모델·노력치를 바꾸려면 [AI별 작업 모델](18-agent-models.md)을 봐요.
+4. 요약을 끄려면 `.teamai/local.json`에 `"summary": false`를 넣어요. 요약은 내 컴퓨터의 AI CLI가 설치·로그인되어 있을 때만 만들어져요. 요약 모델은 기본 Claude Code `haiku`이고, 대화 중 `/teamai-summary-model <모델>`로 바꿔요([AI별 작업 모델](18-agent-models.md) 참고).
 
 ## 화면 캡처
 

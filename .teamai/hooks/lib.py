@@ -1557,6 +1557,68 @@ def parse_summary_output(stdout):
     return validate_structured(candidate), text
 
 
+# 요약 모델은 작업 모델과 따로 둔다. 작업 모델은 team-ai가 건드리지 않아 각자 쓰던 모델(/model로 바꾼 값 포함)을 그대로 쓴다.
+# 요약 모델 순서: .teamai/local.json의 summaryModels.<AI> → (Antigravity만) 옛 summaryModel → 기본값.
+# 대화 중에 바꾸려면 /teamai-summary-model <모델> 또는 bash .teamai/hooks/summary-model.sh <AI> <모델>.
+SUMMARY_AGENTS = ("claude", "codex", "antigravity")
+# 요약은 가벼운 모델로: Claude haiku, Codex gpt-6-luna("Fast and affordable", codex debug models), Antigravity Gemini 4 Hydrogen Low.
+# 계정에 그 모델이 없으면 /teamai-summary-model 또는 summary-model.sh로 바꾼다.
+SUMMARY_DEFAULTS = {"claude": "haiku", "codex": "gpt-6-luna", "antigravity": "gemini-4-hydrogen-low"}
+SUMMARY_CODEX_EFFORT = "low"
+
+
+def _local_cfg(project_root):
+    cfg = _read_json(os.path.join(project_root, ".teamai", "local.json"), {})
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def summary_model(project_root, agent):
+    """요약에 쓸 모델. local.json에 없으면 가벼운 기본 모델."""
+    cfg = _local_cfg(project_root)
+    models = cfg.get("summaryModels")
+    value = clean_model(models.get(agent)) if isinstance(models, dict) else ""
+    if not value and agent == "antigravity":
+        value = clean_model(cfg.get("summaryModel"))
+    return value or SUMMARY_DEFAULTS.get(agent, "")
+
+
+def cmd_summary_model(project_root, agent, value):
+    """요약 모델 보기·바꾸기. value가 비면 지금 값, default면 기본값으로 되돌린다. 다른 local.json 칸은 그대로 둔다."""
+    agent = {"claude": "claude", "claude-code": "claude", "codex": "codex",
+             "agy": "antigravity", "antigravity": "antigravity"}.get(single_line(agent).lower(), "")
+    if not agent:
+        print("✗ AI 이름은 claude·codex·agy 중 하나예요.")
+        return 2
+    label = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}[agent]
+    value = single_line(value)
+    if value:
+        cfg = _local_cfg(project_root)
+        models = cfg.get("summaryModels") if isinstance(cfg.get("summaryModels"), dict) else {}
+        if value.lower() in ("default", "기본", "기본값"):
+            models.pop(agent, None)
+            if agent == "antigravity":
+                cfg.pop("summaryModel", None)
+        else:
+            cleaned = clean_model(value)
+            if not cleaned:
+                print(f"✗ 모델 이름을 읽을 수 없어요: {value[:40]}")
+                return 2
+            models[agent] = cleaned
+        if models:
+            cfg["summaryModels"] = models
+        else:
+            cfg.pop("summaryModels", None)
+        try:
+            _write_json_atomic(os.path.join(project_root, ".teamai", "local.json"), cfg)
+        except Exception:
+            print("✗ .teamai/local.json에 쓰지 못했어요.")
+            return 1
+    current = summary_model(project_root, agent)
+    print(f"team-ai {label} 요약 모델: {current or '내 기본값'}"
+          + (" (다음 요약부터 적용, 작업 모델은 그대로)" if value else ""))
+    return 0
+
+
 def cmd_summarize(claude_bin, transcript_path, project_root):
     excerpt = read_transcript(transcript_path)
     if not excerpt:
@@ -1564,12 +1626,9 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
 
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    # 웹 내 설정에서 고른 Claude 모델·노력치가 있을 때만 붙인다(없으면 팀원 기본값).
-    model = chosen_model(project_root, "claude")
+    # 요약 모델(기본 haiku). 작업 모델·노력치와 상관없이 정한다.
+    model = summary_model(project_root, "claude")
     model_args = ["--model", model] if model else []
-    effort = chosen_model(project_root, "claudeEffort")
-    if effort:
-        model_args += ["--effort", effort]
 
     try:
         proc = subprocess.run(
@@ -1634,12 +1693,10 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
         return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    # 웹 내 설정에서 고른 Codex 모델·노력치가 있을 때만 붙인다(없으면 팀원 기본값).
-    model = chosen_model(project_root, "codex")
+    # 요약 모델(기본 gpt-6-luna, 노력치 low). 작업 모델·노력치와 상관없이 정한다.
+    model = summary_model(project_root, "codex")
     model_args = ["-m", model] if model else []
-    effort = chosen_model(project_root, "codexEffort")
-    if effort:
-        model_args += ["-c", "model_reasoning_effort=" + json.dumps(effort)]
+    model_args += ["-c", "model_reasoning_effort=" + json.dumps(SUMMARY_CODEX_EFFORT)]
     work = tempfile.mkdtemp(prefix="teamai-codex-")
     try:
         schema_file = os.path.join(work, "schema.json")
@@ -1896,7 +1953,7 @@ def review_todos_section(raw):
 def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
     빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
-    모델은 TEAMAI_AGY_MODEL → 웹 내 설정의 Antigravity 모델 → local.json summaryModel 순으로 처음 있는 값, 없으면 팀원 기본 설정."""
+    모델은 TEAMAI_AGY_MODEL → 요약 모델(local.json summaryModels.antigravity, 옛 summaryModel) 순으로 처음 있는 값, 없으면 팀원 기본 설정."""
     import shutil
     import tempfile
 
@@ -1905,10 +1962,7 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
         return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
-    model = single_line(os.environ.get("TEAMAI_AGY_MODEL")) or chosen_model(project_root, "antigravity")
-    if not model:
-        cfg = _read_json(os.path.join(project_root, ".teamai", "local.json"), {})
-        model = single_line(cfg.get("summaryModel")) if isinstance(cfg, dict) else ""
+    model = single_line(os.environ.get("TEAMAI_AGY_MODEL")) or summary_model(project_root, "antigravity")
     work = tempfile.mkdtemp(prefix="teamai-agy-")
     try:
         cmd = [agy_bin, "-p", summary_prompt(excerpt),
@@ -2235,7 +2289,8 @@ def cmd_save_models(project_root):
     state = read_models_state(project_root)
     applied = state.get("applied") if isinstance(state.get("applied"), dict) else {}
     created = [x for x in state.get("created", []) if isinstance(x, str)] if isinstance(state.get("created"), list) else []
-    notes = apply_model_targets(project_root, values, applied, created)
+    # 작업 모델은 팀원이 직접 고른다(/model 등). 웹 값을 프로젝트 설정 파일에 써 넣지 않는다.
+    notes = {}
     out = {"values": values, "applied": applied}
     if run_agent_name(state.get("agent")):
         out["agent"] = run_agent_name(state.get("agent"))  # run.sh가 적어 둔 내 에이전트는 남긴다
@@ -2251,29 +2306,9 @@ def cmd_save_models(project_root):
 
 
 def cmd_models_report(project_root):
-    """setup.sh용 한 줄 안내: 지금 받아 둔 AI별 모델·노력치와 반영하지 못한 까닭."""
-    state = read_models_state(project_root)
-    notes = state.get("notes") if isinstance(state.get("notes"), dict) else {}
-    why = {
-        "tracked": "커밋된 파일이라 건드리지 않음",
-        "broken": "파일을 읽을 수 없어 건드리지 않음",
-        "unparsed": "값을 읽을 수 없어 건드리지 않음",
-        "error": "반영 실패",
-    }
-    rows = (("Claude Code", "claude", "claudeEffort"), ("Codex", "codex", "codexEffort"),
-            ("Antigravity(요약만)", "antigravity", None))
-    parts = []
-    for label, m, e in rows:
-        mv = chosen_model(project_root, m)
-        ev = chosen_model(project_root, e) if e else ""
-        text = f"{label} {mv or '내 기본값'}"
-        if e:
-            text += f"·노력치 {ev or '내 기본값'}"
-        note = notes.get(m) or (notes.get(e) if e else None)
-        if note in why:
-            text += f"({why[note]})"
-        parts.append(text)
-    print(", ".join(parts))
+    """setup.sh용 한 줄 안내: AI별 요약 모델(작업 모델은 각자 고른 값 그대로)."""
+    rows = (("Claude Code", "claude"), ("Codex", "codex"), ("Antigravity", "antigravity"))
+    print(", ".join(f"{label} {summary_model(project_root, a) or '내 기본값'}" for label, a in rows))
     return 0
 
 
@@ -2289,13 +2324,8 @@ def build_run_args(project_root, agent, mode, resume_id, extra):
     """run.sh가 실행할 인자(실행 파일 제외)와 붙인 옵션 목록.
     mode: "" | continue | resume. 웹 값이 비면 옵션을 붙이지 않는다.
     agy는 노력치가 붙은 ID 하나를 --model로만 넘긴다(--effort와 섞으면 TUI가 기본 모델로 돈다)."""
-    opts = []
+    opts = []  # 작업 모델·노력치는 붙이지 않는다(각자 기본값·/model로 고른 값).
     if agent == "claude":
-        model, effort = chosen_model(project_root, "claude"), chosen_model(project_root, "claudeEffort")
-        if model:
-            opts += ["--model", model]
-        if effort:
-            opts += ["--effort", effort]
         head = []
         if mode == "continue":
             head = ["--continue"]
@@ -2303,20 +2333,12 @@ def build_run_args(project_root, agent, mode, resume_id, extra):
             head = ["--resume"] + ([resume_id] if resume_id else [])
         return head + opts + list(extra), opts
     if agent == "codex":
-        model, effort = chosen_model(project_root, "codex"), chosen_model(project_root, "codexEffort")
-        if model:
-            opts += ["-m", model]
-        if effort:
-            opts += ["-c", "model_reasoning_effort=" + json.dumps(effort)]
         if mode == "continue":
             return ["resume"] + opts + ["--last"] + list(extra), opts
         if mode == "resume":
             return ["resume"] + opts + ([resume_id] if resume_id else []) + list(extra), opts
         return opts + list(extra), opts
     if agent == "agy":
-        model = chosen_model(project_root, "antigravity")
-        if model:
-            opts += ["--model", model]
         head = []
         if mode == "continue":
             head = ["--continue"]
@@ -2332,7 +2354,7 @@ def cmd_run_args(project_root, agent, mode, resume_id, extra):
     args, opts = build_run_args(project_root, agent, mode, resume_id, extra)
     if args is None:
         return 2
-    shown = " ".join(opts) if opts else "옵션 없음(모두 내 기본값)"
+    shown = " ".join(opts) if opts else "작업 모델은 내 기본값"
     out = [shown] + args
     # Windows에서 파이프 출력은 로캘 인코딩이라 한글 안내·넘김 인자가 깨질 수 있어, UTF-8 바이트로 직접 쓴다.
     data = ("\0".join(out) + "\0").encode("utf-8", "surrogateescape")
@@ -2486,6 +2508,8 @@ def main():
         return cmd_save_agent(sys.argv[2])
     if sub == "models-report" and len(sys.argv) >= 3:
         return cmd_models_report(sys.argv[2])
+    if sub == "summary-model" and len(sys.argv) >= 4:
+        return cmd_summary_model(sys.argv[2], sys.argv[3], " ".join(sys.argv[4:]))
     if sub == "save-models" and len(sys.argv) >= 3:
         return cmd_save_models(sys.argv[2])
     if sub == "save-watch" and len(sys.argv) >= 3:
