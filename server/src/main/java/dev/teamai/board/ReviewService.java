@@ -8,12 +8,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.board.internal.BranchCardFinder;
 import dev.teamai.board.internal.PrReview;
 import dev.teamai.board.internal.PrReviewComment;
 import dev.teamai.board.internal.PrReviewCommentRepository;
@@ -38,8 +37,6 @@ public class ReviewService {
 
 	static final Set<String> STATES = Set.of("APPROVED", "CHANGES_REQUESTED", "COMMENTED");
 
-	private static final Pattern CARD_BRANCH = Pattern.compile("^(?:.*/)?card-(\\d{1,9})(?:-.*)?$");
-
 	private static final Set<String> KNOWN_BOTS = Set.of("coderabbitai", "copilot-pull-request-reviewer");
 
 	private final WorkCardRepository cards;
@@ -50,8 +47,11 @@ public class ReviewService {
 
 	private final Clock clock;
 
+	private final BranchCardFinder branchCards;
+
 	ReviewService(WorkCardRepository cards, PrReviewRepository reviews, PrReviewCommentRepository lineComments,
-			Optional<Clock> clock) {
+			Optional<Clock> clock, BranchCardFinder branchCards) {
+		this.branchCards = branchCards;
 		this.cards = cards;
 		this.reviews = reviews;
 		this.lineComments = lineComments;
@@ -71,14 +71,6 @@ public class ReviewService {
 	 * @param ignored 브랜치에 카드 번호가 없거나 카드가 없어 저장하지 않았으면 true.
 	 */
 	public record Result(boolean ignored, Integer cardNumber, int stored) {
-	}
-
-	static Integer cardNumber(String branch) {
-		if (branch == null) {
-			return null;
-		}
-		Matcher m = CARD_BRANCH.matcher(branch.strip());
-		return m.matches() ? Integer.valueOf(m.group(1)) : null;
 	}
 
 	static boolean isBot(String login, String authorType) {
@@ -117,11 +109,9 @@ public class ReviewService {
 		if (!STATES.contains(state)) {
 			throw ApiException.badRequest("state는 approved, changes_requested, commented 중 하나여야 합니다.");
 		}
-		Integer number = cardNumber(in.branch());
-		Optional<WorkCard> card = number == null ? Optional.empty()
-				: cards.findByTeamIdAndNumber(caller.teamId(), number);
+		Optional<WorkCard> card = branchCards.find(caller.teamId(), in.branch());
 		if (card.isEmpty()) {
-			return new Result(true, number, 0);
+			return new Result(true, BranchCardFinder.cardNumber(in.branch()), 0);
 		}
 		UUID teamId = caller.teamId();
 		UUID cardId = card.get().getId();
@@ -146,7 +136,7 @@ public class ReviewService {
 					limit(c.path(), 500), c.line(), body, c.createdAt() != null ? c.createdAt() : review.getSubmittedAt()));
 			stored++;
 		}
-		return new Result(false, number, stored);
+		return new Result(false, card.get().getNumber(), stored);
 	}
 
 	/** 카드 대화용 리뷰(오래된 것 먼저)와 그 줄 단위 의견. 호출자 검증은 부르는 쪽이 맡는다. */
