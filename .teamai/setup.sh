@@ -185,7 +185,7 @@ print(1 if not mine or a < b else 0)' "$KIT_MINE" "$KIT_LATEST" 2>/dev/null)"
     echo "  키트: ${KIT_MINE:-버전 없음}(최신 버전은 서버에 연결해야 알 수 있어요)"
   fi
   if [ "$HAVE_PY" = 1 ] && [ -f "$TEAMAI_DIR/hooks/lib.py" ]; then
-    echo "  AI별 작업 모델(마지막으로 받은 값): $(teamai_py "$TEAMAI_DIR/hooks/lib.py" models-report "$ROOT" 2>/dev/null)"
+    echo "  요약 모델(작업 모델은 각자 고른 값 그대로): $(teamai_py "$TEAMAI_DIR/hooks/lib.py" models-report "$ROOT" 2>/dev/null)"
   fi
   OB=0
   if [ -f "$TEAMAI_DIR/outbox.jsonl" ]; then OB="$(grep -c . "$TEAMAI_DIR/outbox.jsonl" 2>/dev/null)"; fi
@@ -410,11 +410,11 @@ echo
 CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me" 2>/dev/null || true)"
 case "$CODE" in
   200) echo "✓ 서버 연결 확인: $SERVER_URL 에 기록 키로 접속했어요."
-    # 웹 내 설정의 AI별 작업 모델을 이 프로젝트 설정에만 넣는다(비운 칸은 아무것도 쓰지 않아요).
+    # 요약 모델 안내(작업 모델은 team-ai가 건드리지 않아요). 바꾸려면 대화 중 /teamai-summary-model <모델>.
     MODELS_JSON="$(curl -sS -f -m 5 -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me/models" 2>/dev/null || true)"
     if [ -n "$MODELS_JSON" ]; then
       printf '%s' "$MODELS_JSON" | teamai_py "$TEAMAI_DIR/hooks/lib.py" save-models "$ROOT" 2>/dev/null || true
-      echo "✓ AI별 작업 모델(웹 내 설정, 이 프로젝트만): $(teamai_py "$TEAMAI_DIR/hooks/lib.py" models-report "$ROOT" 2>/dev/null)"
+      echo "✓ 요약 모델(바꾸려면 /teamai-summary-model <모델>): $(teamai_py "$TEAMAI_DIR/hooks/lib.py" models-report "$ROOT" 2>/dev/null)"
     fi ;;
   401|403) echo "✗ 서버는 닿았지만 기록 키가 맞지 않아요(HTTP $CODE). 웹에서 키를 다시 받아 이 명령을 다시 실행해 주세요. 설정은 남겨 뒀어요." ;;
   *) echo "✗ 서버에 연결하지 못했어요($SERVER_URL, ${CODE:-000}). 설정은 남겨 뒀고, 그동안의 기록은 .teamai/outbox.jsonl에 쌓였다가 연결되면 보내요." ;;

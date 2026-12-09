@@ -60,6 +60,12 @@ for f in "$KIT"/.teamai/hooks/*.sh "$KIT"/.teamai/hooks/*.py "$KIT"/.teamai/gith
   copy_file "${f#"$KIT"/}"
 done
 
+# 1-1) Claude Code 슬래시 명령(대화 중 요약 모델 바꾸기: /teamai-summary-model)
+for f in "$KIT"/.claude/commands/teamai-*.md; do
+  [ -f "$f" ] || continue
+  copy_file "${f#"$KIT"/}"
+done
+
 # 2) 공용 규칙 예시: 팀이 이미 쓰는 규칙은 건드리지 않는다.
 if [ ! -f "$DEST/.teamai/rules.json" ]; then
   copy_file ".teamai/rules.json"
@@ -180,7 +186,7 @@ if [ -d "$BACKUP_DIR" ]; then
 fi
 echo
 echo "커밋할 것 (스크립트는 커밋하지 않아요):"
-echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
+echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .claude/commands/teamai-summary-model.md .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
 echo "  git commit -m \"chore: team-ai 키트 넣기\""
 echo
 echo "팀원에게: 웹 팀·키 관리에서 키를 발급하면 나오는 명령을 저장소 맨 위에서 실행하게 하세요."
