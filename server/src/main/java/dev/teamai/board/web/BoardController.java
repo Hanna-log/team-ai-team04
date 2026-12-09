@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -134,6 +135,16 @@ class BoardController {
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		var caller = teams.resolveIntegration(auth);
 		return board.prSummary(caller, caller.teamId(), number);
+	}
+
+	/**
+	 * 브랜치 이름으로 찾은 카드의 PR 코멘트용 Markdown. 브랜치에 {@code card-<번호>}가 없을 때 GitHub Action이 부른다. 연동 키나 팀 키만 쓸 수
+	 * 있고 키의 팀 카드만 찾는다. 맞는 카드가 없으면 404.
+	 */
+	@GetMapping(value = "/v1/pr-summary", produces = "text/markdown;charset=UTF-8")
+	String prSummaryOfBranch(@RequestParam @Size(max = 200) String branch,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.prSummaryOfBranch(teams.resolveIntegration(auth), branch);
 	}
 
 	/**

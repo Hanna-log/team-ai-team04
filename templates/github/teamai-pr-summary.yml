@@ -2,7 +2,8 @@
 # 설치: 이 파일을 저장소의 .github/workflows/teamai-pr-summary.yml로 복사하고
 #       저장소 시크릿 TEAMAI_URL(서버 주소)과 TEAMAI_INTEGRATION_KEY(연동 키 tai_i_...)를 넣는다.
 #       팀 키(tai_t_...)는 GitHub에 넣지 않는다. 옛 TEAMAI_TEAM_KEY 시크릿도 당분간 받지만 경고를 남긴다.
-# 브랜치 이름에 card-<번호>가 없으면(예: main, fix-typo) 아무것도 하지 않고 끝난다.
+# 브랜치 이름에 card-<번호>가 있으면 그 카드, 없으면 서버가 팀 브랜치 정규식의 이슈 번호로 카드를 찾는다.
+# 맞는 카드가 없으면(예: main, fix-typo) 아무것도 하지 않고 끝난다.
 name: team-ai PR 요약
 
 on:
@@ -57,20 +58,33 @@ jobs:
               "${TEAMAI_URL%/}/v1/cards/$1/pr-summary" || true
           }
 
+          # 브랜치 이름으로 서버가 카드를 찾아 요약 Markdown을 준다(이슈 번호 브랜치용). 맞는 카드가 없거나 실패하면 빈 값.
+          teamai_fetch_branch_summary() {
+            curl -fsS --max-time 20 -H "Authorization: Bearer $KEY" --get --data-urlencode "branch=$1" \
+              "${TEAMAI_URL%/}/v1/pr-summary" || true
+          }
+
           # 표시 문자열이 든 코멘트 id를 찾는다(없으면 빈 값). 입력은 GitHub 코멘트 목록 JSON.
           teamai_find_comment() {
             jq -r --arg m "$MARKER" '.[] | select((.body // "") | contains($m)) | .id' | head -n1
           }
 
           teamai_main() {
-            local number body md payload existing api
+            local number label body md payload existing api
             number="$(teamai_card_number "$BRANCH")"
-            if [ -z "$number" ]; then echo "브랜치 이름에 카드 번호가 없어 건너뜁니다: $BRANCH"; return 0; fi
             KEY="$(teamai_key)"
             if [ -z "${TEAMAI_URL:-}" ] || [ -z "$KEY" ]; then
+              if [ -z "$number" ]; then echo "브랜치 이름에 카드 번호가 없어 건너뜁니다: $BRANCH"; return 0; fi
               echo "::warning::TEAMAI_URL 또는 TEAMAI_INTEGRATION_KEY 시크릿이 없어 건너뜁니다."; return 0; fi
-            md="$(teamai_fetch_summary "$number")"
-            if [ -z "$md" ]; then echo "::warning::team-ai 서버에서 카드 #$number 요약을 받지 못했습니다."; return 0; fi
+            if [ -n "$number" ]; then
+              label="카드 #$number"
+              md="$(teamai_fetch_summary "$number")"
+              if [ -z "$md" ]; then echo "::warning::team-ai 서버에서 $label 요약을 받지 못했습니다."; return 0; fi
+            else
+              label="브랜치 $BRANCH의 카드"
+              md="$(teamai_fetch_branch_summary "$BRANCH")"
+              if [ -z "$md" ]; then echo "브랜치에 맞는 카드가 없어 건너뜁니다: $BRANCH"; return 0; fi
+            fi
             body="$(teamai_comment_body "$md")"
             payload="$(python3 -c 'import json,sys; print(json.dumps({"body": sys.stdin.read()}))' <<<"$body")"
             api="https://api.github.com/repos/$REPO/issues"
@@ -80,7 +94,7 @@ jobs:
             else
               curl -fsS -X POST -H "Authorization: Bearer $GITHUB_TOKEN" "$api/$PR_NUMBER/comments" -d "$payload" >/dev/null
             fi
-            echo "카드 #$number 요약 코멘트를 붙였습니다."
+            echo "$label 요약 코멘트를 붙였습니다."
           }
 
           if [ -z "${TEAMAI_SOURCE_ONLY:-}" ]; then teamai_main; fi

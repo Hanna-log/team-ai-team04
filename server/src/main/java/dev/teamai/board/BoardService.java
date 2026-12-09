@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.board.internal.BranchCardFinder;
 import dev.teamai.board.internal.CardActivity;
 import dev.teamai.board.internal.CardActivityRepository;
 import dev.teamai.board.internal.CardOverlap;
@@ -64,8 +65,11 @@ public class BoardService {
 
 	private final Clock clock;
 
+	private final BranchCardFinder branchCards;
+
 	BoardService(WorkCardRepository cards, CardOverlapRepository overlaps, CardActivityRepository activities,
-			TeamService teams, SessionService sessions, Optional<Clock> clock) {
+			TeamService teams, SessionService sessions, Optional<Clock> clock, BranchCardFinder branchCards) {
+		this.branchCards = branchCards;
 		this.cards = cards;
 		this.overlaps = overlaps;
 		this.activities = activities;
@@ -414,6 +418,15 @@ public class BoardService {
 	/**
 	 * PR 코멘트용 Markdown. 팀 키로만 읽고, 카드 번호는 키의 팀 안에서 찾는다. 이미 저장된 요약·테스트 기록만 쓰고 프롬프트 원문은 넣지 않는다.
 	 */
+	/** 브랜치 이름(카드 번호 또는 팀 정규식의 이슈 번호)으로 카드를 찾아 PR 요약 Markdown을 만든다. */
+	public String prSummaryOfBranch(Caller caller, String branch) {
+		UUID teamId = caller.teamId();
+		caller.requireTeamOrIntegrationKey(teamId);
+		WorkCard card = branchCards.find(teamId, branch)
+			.orElseThrow(() -> ApiException.notFound("브랜치에 맞는 카드를 찾을 수 없습니다."));
+		return prSummary(caller, teamId, card.getNumber());
+	}
+
 	public String prSummary(Caller caller, UUID teamId, int number) {
 		caller.requireTeamOrIntegrationKey(teamId);
 		WorkCard card = cards.findByTeamIdAndNumber(teamId, number)

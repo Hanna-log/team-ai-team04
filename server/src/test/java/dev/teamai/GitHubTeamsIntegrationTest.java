@@ -1,0 +1,184 @@
+package dev.teamai;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+import dev.teamai.board.CardView;
+import dev.teamai.team.TeamInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** 여러 팀의 GitHub 저장소 설정(teamai.github.teams)과 브랜치의 이슈 번호로 카드 찾기. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Sql(statements = """
+		insert into team (id, name, team_key_hash, created_at) values
+			('7b94767b-f69c-4144-c478-b0e9bfdc1a48', 'GitHub 팀 A',
+			'c72cea79dab0338b3b9a88cef75a1b64c56dc7595defcb5e10f7868dfdc928fa', now()),
+			('8ca5878c-07ad-4255-d589-c1fac0ed2b59', 'GitHub 팀 B',
+			'c6496f66849d5b30e2e399cbe33502c2f306ff2223427b2f6af554394dbcaf05', now())
+		on conflict do nothing;
+		""")
+class GitHubTeamsIntegrationTest {
+
+	private static final String TEAM_A = "7b94767b-f69c-4144-c478-b0e9bfdc1a48";
+	private static final String TEAM_B = "8ca5878c-07ad-4255-d589-c1fac0ed2b59";
+	private static final String KEY_A = "tai_t_aaaabbbbccccddddeeeeffffgggg1234";
+	private static final String KEY_B = "tai_t_zyxwvutsrqponmlkjihgfedcba543210";
+	private static final HttpServer github = github();
+
+	@LocalServerPort
+	int port;
+
+	@DynamicPropertySource
+	static void settings(DynamicPropertyRegistry properties) {
+		properties.add("teamai.github.teams", () -> TEAM_A + ",team-a/app,501,token-a,^[a-z]+/(?:[a-z]+-)?(\\d{1,9})-\n"
+				+ TEAM_B + ",team-b/app,777,token-b");
+	}
+
+	@TestBean(methodName = "fixtureClient")
+	RestClient githubIssueHttp;
+
+	static RestClient fixtureClient() {
+		return RestClient.builder().baseUrl("http://127.0.0.1:" + github.getAddress().getPort()).build();
+	}
+
+	@AfterAll
+	static void stopFixture() {
+		github.stop(0);
+	}
+
+	@Test
+	void eachTeamUsesItsOwnRepositoryAndToken() {
+		assertThat(client(KEY_A).get().uri("/api/teams/" + TEAM_A + "/github").retrieve().body(Map.class))
+			.containsEntry("repository", "team-a/app").containsEntry("ready", true);
+		assertThat(client(KEY_B).get().uri("/api/teams/" + TEAM_B + "/github").retrieve().body(Map.class))
+			.containsEntry("repository", "team-b/app").containsEntry("ready", true);
+		assertThatThrownBy(() -> client(KEY_A).post().uri("/api/teams/" + TEAM_A + "/github/issues/search")
+			.body(Map.of("query", "https://github.com/team-b/app/issues/165")).retrieve().body(Object.class))
+			.isInstanceOf(HttpClientErrorException.BadRequest.class);
+		assertThat(connect(KEY_A, TEAM_A, 501).githubIssue().url()).isEqualTo("https://github.com/team-a/app/issues/165");
+		assertThat(connect(KEY_B, TEAM_B, 777).githubIssue().url()).isEqualTo("https://github.com/team-b/app/issues/165");
+	}
+
+	@Test
+	void issueNumberInBranchFindsTheCardOnlyForTeamsWithABranchPattern() {
+		CardView card = connect(KEY_A, TEAM_A, 501);
+		RestClient a = client(integrationKey(KEY_A, TEAM_A));
+		assertThat(a.get().uri("/v1/pr-summary?branch={b}", "feat/user-165-login").retrieve().body(String.class))
+			.contains("#" + card.number());
+		assertThat(a.get().uri("/v1/pr-summary?branch={b}", "card-" + card.number() + "-x").retrieve()
+			.body(String.class)).contains("#" + card.number());
+		assertThatThrownBy(() -> a.get().uri("/v1/pr-summary?branch={b}", "develop").retrieve().body(String.class))
+			.isInstanceOf(HttpClientErrorException.NotFound.class);
+		assertThatThrownBy(() -> a.get().uri("/v1/pr-summary?branch={b}", "feat/user-999-none").retrieve()
+			.body(String.class)).isInstanceOf(HttpClientErrorException.NotFound.class);
+
+		Map<String, Object> review = a.post().uri("/v1/reviews").body(review("feat/user-165-login")).retrieve()
+			.body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {
+			});
+		assertThat(review).containsEntry("ignored", false).containsEntry("cardNumber", card.number());
+		assertThat(a.post().uri("/v1/reviews").body(review("develop")).retrieve().body(Map.class))
+			.containsEntry("ignored", true);
+
+		connect(KEY_B, TEAM_B, 777);
+		RestClient b = client(integrationKey(KEY_B, TEAM_B));
+		assertThatThrownBy(() -> b.get().uri("/v1/pr-summary?branch={b}", "feat/user-165-login").retrieve()
+			.body(String.class)).isInstanceOf(HttpClientErrorException.NotFound.class);
+	}
+
+	private RestClient client(String key) {
+		return RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(key)).build();
+	}
+
+	private String integrationKey(String teamKey, String team) {
+		return client(teamKey).post().uri("/api/teams/" + team + "/integration-key").retrieve()
+			.body(TeamInfo.IntegrationKey.class).key();
+	}
+
+	private CardView connect(String key, String team, long repositoryId) {
+		return client(key).post().uri("/api/teams/" + team + "/github/issues")
+			.body(Map.of("number", 165, "id", repositoryId + 1, "repositoryId", repositoryId))
+			.retrieve().body(CardView.class);
+	}
+
+	private static Map<String, Object> review(String branch) {
+		Map<String, Object> m = new HashMap<>();
+		m.put("prNumber", 5);
+		m.put("prUrl", "https://github.com/team-a/app/pull/5");
+		m.put("branch", branch);
+		m.put("reviewId", (long) UUID.randomUUID().hashCode() & 0xffffffL);
+		m.put("author", "reviewer");
+		m.put("authorType", "User");
+		m.put("state", "commented");
+		m.put("body", "확인했어요");
+		m.put("submittedAt", Instant.now().toString());
+		return m;
+	}
+
+	private static String issue(String repo, long id) {
+		return """
+			{"id":%d,"number":165,"title":"로그인","state":"open",
+			 "repository_url":"https://api.github.com/repos/%s",
+			 "updated_at":"2026-10-01T00:00:00Z","assignees":[]}
+			""".formatted(id, repo);
+	}
+
+	private static HttpServer github() {
+		try {
+			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/", exchange -> {
+				String auth = exchange.getRequestHeaders().getFirst("Authorization");
+				String path = exchange.getRequestURI().getPath();
+				String response = "";
+				if ("Bearer token-a".equals(auth)) {
+					response = switch (path) {
+						case "/repos/team-a/app" -> "{\"id\":501,\"has_issues\":true}";
+						case "/repos/team-a/app/issues/165" -> issue("team-a/app", 502);
+						default -> "";
+					};
+				}
+				else if ("Bearer token-b".equals(auth)) {
+					response = switch (path) {
+						case "/repos/team-b/app" -> "{\"id\":777,\"has_issues\":true}";
+						case "/repos/team-b/app/issues/165" -> issue("team-b/app", 778);
+						default -> "";
+					};
+				}
+				byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().set("Content-Type", "application/json");
+				exchange.sendResponseHeaders(response.isEmpty() ? HttpStatus.FORBIDDEN.value() : 200, bytes.length);
+				try (var output = exchange.getResponseBody()) {
+					output.write(bytes);
+				}
+			});
+			server.start();
+			return server;
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+}
