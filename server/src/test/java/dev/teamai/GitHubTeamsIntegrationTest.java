@@ -45,6 +45,8 @@ class GitHubTeamsIntegrationTest {
 	private static final String TEAM_B = "8ca5878c-07ad-4255-d589-c1fac0ed2b59";
 	private static final String KEY_A = "tai_t_aaaabbbbccccddddeeeeffffgggg1234";
 	private static final String KEY_B = "tai_t_zyxwvutsrqponmlkjihgfedcba543210";
+	private static final java.util.concurrent.atomic.AtomicReference<String> issue170 = new java.util.concurrent.atomic.AtomicReference<>(
+			issue("team-a/app", 503, 170, "open", "2026-10-01T00:00:00Z"));
 	private static final HttpServer github = github();
 
 	@LocalServerPort
@@ -133,6 +135,27 @@ class GitHubTeamsIntegrationTest {
 		assertThat(sessionsOf(other)).isEmpty();
 	}
 
+	@Test
+	void issueEventsCreateAndCloseCardsWithTheIntegrationKey() {
+		RestClient a = client(integrationKey(KEY_A, TEAM_A));
+		var opened = a.post().uri("/v1/github/issues/170/sync").retrieve().toEntity(CardView.class);
+		assertThat(opened.getStatusCode().value()).isEqualTo(200);
+		CardView card = opened.getBody();
+		assertThat(card.githubIssue().number()).isEqualTo(170);
+		assertThat(card.status()).isNotEqualTo(dev.teamai.board.CardStatus.DONE);
+		assertThat(a.post().uri("/v1/github/issues/170/sync").retrieve().body(CardView.class).id()).isEqualTo(card.id());
+
+		issue170.set(issue("team-a/app", 503, 170, "closed", "2026-10-02T00:00:00Z"));
+		CardView closed = a.post().uri("/v1/github/issues/170/sync").retrieve().body(CardView.class);
+		assertThat(closed.id()).isEqualTo(card.id());
+		assertThat(closed.status()).isEqualTo(dev.teamai.board.CardStatus.DONE);
+
+		assertThat(a.post().uri("/v1/github/issues/171/sync").retrieve().toBodilessEntity().getStatusCode().value())
+			.isEqualTo(204);
+		assertThatThrownBy(() -> client(KEY_A).post().uri("/v1/github/issues/170/sync").retrieve().toBodilessEntity())
+			.isInstanceOf(HttpClientErrorException.class);
+	}
+
 	private java.util.List<String> sessionsOf(CardView card) {
 		return client(KEY_A).get().uri("/api/cards/" + card.id()).retrieve().body(CardView.class).sessions().stream()
 			.map(s -> s.sessionId())
@@ -175,11 +198,15 @@ class GitHubTeamsIntegrationTest {
 	}
 
 	private static String issue(String repo, long id) {
+		return issue(repo, id, 165, "open", "2026-10-01T00:00:00Z");
+	}
+
+	private static String issue(String repo, long id, int number, String state, String updatedAt) {
 		return """
-			{"id":%d,"number":165,"title":"로그인","state":"open",
+			{"id":%d,"number":%d,"title":"이슈 %d","state":"%s",
 			 "repository_url":"https://api.github.com/repos/%s",
-			 "updated_at":"2026-10-01T00:00:00Z","assignees":[]}
-			""".formatted(id, repo);
+			 "updated_at":"%s","assignees":[]}
+			""".formatted(id, number, number, state, repo, updatedAt);
 	}
 
 	private static HttpServer github() {
@@ -193,6 +220,8 @@ class GitHubTeamsIntegrationTest {
 					response = switch (path) {
 						case "/repos/team-a/app" -> "{\"id\":501,\"has_issues\":true}";
 						case "/repos/team-a/app/issues/165" -> issue("team-a/app", 502);
+						case "/repos/team-a/app/issues/170" -> issue170.get();
+						case "/repos/team-a/app/issues/171" -> issue("team-a/app", 504, 171, "closed", "2026-10-01T00:00:00Z");
 						default -> "";
 					};
 				}

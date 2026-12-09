@@ -5,11 +5,12 @@
 | Action | 하는 일 |
 | --- | --- |
 | [`teamai-pr-summary.yml`](teamai-pr-summary.yml) | PR을 열거나 새 커밋을 올리면 그 카드에 연결된 AI 세션 요약(무엇을, 왜, 어떤 테스트)을 PR 코멘트 하나로 붙입니다. |
+| [`teamai-issue-sync.yml`](teamai-issue-sync.yml) | GitHub 이슈를 열면 계획판 카드를 자동으로 만들고, 제목·담당자가 바뀌거나 이슈가 닫히면 카드도 같이 맞춥니다(닫히면 완료). 서버에 이 팀의 저장소가 등록돼 있어야 합니다(`TEAMAI_GITHUB_TEAMS`). 이슈 내용은 서버가 GitHub에서 직접 다시 읽고, Action은 이슈 번호만 보냅니다. |
 | [`teamai-review-sync.yml`](teamai-review-sync.yml) | PR 리뷰(팀원, CodeRabbit 같은 봇)를 그 카드의 대화에 '리뷰'로 넣고, 수정 요청과 줄 단위 의견을 작성자가 그 카드로 여는 다음 AI 세션에 '고칠 것'으로 넣습니다. AI를 안 쓰는 팀원도 카드 대화에서 리뷰를 봅니다. |
 
 ## 1. 연동 키 — 팀 키를 GitHub에 넣지 마세요
 - **팀 키(`tai_t_...`)는 GitHub 시크릿에 넣지 않습니다.** 팀 키로는 팀원 추가, 키 발급, 웹훅 설정까지 됩니다. 저장소에 쓰기 권한이 있는 사람이나 악성 워크플로가 CI 시크릿을 빼 가는 일은 흔합니다(2025년 tj-actions 사건).
-- 연동 키로는 **PR 요약 읽기**(`GET /v1/cards/{번호}/pr-summary`)와 **리뷰 보내기**(`POST /v1/reviews`)만 됩니다. 그 밖의 API는 모두 403입니다. 새어 나갔다고 의심되면 팀·키 관리 화면에서 다시 발급하세요. 옛 연동 키는 바로 401이 됩니다.
+- 연동 키로는 **PR 요약 읽기**(`GET /v1/cards/{번호}/pr-summary`, `GET /v1/pr-summary?branch=`), **리뷰 보내기**(`POST /v1/reviews`), **이슈 동기화**(`POST /v1/github/issues/{번호}/sync`)만 됩니다. 그 밖의 API는 모두 403입니다. 새어 나갔다고 의심되면 팀·키 관리 화면에서 다시 발급하세요. 옛 연동 키는 바로 401이 됩니다.
 - 발급: 웹 **팀·키 관리 → 연동 키(GitHub Action용) → 발급**(팀 키로 접속). 키는 발급할 때 한 번만 보입니다.
 - 이미 `TEAMAI_TEAM_KEY` 시크릿으로 PR 요약을 쓰는 저장소: 당분간은 그대로 돌지만 Action 로그에 경고가 남습니다. `TEAMAI_INTEGRATION_KEY`를 넣고 **`TEAMAI_TEAM_KEY` 시크릿은 지운 뒤 팀 키를 재발급**하세요.
 

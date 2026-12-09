@@ -337,6 +337,36 @@ public class BoardService {
 		return toViews(caller, teamId, List.of(card)).getFirst();
 	}
 
+	/**
+	 * GitHub Action이 이슈 열림·수정·닫힘 때 부른다(연동 키). 이슈의 카드가 있으면 최신 이슈로 맞추고, 없으면 열린 이슈일 때만 새 카드를
+	 * 만든다. 카드가 없는 닫힌 이슈는 아무것도 하지 않고 빈 값을 돌려준다.
+	 */
+	@Transactional
+	public Optional<CardView> syncGitHubIssue(Caller caller, GitHubIssue issue) {
+		UUID teamId = caller.teamId();
+		caller.requireTeamOrIntegrationKey(teamId);
+		cards.lockGitHubLinks(teamId);
+		WorkCard existing = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(
+				teamId, issue.repositoryId(), issue.number()).orElse(null);
+		if (existing != null) {
+			GitHubIssue current = existing.getGitHubIssue();
+			if (!current.sameIssue(issue)) {
+				throw githubConflict("이 이슈 번호는 이미 다른 GitHub 이슈와 연결돼 있습니다.");
+			}
+			if (!issue.updatedAt().isBefore(current.updatedAt())) {
+				existing.linkGitHubIssue(issue);
+			}
+			return Optional.of(toViews(caller, teamId, List.of(existing)).getFirst());
+		}
+		if (!issue.isOpen()) {
+			return Optional.empty();
+		}
+		WorkCard card = cards.save(new WorkCard(teamId, cards.nextNumber(teamId), "GitHub 이슈로 가져온 작업", null, null,
+				null, "", clock.instant()));
+		card.linkGitHubIssue(issue);
+		return Optional.of(toViews(caller, teamId, List.of(card)).getFirst());
+	}
+
 	@Transactional
 	public CardView refreshGitHubIssue(Caller caller, UUID cardId, GitHubIssue expected, GitHubIssue issue) {
 		cards.lockGitHubLinks(caller.teamId());
