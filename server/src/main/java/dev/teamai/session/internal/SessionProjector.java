@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import dev.teamai.ingest.AgentEventRecorded;
 import dev.teamai.session.HumanCommitRecorded;
+import dev.teamai.session.SessionBranchLinkRequested;
 import dev.teamai.session.SessionCardLinkRequested;
 import dev.teamai.session.SessionFilesSettled;
 import dev.teamai.session.SessionOverlapContinued;
@@ -71,6 +72,9 @@ class SessionProjector {
 		session.apply(e);
 		if (e.cardId() != null) {
 			publisher.publishEvent(new SessionCardLinkRequested(session.getId(), e.teamId(), e.cardId()));
+		}
+		else if (e.branch() != null && !e.branch().isBlank() && session.getCardId() == null) {
+			publisher.publishEvent(new SessionBranchLinkRequested(session.getId(), e.teamId(), e.branch()));
 		}
 		if (e.changesFile()) {
 			if (session.editFollowsSnapshot(e.occurredAt())) {
