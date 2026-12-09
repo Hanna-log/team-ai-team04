@@ -12,7 +12,16 @@ import java.util.UUID;
 public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
 		String agent, Instant occurredAt, String toolName, String filePath, String testCommand, String testResult,
 		List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds, ArchCheck archCheck,
-		Commit commit) {
+		Commit commit, String branch) {
+
+	/** {@code branch}는 카드 ID 없이 열린 AI 세션의 지금 브랜치(SessionStart·Stop에서만, 이미 가려져 있음). */
+	public AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, String sessionId, String eventType,
+			String agent, Instant occurredAt, String toolName, String filePath, String testCommand,
+			String testResult, List<String> changedFiles, UUID cardId, List<UUID> overlapContinuedCardIds,
+			ArchCheck archCheck, Commit commit) {
+		this(eventPk, teamId, memberId, sessionId, eventType, agent, occurredAt, toolName, filePath, testCommand,
+				testResult, changedFiles, cardId, overlapContinuedCardIds, archCheck, commit, null);
+	}
 
 	/** 직접 작업 커밋({@link #HUMAN_WORK}의 커밋에서만 있음). 메시지·브랜치는 이미 가려져 있다. */
 	public record Commit(String hash, String message, String branch, List<String> files) {

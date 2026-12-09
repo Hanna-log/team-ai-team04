@@ -107,6 +107,43 @@ class GitHubTeamsIntegrationTest {
 			.body(String.class)).isInstanceOf(HttpClientErrorException.NotFound.class);
 	}
 
+	@Test
+	void aiSessionWithoutCardIsLinkedByTheIssueNumberInItsBranch() {
+		CardView issueCard = connect(KEY_A, TEAM_A, 501);
+		CardView other = client(KEY_A).post().uri("/api/teams/" + TEAM_A + "/cards").body(Map.of("title", "다른 작업"))
+			.retrieve().body(CardView.class);
+		String memberId = String.valueOf(client(KEY_A).post().uri("/api/teams/" + TEAM_A + "/members")
+			.body(Map.of("name", "세션원-" + UUID.randomUUID().toString().substring(0, 8), "agent", "claude-code"))
+			.retrieve().body(Map.class).get("id"));
+		String memberKey = String.valueOf(client(KEY_A).post()
+			.uri("/api/teams/" + TEAM_A + "/members/" + memberId + "/keys").retrieve().body(Map.class).get("key"));
+		RestClient member = client(memberKey);
+		String session = "branch-" + UUID.randomUUID();
+
+		member.post().uri("/v1/events").body(event(session, "SessionStart", "develop")).retrieve().toBodilessEntity();
+		assertThat(sessionsOf(issueCard)).isEmpty();
+
+		member.post().uri("/v1/events").body(event(session, "Stop", "feat/user-165-login")).retrieve()
+			.toBodilessEntity();
+		assertThat(sessionsOf(issueCard)).containsExactly(session);
+
+		member.post().uri("/v1/events").body(event(session, "Stop", "card-" + other.number() + "-x")).retrieve()
+			.toBodilessEntity();
+		assertThat(sessionsOf(issueCard)).containsExactly(session);
+		assertThat(sessionsOf(other)).isEmpty();
+	}
+
+	private java.util.List<String> sessionsOf(CardView card) {
+		return client(KEY_A).get().uri("/api/cards/" + card.id()).retrieve().body(CardView.class).sessions().stream()
+			.map(s -> s.sessionId())
+			.toList();
+	}
+
+	private static Map<String, Object> event(String session, String type, String branch) {
+		return Map.of("eventId", UUID.randomUUID().toString(), "event", type, "agent", "claude-code", "sessionId",
+				session, "occurredAt", Instant.now().toString(), "branch", branch);
+	}
+
 	private RestClient client(String key) {
 		return RestClient.builder().baseUrl("http://localhost:" + port)
 			.defaultHeaders(headers -> headers.setBearerAuth(key)).build();
