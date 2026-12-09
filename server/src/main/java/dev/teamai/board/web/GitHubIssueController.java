@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -66,6 +67,19 @@ class GitHubIssueController {
 			throw ApiException.notFound("검색 결과와 GitHub 이슈가 일치하지 않습니다. 다시 검색해 주세요.");
 		}
 		return board.connectGitHubIssue(caller, teamId, input.cardId(), issue);
+	}
+
+	/**
+	 * 이슈 동기화(연동 키 전용). GitHub Action이 이슈 열림·수정·닫힘 때 부른다. 카드가 없으면 열린 이슈로 새 카드를 만들고, 있으면 최신
+	 * 상태(제목·담당자·닫힘)로 맞춘다. 카드가 없는 닫힌 이슈는 204.
+	 */
+	@PostMapping("/v1/github/issues/{number}/sync")
+	ResponseEntity<CardView> sync(@PathVariable @Positive int number,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		var caller = teams.resolveIntegration(auth).requireIntegrationKey();
+		var issue = github.fetch(caller, caller.teamId(), number);
+		return board.syncGitHubIssue(caller, issue).map(ResponseEntity::ok)
+			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
 	@PostMapping("/api/cards/{cardId}/github/refresh")
