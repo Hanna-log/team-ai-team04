@@ -97,7 +97,7 @@ public class EventService {
 			publisher.publishEvent(new AgentEventRecorded(saved.getId(), saved.getTeamId(), saved.getMemberId(),
 					saved.getSessionId(), saved.getEventType(), saved.getAgent(), saved.getOccurredAt(),
 					saved.getToolName(), saved.getFilePath(), saved.getTestCommand(), saved.getTestResult(),
-					changedFiles(e), cardId(e), overlapContinuedCards(e), archCheck(e), commit(e)));
+					changedFiles(e), cardId(e), overlapContinuedCards(e), archCheck(e), commit(e), branch(e)));
 			List<RuleFilesReported.File> rules = ruleFiles(e);
 			if (!rules.isEmpty()) {
 				publisher.publishEvent(new RuleFilesReported(saved.getTeamId(), saved.getMemberId(),
@@ -263,6 +263,14 @@ public class EventService {
 	}
 
 	/** 커밋은 HumanWork 이벤트에서만 받는다. 메시지·브랜치는 서버에서 한 번 더 가리고 자른다. */
+	/** 카드 ID 없이 열린 AI 세션의 브랜치. SessionStart·Stop에서만 받는다. */
+	private static String branch(IncomingEvent e) {
+		if (!AgentEventRecorded.SESSION_START.equals(e.event()) && !AgentEventRecorded.STOP.equals(e.event())) {
+			return null;
+		}
+		return clean(e.branch(), 200);
+	}
+
 	private static AgentEventRecorded.Commit commit(IncomingEvent e) {
 		if (!AgentEventRecorded.HUMAN_WORK.equals(e.event()) || e.commit() == null) {
 			return null;

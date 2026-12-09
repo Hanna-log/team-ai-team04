@@ -218,6 +218,17 @@ def git_head(toplevel):
     return val or None
 
 
+def current_branch(project_root):
+    """지금 브랜치 이름(분리된 HEAD·git 저장소가 아니면 빈 값). 카드 없이 연 세션을 서버가 브랜치로 카드에 잇는 데 쓴다."""
+    toplevel = git_toplevel(project_root)
+    if not toplevel:
+        return ""
+    rc, out = git_run(toplevel, ["symbolic-ref", "--short", "-q", "HEAD"])
+    if rc != 0:
+        return ""
+    return mask_and_truncate(single_line(out.decode("utf-8", errors="replace").strip()), 200) or ""
+
+
 def file_fingerprint(full_path):
     try:
         if not os.path.lexists(full_path):
@@ -1015,10 +1026,18 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         if card_id:
             payload["cardId"] = card_id
             card_id_encoded = urllib.parse.quote(card_id, safe="")
+        else:
+            branch = current_branch(project_root)
+            if branch:
+                payload["branch"] = branch
     elif event_name == "Stop":
         changed_files = compute_git_changed_files(project_root, session_id, cleanup=False)
         if changed_files is not None:
             payload["changedFiles"] = changed_files
+        if not single_line(os.environ.get("TEAMAI_CARD")):
+            branch = current_branch(project_root)
+            if branch:
+                payload["branch"] = branch
     elif event_name == "SessionEnd":
         reason = mask_and_truncate(data.get("reason"), 100)
         if reason:
