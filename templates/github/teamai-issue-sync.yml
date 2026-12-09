@@ -1,0 +1,51 @@
+# team-ai: GitHub 이슈를 계획판 카드로 자동으로 맞춘다.
+# 이슈를 열면 카드가 생기고, 제목·담당자가 바뀌거나 닫히면 카드도 같이 바뀐다(닫히면 완료).
+# 설치: 이 파일을 저장소의 .github/workflows/teamai-issue-sync.yml로 복사하고
+#       저장소 시크릿 TEAMAI_URL(서버 주소)과 TEAMAI_INTEGRATION_KEY(연동 키 tai_i_...)를 넣는다.
+# 서버에 이 팀의 GitHub 저장소가 등록돼 있어야 한다(TEAMAI_GITHUB_TEAMS). 서버는 이슈 내용을 GitHub에서 직접 다시 읽는다.
+name: team-ai 이슈 동기화
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, assigned, unassigned]
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 이슈를 카드로 맞추기
+        env:
+          TEAMAI_URL: ${{ secrets.TEAMAI_URL }}
+          TEAMAI_INTEGRATION_KEY: ${{ secrets.TEAMAI_INTEGRATION_KEY }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          # --- teamai-script start ---
+          set -euo pipefail
+
+          # 서버에 이슈 번호만 보낸다. 제목·본문 같은 이벤트 내용은 셸에 끼우지 않는다.
+          teamai_sync_issue() {
+            curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $TEAMAI_INTEGRATION_KEY" \
+              "${TEAMAI_URL%/}/v1/github/issues/$1/sync" || printf '000'
+          }
+
+          teamai_main() {
+            local code
+            if [ -z "${TEAMAI_URL:-}" ] || [ -z "${TEAMAI_INTEGRATION_KEY:-}" ]; then
+              echo "::warning::TEAMAI_URL 또는 TEAMAI_INTEGRATION_KEY 시크릿이 없어 건너뜁니다."; return 0; fi
+            if ! [[ "${ISSUE_NUMBER:-}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+              echo "::warning::이슈 번호를 읽지 못해 건너뜁니다."; return 0; fi
+            code="$(teamai_sync_issue "$ISSUE_NUMBER")"
+            case "$code" in
+              200) echo "이슈 #$ISSUE_NUMBER 카드를 맞췄습니다." ;;
+              204) echo "이슈 #$ISSUE_NUMBER는 닫혀 있고 카드가 없어 건너뜁니다." ;;
+              *) echo "::warning::team-ai 서버가 이슈 #$ISSUE_NUMBER 동기화에 $code로 답했습니다." ;;
+            esac
+          }
+
+          if [ -z "${TEAMAI_SOURCE_ONLY:-}" ]; then teamai_main; fi
+          # --- teamai-script end ---
