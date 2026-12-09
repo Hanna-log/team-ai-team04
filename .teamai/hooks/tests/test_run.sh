@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 세션 시작 도우미(.teamai/run.sh) 시험(가짜 claude/codex/agy·가짜 서버, 실제 AI를 부르지 않음): bash .teamai/hooks/tests/test_run.sh
-# 옵션 조립, 빈 값, 카드, 이어하기, 넘김 인자, 에이전트 고르기, 서버 꺼짐(마지막 값)을 본다.
+# 웹에 모델 값이 있어도 작업 모델·노력치를 붙이지 않는지, 카드, 이어하기, 넘김 인자, 에이전트 고르기, 서버 꺼짐을 본다.
 set -u
 unset CLAUDECODE TEAMAI_KEY TEAMAI_URL TEAMAI_AGENT TEAMAI_CARD TEAMAI_CLAUDE_BIN TEAMAI_CODEX_BIN TEAMAI_AGY_BIN
 SRC="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -63,60 +63,60 @@ printf 'tai_m_test\n' > "$R/.teamai/key"
 printf '{"serverUrl":"http://127.0.0.1:%s"}' "$PORT" > "$R/.teamai/local.json"
 run() { (cd "$R/sub" && PATH="$BIN:$SYS_PATH" bash "$R/.teamai/run.sh" "$@" 2>&1); }
 
-# ---- Claude: 옵션 조립 ----
+# ---- Claude: 웹 값이 있어도 작업 모델 옵션을 붙이지 않음(각자 기본값·/model) ----
 OUT="$(run claude)"
-check "claude: --model sonnet --effort high" "$([ "$(argline claude)" = "--model sonnet --effort high" ] && echo 1)"
-check "실행 전 붙인 옵션 한 줄" "$(printf '%s' "$OUT" | grep -q '^team-ai: claude --model sonnet --effort high · 서버에서 방금 받은 값$' && echo 1)"
+check "claude: 웹 값이 있어도 --model·--effort 없음" "$([ -z "$(argline claude)" ] && echo 1)"
+check "실행 전 안내 한 줄" "$(printf '%s' "$OUT" | grep -q '^team-ai: claude 작업 모델은 내 기본값 · 서버에서 방금 받은 값$' && echo 1)"
 check "저장소 맨 위에서 실행" "$(grep -qx "PWD=$(cd "$R" && pwd -P)" "$TMP/args-claude" || grep -qx "PWD=$R" "$TMP/args-claude"; [ $? = 0 ] && echo 1)"
-check "받은 값은 프로젝트 설정에도 반영" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(1 if d=={"model":"sonnet","effortLevel":"high"} else 0)' "$R/.claude/settings.local.json")"
+check "받은 값을 프로젝트 설정에 쓰지 않음" "$([ ! -e "$R/.claude/settings.local.json" ] && echo 1)"
 run claude --continue >/dev/null
-check "claude 이어하기: --continue + 옵션" "$([ "$(argline claude)" = "--continue --model sonnet --effort high" ] && echo 1)"
+check "claude 이어하기: --continue만" "$([ "$(argline claude)" = "--continue" ] && echo 1)"
 run claude --resume abc-123 >/dev/null
-check "claude --resume <id> + 옵션" "$([ "$(argline claude)" = "--resume abc-123 --model sonnet --effort high" ] && echo 1)"
+check "claude --resume <id>" "$([ "$(argline claude)" = "--resume abc-123" ] && echo 1)"
 run claude --card card-42 -- -p "안녕 hi there" >/dev/null
 check "카드: TEAMAI_CARD 설정" "$(grep -qx 'CARD=card-42' "$TMP/args-claude" && echo 1)"
 check "-- 뒤 인자는 그대로(빈칸·한글 포함)" "$([ "$(args claude | tail -n 2 | head -n 1)" = "-p" ] && [ "$(args claude | tail -n 1)" = "안녕 hi there" ] && echo 1)"
 run claude --verbose >/dev/null
-check "모르는 인자도 그대로 넘김" "$([ "$(argline claude)" = "--model sonnet --effort high --verbose" ] && echo 1)"
+check "모르는 인자도 그대로 넘김" "$([ "$(argline claude)" = "--verbose" ] && echo 1)"
 OUT="$(run claude --card)"; RC=$?
 check "--card 뒤 ID 없음 → 안내" "$(printf '%s' "$OUT" | grep -q 'card 뒤에 카드 ID' && echo 1)"
 
 # ---- Codex ----
 run codex >/dev/null
-check "codex: -m · -c model_reasoning_effort" "$([ "$(argline codex)" = '-m gpt-6.2-sol -c model_reasoning_effort="xhigh"' ] && echo 1)"
+check "codex: 웹 값이 있어도 -m·-c 없음" "$([ -z "$(argline codex)" ] && echo 1)"
 run codex --continue >/dev/null
-check "codex 이어하기: resume 옵션 --last" "$([ "$(argline codex)" = 'resume -m gpt-6.2-sol -c model_reasoning_effort="xhigh" --last' ] && echo 1)"
+check "codex 이어하기: resume --last" "$([ "$(argline codex)" = 'resume --last' ] && echo 1)"
 run codex --resume 0199-abc >/dev/null
-check "codex --resume <id>: resume 옵션 id" "$([ "$(argline codex)" = 'resume -m gpt-6.2-sol -c model_reasoning_effort="xhigh" 0199-abc' ] && echo 1)"
+check "codex --resume <id>: resume id" "$([ "$(argline codex)" = 'resume 0199-abc' ] && echo 1)"
 run codex --card c9 >/dev/null
 check "codex 카드" "$(grep -qx 'CARD=c9' "$TMP/args-codex" && echo 1)"
 
-# ---- Antigravity: --model <노력치 붙은 ID>만, --effort는 붙이지 않음 ----
+# ---- Antigravity: 작업 모델 옵션 없음 ----
 run agy >/dev/null
-check "agy: --model 노력치 붙은 ID" "$([ "$(argline agy)" = "--model gemini-4-hydrogen-high" ] && echo 1)"
+check "agy: 웹 값이 있어도 --model 없음" "$([ -z "$(argline agy)" ] && echo 1)"
 check "agy: --effort 안 붙임" "$(args agy | grep -qx -- '--effort' || echo 1)"
 run agy --continue >/dev/null
-check "agy 이어하기: --continue + --model" "$([ "$(argline agy)" = "--continue --model gemini-4-hydrogen-high" ] && echo 1)"
+check "agy 이어하기: --continue" "$([ "$(argline agy)" = "--continue" ] && echo 1)"
 run antigravity --resume conv-7 >/dev/null
-check "agy --resume <id> → --conversation" "$([ "$(argline agy)" = "--conversation conv-7 --model gemini-4-hydrogen-high" ] && echo 1)"
+check "agy --resume <id> → --conversation" "$([ "$(argline agy)" = "--conversation conv-7" ] && echo 1)"
 
 # ---- 빈 값: 옵션 없이 ----
 resp '{"claudeCode":null,"claudeCodeEffort":null,"codex":null,"codexEffort":null,"antigravity":null}'
 OUT="$(run claude)"
 check "빈 값 → claude 옵션 없음" "$([ -z "$(argline claude)" ] && echo 1)"
-check "빈 값 안내" "$(printf '%s' "$OUT" | grep -q '옵션 없음(모두 내 기본값)' && echo 1)"
+check "빈 값 안내" "$(printf '%s' "$OUT" | grep -q '작업 모델은 내 기본값' && echo 1)"
 run codex --continue >/dev/null
 check "빈 값 → codex 이어하기는 resume --last만" "$([ "$(argline codex)" = "resume --last" ] && echo 1)"
 run agy >/dev/null
 check "빈 값 → agy 옵션 없음" "$([ -z "$(argline agy)" ] && echo 1)"
 resp '{"claudeCode":"opus","claudeCodeEffort":null,"codex":null,"codexEffort":"low","antigravity":null}'
 run claude >/dev/null; run codex >/dev/null
-check "모델만 → --model만" "$([ "$(argline claude)" = "--model opus" ] && echo 1)"
-check "노력치만 → -c만" "$([ "$(argline codex)" = '-c model_reasoning_effort="low"' ] && echo 1)"
+check "모델만 있어도 옵션 없음" "$([ -z "$(argline claude)" ] && echo 1)"
+check "노력치만 있어도 옵션 없음" "$([ -z "$(argline codex)" ] && echo 1)"
 
 # ---- 에이전트 고르기 ----
 run >/dev/null
-check "생략 → 웹에 등록된 내 에이전트(codex)" "$(grep -qx 'CARD=' "$TMP/args-codex" && [ "$(argline codex)" = '-c model_reasoning_effort="low"' ] && echo 1)"
+check "생략 → 웹에 등록된 내 에이전트(codex)" "$(grep -qx 'CARD=' "$TMP/args-codex" && [ -z "$(argline codex)" ] && echo 1)"
 check "내 에이전트를 models.json에 기억" "$(python3 -c 'import json,sys; print(1 if json.load(open(sys.argv[1])).get("agent")=="codex" else 0)' "$R/.teamai/models.json")"
 printf '{"serverUrl":"http://127.0.0.1:%s","agent":"antigravity"}' "$PORT" > "$R/.teamai/local.json"
 rm -f "$TMP/args-agy"; run >/dev/null
@@ -143,7 +143,7 @@ kill $SERVER_PID 2>/dev/null; wait $SERVER_PID 2>/dev/null
 START=$(date +%s)
 OUT="$(run claude)"
 END=$(date +%s)
-check "서버 꺼짐 → 마지막 값으로 실행" "$([ "$(argline claude)" = "--model haiku --effort medium" ] && echo 1)"
+check "서버 꺼짐 → 그대로 실행(옵션 없음)" "$([ -z "$(argline claude)" ] && echo 1)"
 check "서버 꺼짐 안내" "$(printf '%s' "$OUT" | grep -q '마지막으로 받은 값' && echo 1)"
 check "서버 꺼짐 → 오래 기다리지 않음(5초 안)" "$([ $((END - START)) -le 5 ] && echo 1)"
 rm -f "$R/.teamai/models.json"

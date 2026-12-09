@@ -97,7 +97,7 @@ if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
           printf '%s' "$WATCH_JSON" | teamai_py "$LIB_PY" save-watch "$PROJECT_ROOT" 2>/dev/null || true
         fi ) </dev/null >/dev/null 2>&1 &
     fi
-    # 6) SessionStart·Stop·SessionEnd이면 웹 내 설정의 AI별 모델을 받아 이 프로젝트 설정에만 반영한다.
+    # 6) SessionStart·Stop·SessionEnd이면 웹 내 설정의 AI별 모델을 받아 .teamai/models.json에만 적어 둔다(작업 모델 설정 파일은 건드리지 않음).
     #    백그라운드로 받아 세션을 막지 않는다. 서버가 꺼져 있거나 답이 틀리면 지난 값과 설정 파일을 그대로 둔다.
     if [ "$REFRESH_MODELS" = "1" ]; then
       ( MODELS_JSON="$(curl -sS -f --connect-timeout 1 -m 3 \

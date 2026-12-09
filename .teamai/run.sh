@@ -81,7 +81,7 @@ fetch() { # $1 = 경로
   curl -sS -f --connect-timeout 1 -m "$TIMEOUT" -H "Authorization: Bearer $KEY" "$SERVER_URL$1" 2>/dev/null
 }
 
-# 1) 최신 모델 값 받기(실패하면 .teamai/models.json 마지막 값). 받은 값은 프로젝트 설정에도 반영된다.
+# 1) 내 설정 받기(실패하면 .teamai/models.json 마지막 값). 작업 모델은 붙이지 않는다(각자 기본값·/model로 고른 값).
 SOURCE="마지막으로 받은 값"
 MODELS_JSON="$(fetch /api/me/models || true)"
 if [ -n "$MODELS_JSON" ]; then

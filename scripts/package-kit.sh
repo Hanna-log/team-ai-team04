@@ -29,6 +29,7 @@ git -C "$REPO" ls-files -z -- \
   .teamai/VERSION \
   .teamai/rules.json \
   .claude/settings.json \
+  .claude/commands/teamai-summary-model.md \
   .codex/hooks.json \
   .agents/hooks.json \
   scripts/install-kit.sh \

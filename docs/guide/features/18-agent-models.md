@@ -2,6 +2,15 @@
 
 > 이 프로젝트에서만 쓸 AI별 모델과 노력치를 웹에서 고르고, 비워 두면 내 기본값을 따라요.
 
+> **이 포크에서는 다르게 동작해요.** 작업 모델은 team-ai가 건드리지 않아요. 각자 쓰던 모델 그대로이고, 대화 중 `/model`로 바꿔도 그대로 유지돼요. 아래 웹 **AI별 작업 모델** 값은 작업에도 요약에도 쓰지 않아요.
+>
+> **요약 모델은 따로 정해요.** 기본은 가벼운 모델이에요: Claude Code `haiku`, Codex `gpt-6-luna`(노력치 low), Antigravity `gemini-4-hydrogen-low`. 계정에 그 모델이 없으면 아래 방법으로 바꿔요. 대화 중에 바꾸려면:
+>
+> - Claude Code: `/teamai-summary-model sonnet` (지금 값 보기는 `/teamai-summary-model`, 되돌리기는 `/teamai-summary-model default`)
+> - 어느 AI든: `bash .teamai/hooks/summary-model.sh [claude|codex|agy] <모델|default>`
+>
+> 값은 `.teamai/local.json`의 `summaryModels`에 저장돼요(내 컴퓨터, 이 프로젝트만, 커밋 안 됨). 다음 요약부터 적용돼요.
+
 ## 무엇을 하나
 
 기록 키로 접속한 팀원이 **설정 → 팀·키 관리**의 **AI별 작업 모델** 카드에서 Claude Code·Codex·Antigravity별로 쓸 모델과 노력치를 드롭다운으로 골라요. 고른 값은 이 프로젝트 설정에만 들어가고, 내 컴퓨터 전체 설정(`~/.claude`, `~/.codex`, `~/.gemini`)은 바꾸지 않아요.
