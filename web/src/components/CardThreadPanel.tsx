@@ -18,7 +18,7 @@ import { formatShortTime } from '../format';
 import type { CardComment, CardReview, CardStatusApi, CardThreadItem, MemberInfo } from '../types';
 import { CARD_STATUS_STYLES } from './StatusBadge';
 import { ErrorAlert, isLeft, LeftBadge, Mono } from './common';
-import { SessionSummary } from './SessionSummary';
+import { LiveSessionSummary } from './SummaryEditor';
 import { Button } from '@/components/ui/button';
 
 export const MAX_COMMENT_LENGTH = 2000;
@@ -250,7 +250,8 @@ function AutoItem({ item }: { item: CardThreadItem }) {
           · {autoText(item)}
         </span>
         {session && (
-          <SessionSummary
+          <LiveSessionSummary
+            sessionPk={session.id}
             className="text-xs text-foreground"
             structured={session.structured}
             summary={session.summary}
