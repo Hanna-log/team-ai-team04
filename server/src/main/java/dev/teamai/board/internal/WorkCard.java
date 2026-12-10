@@ -99,6 +99,13 @@ public class WorkCard {
 		this.updatedAt = now;
 	}
 
+	/** 제목과 설명을 고친다. 설명이 없으면 {@code null}. */
+	public void rename(String title, String description, Instant now) {
+		this.title = title;
+		this.description = description;
+		this.updatedAt = now;
+	}
+
 	public void assignTo(UUID assigneeId, Instant now) {
 		this.assigneeId = assigneeId;
 		this.updatedAt = now;

@@ -349,6 +349,9 @@ export const api = {
   deleteComment(commentId: string, memberKey: string): Promise<null> {
     return request<null>(`/api/comments/${commentId}`, { method: 'DELETE' }, memberKey);
   },
+  editCard(cardId: string, input: { title: string; description: string | null }, key: string): Promise<WorkCard> {
+    return request<WorkCard>(`/api/cards/${cardId}`, { method: 'PATCH', body: JSON.stringify(input) }, key);
+  },
   deleteCard(cardId: string, key: string): Promise<null> {
     return request<null>(`/api/cards/${cardId}`, { method: 'DELETE' }, key);
   },

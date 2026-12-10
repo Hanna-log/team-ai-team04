@@ -53,6 +53,9 @@ class BoardController {
 			UUID assigneeId, LocalDate dueDate, List<String> fileScope) {
 	}
 
+	record EditCardRequest(@NotBlank @Size(max = 200) String title, @Size(max = 4000) String description) {
+	}
+
 	record AssignCardRequest(UUID assigneeId) {
 	}
 
@@ -179,6 +182,13 @@ class BoardController {
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return board.create(teams.resolve(auth), teamId, new BoardService.NewCard(request.title(),
 				request.description(), request.assigneeId(), request.dueDate(), request.fileScope()));
+	}
+
+	/** 카드 제목·설명 고치기(만든 본인 또는 팀 키). */
+	@PatchMapping("/api/cards/{cardId}")
+	CardView edit(@PathVariable UUID cardId, @Valid @RequestBody EditCardRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return board.edit(teams.resolve(auth), cardId, request.title(), request.description());
 	}
 
 	@PatchMapping("/api/cards/{cardId}/assignee")

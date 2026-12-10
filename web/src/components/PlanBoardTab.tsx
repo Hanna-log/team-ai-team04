@@ -11,6 +11,7 @@ import {
   CircleDot,
   Copy,
   FolderTree,
+  Pencil,
   User,
   GitBranch,
   GitCommitHorizontal,
@@ -164,6 +165,21 @@ export function PlanBoardTab({
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '카드를 옮기지 못했습니다.');
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
+  async function handleEdit(card: WorkCard, title: string, description: string | null): Promise<boolean> {
+    setBusyCardId(card.id);
+    try {
+      const edited = await api.editCard(card.id, { title, description }, accessKey);
+      setCards((prev) => prev.map((c) => (c.id === edited.id ? edited : c)));
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '카드를 고치지 못했습니다.');
+      return false;
     } finally {
       setBusyCardId(null);
     }
@@ -338,6 +354,7 @@ export function PlanBoardTab({
                     focused={focusCard !== null && card.number === focusCard}
                     myMemberId={me.member?.id ?? null}
                     canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
+                    onEdit={(title, description) => handleEdit(card, title, description)}
                     onDelete={() => handleDelete(card)}
                   />
                 ))}
@@ -473,8 +490,10 @@ interface BoardCardProps {
   focused: boolean;
   /** 개인 키로 들어온 내 팀원 ID(내 세션 요약만 고친다). */
   myMemberId: string | null;
-  /** 카드를 만든 본인(개인 키)이거나 팀 키일 때만 지우기 단추를 보인다(서버도 같은 규칙으로 막는다). */
+  /** 카드를 만든 본인(개인 키)이거나 팀 키일 때만 고치기·지우기 단추를 보인다(서버도 같은 규칙으로 막는다). */
   canDelete: boolean;
+  /** 제목·설명 고치기. 성공하면 true. GitHub 이슈와 연결된 카드는 제목이 이슈를 따라 고치지 않는다. */
+  onEdit: (title: string, description: string | null) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }
 
@@ -507,8 +526,14 @@ function BoardCard({
   focused,
   myMemberId,
   canDelete,
+  onEdit,
   onDelete,
 }: BoardCardProps) {
+  // 제목·설명 고치기 폼. 열 때 지금 값으로 채운다.
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftDescription, setDraftDescription] = useState('');
+  const canEdit = canDelete && !card.githubIssue;
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   // 지운 카드는 되돌릴 수 없어 한 번 더 묻는다.
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -537,10 +562,62 @@ function BoardCard({
       )}
     >
       {focused && <span className="text-xs font-medium text-emphasis">선택한 카드</span>}
-      <h3 className="text-sm font-medium">
-        {card.number ? <span className="mr-1 inline-block shrink-0 font-mono whitespace-nowrap text-muted-foreground">#{card.number}</span> : null}
-        {card.title}
-      </h3>
+      {editing ? (
+        <form
+          aria-label="카드 고치기"
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onEdit(draftTitle.trim(), draftDescription.trim() || null).then((ok) => {
+              if (ok) setEditing(false);
+            });
+          }}
+        >
+          <Label htmlFor={`card-edit-title-${card.id}`}>카드 제목</Label>
+          <Input id={`card-edit-title-${card.id}`} value={draftTitle} maxLength={200} onChange={(e) => setDraftTitle(e.target.value)} />
+          <Label htmlFor={`card-edit-description-${card.id}`}>설명</Label>
+          <textarea
+            id={`card-edit-description-${card.id}`}
+            rows={3}
+            maxLength={4000}
+            value={draftDescription}
+            onChange={(e) => setDraftDescription(e.target.value)}
+            className={cn(SELECT_CLASS, 'h-auto py-1.5 text-sm')}
+          />
+          <div className="flex gap-1">
+            <Button type="submit" size="xs" disabled={busy || !draftTitle.trim()}>
+              저장
+            </Button>
+            <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(false)}>
+              취소
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-start justify-between gap-1">
+          <h3 className="text-sm font-medium">
+            {card.number ? <span className="mr-1 inline-block shrink-0 font-mono whitespace-nowrap text-muted-foreground">#{card.number}</span> : null}
+            {card.title}
+          </h3>
+          {canEdit && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="shrink-0 text-muted-foreground"
+              aria-label="카드 고치기"
+              disabled={busy}
+              onClick={() => {
+                setDraftTitle(card.title);
+                setDraftDescription(card.description ?? '');
+                setEditing(true);
+              }}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      )}
       {issue && (
         <section aria-label="연결된 GitHub 이슈" className="flex flex-col gap-1 text-xs">
           <a className="font-medium underline" href={issue.url} target="_blank" rel="noreferrer">
@@ -567,7 +644,7 @@ function BoardCard({
           )}
         </section>
       )}
-      {card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
+      {!editing && card.description && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{card.description}</p>}
       {card.archCheck && <ArchCheckBadge check={card.archCheck} />}
       {overlaps.length > 0 && (
         <SignalNotice kind="overlap" label={overlapLabel(overlaps[0])}>

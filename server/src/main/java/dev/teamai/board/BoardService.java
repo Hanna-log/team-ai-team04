@@ -432,13 +432,39 @@ public class BoardService {
 			throw ApiException.forbidden("카드는 팀 키나 팀원 개인 키로만 지울 수 있습니다.");
 		}
 		WorkCard card = lockCard(caller, cardId);
-		// 개인 키는 자기가 만든 카드만 지운다. 팀 키는 팀 관리용이라 모든 카드(만든 사람이 없는 카드 포함)를 지운다.
-		if (caller.isMember() && !caller.memberId().equals(card.getCreatedBy())) {
-			throw ApiException.forbidden("카드는 만든 사람만 지울 수 있어요. 만든 사람에게 부탁하거나 팀 키로 지워 주세요.");
-		}
+		requireCreatorOrTeamKey(caller, card, "지울");
 		sessions.unlinkCard(card.getTeamId(), cardId);
 		deletion.delete(card.getTeamId(), cardId);
 		audit.record(caller, AuditLog.Action.CARD_DELETED, "#" + card.getNumber(), card.getTitle());
+	}
+
+	/**
+	 * 카드 제목과 설명을 고친다. 지우기와 같이 만든 본인(개인 키)이나 팀 키만 고친다. GitHub 이슈와 연결된 카드는 제목이 이슈를 따르므로
+	 * GitHub에서 고친다.
+	 */
+	@Transactional
+	public CardView edit(Caller caller, UUID cardId, String rawTitle, String rawDescription) {
+		if (!caller.isMember() && caller.kind() != Caller.Kind.TEAM) {
+			throw ApiException.forbidden("카드는 팀 키나 팀원 개인 키로만 고칠 수 있습니다.");
+		}
+		WorkCard card = lockCard(caller, cardId);
+		requireCreatorOrTeamKey(caller, card, "고칠");
+		if (card.getGitHubIssue() != null) {
+			throw githubConflict("GitHub 이슈와 연결된 카드의 제목은 GitHub에서 고쳐 주세요.");
+		}
+		String title = rawTitle == null ? "" : rawTitle.strip();
+		if (title.isEmpty()) {
+			throw ApiException.badRequest("카드 제목을 입력해 주세요.");
+		}
+		card.rename(title, cleanDescription(rawDescription), clock.instant());
+		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
+	}
+
+	/** 개인 키는 자기가 만든 카드만 고치고 지운다. 팀 키는 팀 관리용이라 모든 카드(만든 사람이 없는 카드 포함)를 다룬다. */
+	private static void requireCreatorOrTeamKey(Caller caller, WorkCard card, String verb) {
+		if (caller.isMember() && !caller.memberId().equals(card.getCreatedBy())) {
+			throw ApiException.forbidden("카드는 만든 사람만 " + verb + " 수 있어요. 만든 사람에게 부탁하거나 팀 키로 해 주세요.");
+		}
 	}
 
 	/** 상태를 옮긴다. 진행 중 카드는 담당자 한 명이 있어야 한다. */
