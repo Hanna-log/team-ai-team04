@@ -64,6 +64,8 @@ public class AlertService implements DisposableBean {
 
 	private final DiscordWebhook webhook;
 
+	private final DiscordBot bot;
+
 	private final TeamService teams;
 
 	private final SessionService sessions;
@@ -80,13 +82,15 @@ public class AlertService implements DisposableBean {
 
 	private final ThreadPoolTaskExecutor executor;
 
-	AlertService(AlertSettingRepository settings, DigestService digests, DiscordWebhook webhook, TeamService teams,
+	AlertService(AlertSettingRepository settings, DigestService digests, DiscordWebhook webhook, DiscordBot bot,
+			TeamService teams,
 			SessionService sessions, OverlapTargets overlaps, TransactionTemplate tx, Optional<Clock> clock,
 			@Value("${teamai.web-url:}") String webUrl,
 			@Value("${teamai.alerts.retry-delays-ms:2000,10000}") String retryDelays) {
 		this.settings = settings;
 		this.digests = digests;
 		this.webhook = webhook;
+		this.bot = bot;
 		this.teams = teams;
 		this.sessions = sessions;
 		this.overlaps = overlaps;
@@ -156,20 +160,43 @@ public class AlertService implements DisposableBean {
 		background(() -> mentioned(e));
 	}
 
-	/** 카드 댓글의 @이름: 불린 팀원마다 한 메시지(아이디가 있으면 @), 댓글 앞부분과 카드 링크. */
+	/**
+	 * 카드 댓글의 @이름: 불린 팀원마다 한 메시지, 댓글 앞부분과 카드 링크.
+	 * <ul>
+	 * <li>{@code @이름}: 봇이 켜져 있고 디스코드 아이디가 있으면 그 사람에게만 1:1 메시지(DM). 봇이 없거나 아이디가 없거나 DM이 실패하면
+	 * 지금처럼 팀 채널에 그 사람을 불러 올린다.</li>
+	 * <li>{@code @전체}: 팀 채널에 한 번, 쓴 사람을 뺀 팀원을 모두 부른다(디스코드 서버 전체 {@code @everyone}은 쓰지 않는다).</li>
+	 * </ul>
+	 */
 	void mentioned(CardCommentMentioned e) {
-		Optional<String> url = digests.webhookUrl(e.teamId());
-		if (url.isEmpty() || !enabled(e.teamId()).isMentionEnabled()) {
+		if (!enabled(e.teamId()).isMentionEnabled()) {
 			return;
 		}
+		Optional<String> url = digests.webhookUrl(e.teamId());
 		Map<UUID, MemberInfo> members = members(e.teamId());
 		String link = link("?tab=board&card=" + e.cardNumber());
-		for (UUID id : e.mentionedMemberIds()) {
-			MemberInfo m = members.get(id);
-			if (m != null) {
-				send(e.teamId(), url.get(), AlertMessages.mention(person(m), e.authorName(), e.cardNumber(),
-						e.cardTitle(), e.excerpt(), link), m.discordUserId());
+		List<MemberInfo> called = e.mentionedMemberIds().stream().map(members::get).filter(m -> m != null).toList();
+		if (e.everyone()) {
+			if (url.isPresent() && !called.isEmpty()) {
+				send(e.teamId(), url.get(),
+						AlertMessages.mentionAll(called.stream().map(AlertService::person).toList(), e.authorName(),
+								e.cardNumber(), e.cardTitle(), e.excerpt(), link),
+						called.stream().map(MemberInfo::discordUserId).toArray(String[]::new));
 			}
+			return;
+		}
+		for (MemberInfo m : called) {
+			String discordId = m.discordUserId();
+			if (bot.enabled() && discordId != null && !discordId.isBlank()) {
+				// DM은 받는 사람만 보니 이름 앞에 <@아이디>를 붙이지 않는다.
+				String dm = AlertMessages.mention(new Person(m.name(), null), e.authorName(), e.cardNumber(),
+						e.cardTitle(), e.excerpt(), link);
+				if (deliver(e.teamId(), "DM", () -> bot.dm(discordId, dm))) {
+					continue;
+				}
+			}
+			url.ifPresent(u -> send(e.teamId(), u, AlertMessages.mention(person(m), e.authorName(), e.cardNumber(),
+					e.cardTitle(), e.excerpt(), link), discordId));
 		}
 	}
 
@@ -338,24 +365,30 @@ public class AlertService implements DisposableBean {
 	/** 지금 스레드(알림 스레드)에서 보내고, 실패하면 정해진 간격으로 다시 시도한 뒤 포기한다. 주소는 로그에 남기지 않는다. */
 	private void send(UUID teamId, String url, String content, String... mentionIds) {
 		List<String> mentions = Arrays.stream(mentionIds).filter(id -> id != null && !id.isEmpty()).toList();
+		deliver(teamId, "채널", () -> webhook.send(url, content, mentions));
+	}
+
+	/** 보내기 한 번을 다시 시도까지 해 본다. 끝내 실패하면 false(받는 쪽 주소·아이디는 로그에 남기지 않는다). */
+	private boolean deliver(UUID teamId, String via, Runnable action) {
 		for (int attempt = 0;; attempt++) {
 			try {
-				webhook.send(url, content, mentions);
-				return;
+				action.run();
+				return true;
 			}
 			catch (RuntimeException ex) {
 				if (attempt >= retryDelaysMs.size()) {
-					log.warn("실시간 알림 보내기 포기 team={} 시도={}: {}", teamId, attempt + 1, ex.getClass().getSimpleName());
-					return;
+					log.warn("실시간 알림({}) 보내기 포기 team={} 시도={}: {}", via, teamId, attempt + 1,
+							ex.getClass().getSimpleName());
+					return false;
 				}
-				log.info("실시간 알림 보내기 실패, 다시 시도 team={} 시도={}: {}", teamId, attempt + 1,
+				log.info("실시간 알림({}) 보내기 실패, 다시 시도 team={} 시도={}: {}", via, teamId, attempt + 1,
 						ex.getClass().getSimpleName());
 				try {
 					Thread.sleep(retryDelaysMs.get(attempt));
 				}
 				catch (InterruptedException ie) {
 					Thread.currentThread().interrupt();
-					return;
+					return false;
 				}
 			}
 		}
