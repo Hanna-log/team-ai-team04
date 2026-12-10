@@ -5,6 +5,7 @@ import { formatShortTime } from '../format';
 import type { StructuredSummary, SummaryEdit, SummarySnapshot, SummaryStatus } from '../types';
 import { ErrorAlert } from './common';
 import { SessionSummary } from './SessionSummary';
+import { announceSummaryEdit, useLiveSummary } from './summaryLive';
 import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -171,7 +172,7 @@ interface EditableSessionSummaryProps {
 
 /** 세션 요약 + (내 요약이면) 고치기 + 편집 이력. 고친 요약은 다음 자동 요약이 이어 붙일 때 그대로 이어받는다. */
 export function EditableSessionSummary({ sessionPk, structured, summary, canEdit, accessKey, auto, emptyText, className }: EditableSessionSummaryProps) {
-  const [current, setCurrent] = useState<{ structured: StructuredSummary | null | undefined; summary: string | null }>({ structured, summary });
+  const current = useLiveSummary(sessionPk, structured, summary);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +182,8 @@ export function EditableSessionSummary({ sessionPk, structured, summary, canEdit
     setBusy(true);
     try {
       const saved = await api.editSessionSummary(sessionPk, next, accessKey);
-      setCurrent({ structured: saved.structured, summary: saved.summary });
+      // 같은 화면의 다른 요약 칸도 함께 바뀐다(이 칸도 이 알림으로 바뀜).
+      announceSummaryEdit(sessionPk, { structured: saved.structured, summary: saved.summary });
       setEditing(false);
       setError(null);
     } catch (err) {
@@ -212,4 +214,15 @@ export function EditableSessionSummary({ sessionPk, structured, summary, canEdit
       )}
     </div>
   );
+}
+
+/** 읽기 전용 세션 요약: 다른 곳에서 요약을 고치면 새로고침 없이 바로 따라 바뀐다. */
+export function LiveSessionSummary({
+  sessionPk,
+  structured,
+  summary,
+  ...rest
+}: { sessionPk: string } & Parameters<typeof SessionSummary>[0]) {
+  const current = useLiveSummary(sessionPk, structured, summary);
+  return <SessionSummary {...rest} structured={current.structured} summary={current.summary} />;
 }
