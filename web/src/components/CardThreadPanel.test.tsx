@@ -157,6 +157,30 @@ describe('CardThreadPanel', () => {
     expect(mentionQuery('a@b', 3)).toBeNull();
   });
 
+  it('@전체를 고를 수 있고 본문에서 강조한다(@전체회의는 아님)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      json({
+        cardId: 'k',
+        cardNumber: 1,
+        items: [
+          {
+            kind: 'COMMENT',
+            at: '2026-11-26T03:00:00Z',
+            actor: '박서연',
+            comment: { id: 'c9', memberId: 'm2', memberName: '박서연', body: '@전체 배포해요 @전체회의', createdAt: '2026-11-26T03:00:00Z', editedAt: null, mine: false, mentions: [] },
+          },
+        ],
+      }),
+    );
+    render(<CardThreadPanel cardId="k" accessKey="tai_m_x" canWrite members={members} defaultOpen />);
+    expect(await screen.findByText('@전체')).toBeInTheDocument();
+    expect(screen.queryByText('@전체회의')).toBeNull();
+    const box = (await screen.findByLabelText('댓글 쓰기')) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '@전', selectionStart: 2 } });
+    fireEvent.click(within(screen.getByRole('listbox', { name: '부를 팀원' })).getByRole('option', { name: /@전체/ }));
+    expect(box.value).toBe('@전체 ');
+  });
+
   it('팀 키는 읽기만 한다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ cardId: 'k', cardNumber: 1, items: items() }));
     render(<CardThreadPanel cardId="k" accessKey="tai_t_x" canWrite={false} members={members} defaultOpen />);

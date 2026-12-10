@@ -119,13 +119,16 @@ public class CardThreadService {
 		CardComment saved = comments
 			.save(new CardComment(card.getTeamId(), cardId, caller.memberId(), clean, clock.instant()));
 		Map<UUID, MemberInfo> members = members(card.getTeamId());
-		List<UUID> called = mentioned(clean, members.values().stream().filter(m -> !m.removed()).toList()).stream()
+		List<MemberInfo> active = members.values().stream().filter(m -> !m.removed()).toList();
+		boolean everyone = callsEveryone(clean);
+		// @전체면 쓴 사람을 뺀 지금 팀원 모두, 아니면 본문에서 부른 사람만.
+		List<UUID> called = (everyone ? active : mentioned(clean, active)).stream()
 			.map(MemberInfo::id)
 			.filter(id -> !id.equals(caller.memberId()))
 			.toList();
 		if (!called.isEmpty()) {
 			events.publishEvent(new CardCommentMentioned(card.getTeamId(), cardId, card.getNumber(), card.getTitle(),
-					name(members, caller.memberId()), called, excerpt(clean)));
+					name(members, caller.memberId()), called, excerpt(clean), everyone));
 		}
 		return view(caller, saved, members);
 	}
@@ -167,6 +170,14 @@ public class CardThreadService {
 	static String excerpt(String body) {
 		String one = body.replaceAll("\\s+", " ").strip();
 		return one.length() <= EXCERPT_LENGTH ? one : one.substring(0, EXCERPT_LENGTH - 1) + "…";
+	}
+
+	/** {@code @전체}·{@code @everyone}(대소문자 무관): 팀 전체 부르기. 뒤에 글자가 바로 붙으면(@전체회의) 아니다. */
+	private static final java.util.regex.Pattern EVERYONE = java.util.regex.Pattern
+		.compile("(^|\\s)@(전체|everyone)(?![\\p{L}\\p{N}_])", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+	static boolean callsEveryone(String body) {
+		return EVERYONE.matcher(body).find();
 	}
 
 	/** 본문의 {@code @이름}과 맞는 팀원. 긴 이름부터 맞춰서 {@code @김예준}이 {@code @김예}로 잘못 잡히지 않게 한다. */
