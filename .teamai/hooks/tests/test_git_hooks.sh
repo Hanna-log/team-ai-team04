@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 사람 작업 git 훅 시험: bash .teamai/hooks/tests/test_git_hooks.sh
-# 임시 git 저장소에서 커밋·브랜치 이동·파일 checkout·서버 꺼짐·기록 키 없음·AI 세션 안·기존 훅 함께 실행을 본다.
+# 임시 git 저장소에서 커밋·브랜치 이동·파일 checkout·서버 꺼짐·개인 키 없음·AI 세션 안·기존 훅 함께 실행을 본다.
 set -u
 unset CLAUDECODE TEAMAI_KEY TEAMAI_URL
 SRC="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -89,12 +89,12 @@ printf '{"serverUrl":"http://127.0.0.1:%s"}' "$PORT" > .teamai/local.json
 git checkout -q main
 check "서버 복구 → outbox 재전송" "$(grep -q '/v1/events/batch .*HumanWork' "$LOG" && [ ! -s .teamai/outbox.jsonl ] && echo 1)"
 
-# 6) 기록 키 없음: 조용히 끝나고 아무것도 보내거나 쌓지 않는다
+# 6) 개인 키 없음: 조용히 끝나고 아무것도 보내거나 쌓지 않는다
 R2="$TMP/r2"; new_repo "$R2"; bash .teamai/hooks/install-git-hooks.sh >/dev/null
 printf '{"serverUrl":"http://127.0.0.1:%s"}' "$PORT" > .teamai/local.json
 N="$(wc -l < "$LOG")"
 OUT="$(echo k > k.txt && git add k.txt && git commit -qm nokey 2>&1)"; RC=$?
-check "기록 키 없음 → 커밋 성공, 출력·전송·outbox 없음" \
+check "개인 키 없음 → 커밋 성공, 출력·전송·outbox 없음" \
   "$([ $RC = 0 ] && [ -z "$OUT" ] && [ "$(wc -l < "$LOG")" = "$N" ] && [ ! -e .teamai/outbox.jsonl ] && echo 1)"
 
 # 7) 백그라운드 전송(기본값)도 git을 기다리게 하지 않는다

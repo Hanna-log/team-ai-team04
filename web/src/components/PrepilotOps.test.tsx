@@ -105,19 +105,19 @@ describe('감사 기록 화면 (ops/01)', () => {
     const list = await screen.findByRole('list', { name: '감사 기록 목록' });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent('기록 키 발급');
+    expect(items[0]).toHaveTextContent('개인 키 발급');
     expect(items[0]).toHaveTextContent('김예준');
     expect(items[0]).toHaveTextContent('누가: 팀 키');
     expect(items[0]).toHaveTextContent('203.0.113');
     expect(items[1]).toHaveTextContent('원문 공유 바꿈');
     expect(items[1]).toHaveTextContent('누가: 박서연');
 
-    await chooseOption(screen.getByRole('combobox', { name: '종류' }), '기록 키 발급');
+    await chooseOption(screen.getByRole('combobox', { name: '종류' }), '개인 키 발급');
     await waitFor(() => expect(within(screen.getByRole('list', { name: '감사 기록 목록' })).getAllByRole('listitem')).toHaveLength(1));
     expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/teams/t1/audit?action=KEY_ISSUED')).toBe(true);
   });
 
-  it('기록 키로 들어오면 읽지 않고 팀 키 안내만 보인다', () => {
+  it('개인 키로 들어오면 읽지 않고 팀 키 안내만 보인다', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     const member: MeResponse = { kind: 'MEMBER', team, member: fresh };
     render(<AuditLogTab me={member} accessKey="" />);
@@ -193,7 +193,7 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
       .mockResolvedValueOnce(undefined);
     render(<ConnectScreen onConnect={onConnect} />);
     fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'tai_t_test_only' } });
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), { target: { value: 'tai_t_test_only' } });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
     fireEvent.click(await screen.findByRole('button', { name: '이 팀 되살리기' }));
     await waitFor(() => expect(onConnect).toHaveBeenCalledTimes(2));
@@ -207,7 +207,7 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
     });
     render(<ConnectScreen onConnect={onConnect} />);
     fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'tai_t_wrong' } });
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), { target: { value: 'tai_t_wrong' } });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
     expect(await screen.findByText('키가 올바르지 않습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '이 팀 되살리기' })).toBeNull();

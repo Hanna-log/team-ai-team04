@@ -148,7 +148,7 @@ class TeamAiIntegrationTest {
 				"select key_hash from member_key where member_id = ? and revoked_at is null", String.class, alice.id());
 		assertThat(storedMemberHash).isNotEqualTo(firstKey.key()).hasSize(64);
 
-		// 기록 키로는 팀원 추가나 키 발급 불가
+		// 개인 키로는 팀원 추가나 키 발급 불가
 		assertThatThrownBy(() -> addMember(team.id(), firstKey.key(), "영희", "claude-code"))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
 
@@ -302,7 +302,7 @@ class TeamAiIntegrationTest {
 
 		UUID sharedSessionPk = listSessions(aliceKey, team.id(), alice.id()).getFirst().id();
 
-		// 본인 기록 키: owner=true, 마스킹된 원문 조회 가능
+		// 본인 개인 키: owner=true, 마스킹된 원문 조회 가능
 		SessionViews.Detail aliceDetail = sessionDetail(aliceKey, sharedSessionPk);
 		assertThat(aliceDetail.owner()).isTrue();
 		assertThat(aliceDetail.events().getFirst().prompt())
@@ -310,7 +310,7 @@ class TeamAiIntegrationTest {
 			.contains("password=[REDACTED]")
 			.doesNotContain("secret_pw_123");
 
-		// 같은 팀 다른 팀원 기록 키: owner=false, 원문 공유를 켠 원문은 마스킹되어 보인다
+		// 같은 팀 다른 팀원 개인 키: owner=false, 원문 공유를 켠 원문은 마스킹되어 보인다
 		SessionViews.Detail bobDetail = sessionDetail(bobKey, sharedSessionPk);
 		assertThat(bobDetail.owner()).isFalse();
 		assertThat(bobDetail.events().getFirst().prompt())

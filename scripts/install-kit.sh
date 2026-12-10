@@ -190,4 +190,4 @@ echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .
 echo "  git commit -m \"chore: team-ai 키트 넣기\""
 echo
 echo "팀원에게: 웹 팀·키 관리에서 키를 발급하면 나오는 명령을 저장소 맨 위에서 실행하게 하세요."
-echo "  bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <기록 키>"
+echo "  bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key <개인 키>"

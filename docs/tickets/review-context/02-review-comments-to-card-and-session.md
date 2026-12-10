@@ -12,7 +12,7 @@
 - 옛 `TEAMAI_TEAM_KEY` 시크릿은 PR 요약에서 당분간 받되 Action 로그에 경고를 남긴다. `POST /v1/reviews`는 연동 키만.
 - 리뷰 API: `POST /v1/reviews` — PR 번호·주소, 브랜치, 리뷰 id, 작성자 로그인·종류, 상태(approved/changes_requested/commented), 본문, 줄 단위 의견(id·파일·줄·본문), 시각. 브랜치의 `card-N`으로 키의 팀 카드를 찾고 없으면 저장하지 않고 200(`ignored: true`). 리뷰 id·의견 id로 팀마다 한 번만 저장(V21 `pr_review`, `pr_review_comment`). 본문은 비밀을 가리고 4000자로 줄인다. `user.type=Bot`, `[bot]`으로 끝나는 로그인, `coderabbitai`는 봇.
 - `pull_request_review_comment`(created)는 같은 리뷰 id 아래 줄 의견 하나로 보낸다(리뷰가 아직 없으면 '의견' 리뷰로 만든다).
-- 다음 AI 세션: `GET /api/cards/{id}`(기록 키)의 `reviewTodos` — 그 팀원의 이 카드 마지막 끝난 세션 이후의 수정 요청 본문과 줄 단위 의견(없으면 전부), 최근 30개. 훅(`lib.py review_todos_section`)이 카드 대화 절 뒤에 '고칠 것' 절로 넣고 전체 2500자, 참고 자료 경계, 숨은 지시 검사를 지킨다.
+- 다음 AI 세션: `GET /api/cards/{id}`(개인 키)의 `reviewTodos` — 그 팀원의 이 카드 마지막 끝난 세션 이후의 수정 요청 본문과 줄 단위 의견(없으면 전부), 최근 30개. 훅(`lib.py review_todos_section`)이 카드 대화 절 뒤에 '고칠 것' 절로 넣고 전체 2500자, 참고 자료 경계, 숨은 지시 검사를 지킨다.
 - 매일 요약: 지난 24시간에 받은 리뷰 수와 수정 요청 수 한 줄('PR 리뷰').
 
 ## 완료 기준

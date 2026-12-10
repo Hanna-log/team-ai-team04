@@ -18,7 +18,7 @@ LOCAL_CFG="$TEAMAI_DIR/local.json"
 OUTBOX="$TEAMAI_DIR/outbox.jsonl"
 LIB_PY="$SCRIPT_DIR/lib.py"
 
-# 기록 키 읽기: TEAMAI_KEY 환경 변수 우선, 없으면 .teamai/key 파일 사용
+# 개인 키 읽기: TEAMAI_KEY 환경 변수 우선, 없으면 .teamai/key 파일 사용
 KEY="${TEAMAI_KEY:-}"
 if [ -z "$KEY" ] && [ -f "$TEAMAI_DIR/key" ]; then
   KEY="$(awk 'NF && $0 !~ /^[[:space:]]*#/ { gsub(/\r/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit }' "$TEAMAI_DIR/key" 2>/dev/null || true)"

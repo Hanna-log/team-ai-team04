@@ -65,7 +65,7 @@ class BoardController {
 		return board.list(teams.resolve(auth), teamId);
 	}
 
-	/** 카드 하나. 기록 키로 읽으면 다음 AI 세션에 넣을 최근 댓글({@code recentComments})이 붙는다(훅이 세션 시작 때 읽는다). */
+	/** 카드 하나. 개인 키로 읽으면 다음 AI 세션에 넣을 최근 댓글({@code recentComments})이 붙는다(훅이 세션 시작 때 읽는다). */
 	@GetMapping("/api/cards/{cardId}")
 	CardView get(@PathVariable UUID cardId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
@@ -75,14 +75,14 @@ class BoardController {
 	record CommentRequest(@NotNull @Size(max = 4000) String body) {
 	}
 
-	/** 카드 대화: 자동 항목과 댓글을 시간순으로. 같은 팀의 팀 키와 기록 키 모두 읽는다. */
+	/** 카드 대화: 자동 항목과 댓글을 시간순으로. 같은 팀의 팀 키와 개인 키 모두 읽는다. */
 	@GetMapping("/api/cards/{cardId}/thread")
 	CardThread thread(@PathVariable UUID cardId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return threads.thread(teams.resolve(auth), cardId);
 	}
 
-	/** 댓글 쓰기. 기록 키만 쓴다. */
+	/** 댓글 쓰기. 개인 키만 쓴다. */
 	@PostMapping("/api/cards/{cardId}/comments")
 	@ResponseStatus(HttpStatus.CREATED)
 	CardThread.Comment comment(@PathVariable UUID cardId, @Valid @RequestBody CommentRequest request,
@@ -90,14 +90,14 @@ class BoardController {
 		return threads.write(teams.resolve(auth), cardId, request.body());
 	}
 
-	/** 댓글 고치기. 쓴 사람의 기록 키만. */
+	/** 댓글 고치기. 쓴 사람의 개인 키만. */
 	@PatchMapping("/api/comments/{commentId}")
 	CardThread.Comment editComment(@PathVariable UUID commentId, @Valid @RequestBody CommentRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return threads.edit(teams.resolve(auth), commentId, request.body());
 	}
 
-	/** 댓글 지우기. 쓴 사람의 기록 키만. */
+	/** 댓글 지우기. 쓴 사람의 개인 키만. */
 	@DeleteMapping("/api/comments/{commentId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void deleteComment(@PathVariable UUID commentId,
@@ -105,14 +105,14 @@ class BoardController {
 		threads.delete(teams.resolve(auth), commentId);
 	}
 
-	/** 세션 종료 훅이 경고를 띄우려고 읽는다. 세션 주인의 기록 키만 쓸 수 있다. */
+	/** 세션 종료 훅이 경고를 띄우려고 읽는다. 세션 주인의 개인 키만 쓸 수 있다. */
 	@GetMapping("/v1/sessions/{sessionId}/overlaps")
 	List<CardView.Overlap> overlaps(@PathVariable String sessionId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return board.overlapsForSession(teams.resolve(auth), sessionId);
 	}
 
-	/** 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 기록 키 모두 읽는다. {@code path}를 주면 그 파일을 건드리는 작업을 함께 준다. */
+	/** 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 개인 키 모두 읽는다. {@code path}를 주면 그 파일을 건드리는 작업을 함께 준다. */
 	@GetMapping("/api/teams/{teamId}/working-now")
 	WorkingNowView workingNow(@PathVariable UUID teamId,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String path,
@@ -120,7 +120,7 @@ class BoardController {
 		return board.workingNow(teams.resolve(auth), teamId, path);
 	}
 
-	/** 작업 전 겹침 경고용 목록. 훅이 세션 시작·프롬프트 때 받아 두고 고치기 전에는 서버에 묻지 않는다. 기록 키만 쓸 수 있다. */
+	/** 작업 전 겹침 경고용 목록. 훅이 세션 시작·프롬프트 때 받아 두고 고치기 전에는 서버에 묻지 않는다. 개인 키만 쓸 수 있다. */
 	@GetMapping("/v1/overlap-watch")
 	List<CardView.WatchCard> overlapWatch(
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {

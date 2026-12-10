@@ -28,7 +28,7 @@ import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
 
 /**
- * 카드 대화. 같은 팀의 팀 키와 기록 키 모두 읽고, 댓글은 기록 키로만 쓰며 쓴 사람만 고치고 지운다. 자동 항목은 새로 저장하지 않고
+ * 카드 대화. 같은 팀의 팀 키와 개인 키 모두 읽고, 댓글은 개인 키로만 쓰며 쓴 사람만 고치고 지운다. 자동 항목은 새로 저장하지 않고
  * {@link BoardService#get}이 모은 기록과 상태 이동 기록을 섞는다. 쿼리 수는 기록 수와 상관없이 일정하다.
  */
 @Service
@@ -206,7 +206,7 @@ public class CardThreadService {
 	}
 
 	/**
-	 * 카드 하나 읽기({@code GET /api/cards/{id}}). 기록 키면 다음 AI 세션에 넣을 댓글을 붙인다: 그 팀원의 이 카드 마지막 끝난 AI 세션 이후
+	 * 카드 하나 읽기({@code GET /api/cards/{id}}). 개인 키면 다음 AI 세션에 넣을 댓글을 붙인다: 그 팀원의 이 카드 마지막 끝난 AI 세션 이후
 	 * 댓글, 그런 세션이 없으면 최근 댓글.
 	 */
 	public CardView cardWithContext(Caller caller, UUID cardId) {
@@ -227,7 +227,7 @@ public class CardThreadService {
 	}
 
 	/**
-	 * 기록 키 주인을 {@code @이름}으로 부른 {@code since} 뒤 댓글 가운데 아직 답하지 않은 것(최근 먼저). 그 카드에 부른 뒤 내가 댓글을
+	 * 개인 키 주인을 {@code @이름}으로 부른 {@code since} 뒤 댓글 가운데 아직 답하지 않은 것(최근 먼저). 그 카드에 부른 뒤 내가 댓글을
 	 * 쓰면 답한 것으로 보고 뺀다. 나간 팀원이 쓴 댓글도 뺀다.
 	 */
 	public List<CardThread.Mention> openMentions(Caller caller, UUID teamId, Instant since) {

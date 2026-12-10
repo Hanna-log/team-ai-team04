@@ -35,7 +35,7 @@ import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
 
 /**
- * board 모듈의 공개 API. 같은 팀의 팀 키와 기록 키 모두 카드를 보고, 만들고, 옮길 수 있다.
+ * board 모듈의 공개 API. 같은 팀의 팀 키와 개인 키 모두 카드를 보고, 만들고, 옮길 수 있다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -98,7 +98,7 @@ public class BoardService {
 		return toViews(caller, card.getTeamId(), List.of(card)).getFirst();
 	}
 
-	/** 내 세션이 다른 팀원의 진행 중 카드와 겹친 기록. 세션 주인의 기록 키로만 읽는다(세션 종료 훅이 경고에 쓴다). */
+	/** 내 세션이 다른 팀원의 진행 중 카드와 겹친 기록. 세션 주인의 개인 키로만 읽는다(세션 종료 훅이 경고에 쓴다). */
 	public List<CardView.Overlap> overlapsForSession(Caller caller, String sessionId) {
 		Optional<UUID> sessionPk = sessions.findOwnSession(caller, sessionId);
 		if (sessionPk.isEmpty()) {
@@ -121,7 +121,7 @@ public class BoardService {
 	}
 
 	/**
-	 * 작업 전 겹침 검사용 목록. 기록 키 주인과 같은 팀에서 다른 팀원이 담당한 진행 중 카드만 담는다(훅이 받아 두고 로컬에서 비교한다).
+	 * 작업 전 겹침 검사용 목록. 개인 키 주인과 같은 팀에서 다른 팀원이 담당한 진행 중 카드만 담는다(훅이 받아 두고 로컬에서 비교한다).
 	 */
 	public List<CardView.WatchCard> overlapWatch(Caller caller) {
 		caller.requireMemberKey();
@@ -162,7 +162,7 @@ public class BoardService {
 	}
 
 	/**
-	 * 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 기록 키 모두 읽는다. 쿼리 수는 팀원·세션 수와 상관없이 일정하다.
+	 * 팀의 '지금 작업 중' 목록. 팀 키와 같은 팀 개인 키 모두 읽는다. 쿼리 수는 팀원·세션 수와 상관없이 일정하다.
 	 *
 	 * @param path 있으면 그 파일을 지금 건드리는 작업을 {@code lookup}에 담는다
 	 */
@@ -191,7 +191,7 @@ public class BoardService {
 
 	/**
 	 * 홈 화면 '알고 진행': 지금 작업 중에서 {@code path}가 겹친 상대 카드와 내 카드에 '겹침 경고 뒤 계속 고침' 기록을 남긴다. 훅의
-	 * 작업 전 겹침 경고 뒤 계속하기와 같은 카드 활동 기록이다. 기록 키만 쓸 수 있고, 내 작업과 겹친 파일이어야 한다.
+	 * 작업 전 겹침 경고 뒤 계속하기와 같은 카드 활동 기록이다. 개인 키만 쓸 수 있고, 내 작업과 겹친 파일이어야 한다.
 	 * @return 남긴 카드 활동 기록의 아이디(겹친 양쪽 모두 카드가 없으면 빈 목록). 홈의 '되돌리기'가 그대로 돌려준다.
 	 */
 	@Transactional

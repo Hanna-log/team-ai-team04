@@ -83,7 +83,7 @@ class TeamController {
 	record DiscordIdRequest(String discordUserId) {
 	}
 
-	/** 내 디스코드 아이디 넣기·지우기(기록 키 전용). */
+	/** 내 디스코드 아이디 넣기·지우기(개인 키 전용). */
 	@org.springframework.web.bind.annotation.PutMapping("/api/me/discord")
 	MemberInfo changeDiscordId(@RequestBody DiscordIdRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
@@ -91,7 +91,7 @@ class TeamController {
 	}
 
 	/**
-	 * 내 AI별 작업 모델(기록 키 전용, 본인 것만). 훅이 세션 시작·끝에 받아 그 프로젝트 설정과 요약에 쓴다. 값이 {@code null}이면 내
+	 * 내 AI별 작업 모델(개인 키 전용, 본인 것만). 훅이 세션 시작·끝에 받아 그 프로젝트 설정과 요약에 쓴다. 값이 {@code null}이면 내
 	 * 기본값을 따른다.
 	 */
 	@GetMapping("/api/me/models")
@@ -107,7 +107,7 @@ class TeamController {
 		return AgentModelOptions.CATALOG;
 	}
 
-	/** 내 AI별 작업 모델 바꾸기(기록 키 전용). 비운 칸은 '내 기본값 따름'. */
+	/** 내 AI별 작업 모델 바꾸기(개인 키 전용). 비운 칸은 '내 기본값 따름'. */
 	@org.springframework.web.bind.annotation.PutMapping("/api/me/models")
 	AgentModels changeModels(@RequestBody AgentModels request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {

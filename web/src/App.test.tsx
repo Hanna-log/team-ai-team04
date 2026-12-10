@@ -17,7 +17,7 @@ const loginBodies: string[] = [];
 async function openStartView() {
   const buttons = await screen.findAllByRole('button', { name: '시작하기' });
   fireEvent.click(buttons[0]);
-  return screen.findByLabelText('팀 키 또는 기록 키');
+  return screen.findByLabelText('팀 키 또는 개인 키');
 }
 
 function sessionGate(url: string, init?: RequestInit): Response | null {
@@ -79,7 +79,7 @@ describe('team-ai 웹 화면', () => {
     expect(loggedIn).toBe(false);
   });
 
-  it('기록 키로 시작하기를 다시 열고 Windows에서 AI 없이 첫 기록을 확인한다', async () => {
+  it('개인 키로 시작하기를 다시 열고 Windows에서 AI 없이 첫 기록을 확인한다', async () => {
     loggedIn = true;
     let receipt = 0;
     const member = { id: 'member-1', name: '민수', agent: 'codex' };
@@ -184,7 +184,7 @@ describe('team-ai 웹 화면', () => {
     expect(loginBodies).toEqual([]);
   });
 
-  it('기록 키로도 위 메뉴에서 자료실을 열고, ?tab=help&doc= 링크로 문서를 바로 연다', async () => {
+  it('개인 키로도 위 메뉴에서 자료실을 열고, ?tab=help&doc= 링크로 문서를 바로 연다', async () => {
     loggedIn = true;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -237,7 +237,7 @@ describe('team-ai 웹 화면', () => {
     fireEvent.click(logout);
     expect(await screen.findByText(/로그아웃에 실패했습니다/)).toBeInTheDocument();
     expect(screen.getByText('쿠키팀')).toBeInTheDocument();
-    expect(screen.queryByLabelText('팀 키 또는 기록 키')).toBeNull();
+    expect(screen.queryByLabelText('팀 키 또는 개인 키')).toBeNull();
 
     failLogout = false;
     fireEvent.click(logout);
@@ -320,7 +320,7 @@ describe('team-ai 웹 화면', () => {
     render(<App />);
     await openStartView();
 
-    const passwordInput = screen.getByLabelText('팀 키 또는 기록 키');
+    const passwordInput = screen.getByLabelText('팀 키 또는 개인 키');
     expect(passwordInput).toHaveAttribute('type', 'password');
 
     fireEvent.click(screen.getByRole('tab', { name: '새 팀 만들기' }));
@@ -350,12 +350,12 @@ describe('team-ai 웹 화면', () => {
     expect(screen.queryByRole('alert')).toBeNull();
 
     // 잘못된 키를 직접 제출하면 로그인 오류 배너가 표시된다.
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), { target: { value: 'bad-key' } });
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), { target: { value: 'bad-key' } });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
     expect(await screen.findByText('키가 올바르지 않습니다.')).toBeInTheDocument();
   });
 
-  it('팀 키로 접속하면 팀원을 추가하고 기록 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
+  it('팀 키로 접속하면 팀원을 추가하고 개인 키와 .teamai/key 설정 방법을 한 화면에 보여준다', async () => {
     const members: Array<Record<string, unknown>> = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -402,13 +402,13 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await openStartView();
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
 
     await waitFor(() => {
-      expect(screen.getByText('팀원 추가 및 기록 키 발급')).toBeInTheDocument();
+      expect(screen.getByText('팀원 추가 및 개인 키 발급')).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByLabelText('팀원 이름'), { target: { value: '김민수' } });
@@ -489,7 +489,7 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await openStartView();
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), {
       target: { value: 'tai_t_TESTTEAMKEY12345678901234567890' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -600,7 +600,7 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await openStartView();
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), {
       target: { value: 'tai_m_SEOJUN_1234567890123456789012345' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -709,7 +709,7 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await openStartView();
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), {
       target: { value: 'tai_m_MINSU_12345678901234567890123456' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -725,7 +725,7 @@ describe('team-ai 웹 화면', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('기록 키로 접속 시 원문 공유가 꺼진 세션에는 안내 문구를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
+  it('개인 키로 접속 시 원문 공유가 꺼진 세션에는 안내 문구를, 기록 연결 확인에서는 최근 이벤트를 보여준다', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       const gate = sessionGate(url, init);
@@ -853,7 +853,7 @@ describe('team-ai 웹 화면', () => {
 
     render(<App />);
     await openStartView();
-    fireEvent.change(screen.getByLabelText('팀 키 또는 기록 키'), {
+    fireEvent.change(screen.getByLabelText('팀 키 또는 개인 키'), {
       target: { value: 'tai_m_MEMBERKEY_SEOJUN_12345678901234' },
     });
     fireEvent.click(screen.getByRole('button', { name: '접속하기' }));
@@ -926,7 +926,7 @@ describe('브라우저 뒤로가기·앞으로가기 및 보안', () => {
     expect(window.location.pathname).toBe('/');
 
     fireEvent.click(screen.getAllByRole('button', { name: '시작하기' })[0]);
-    expect(await screen.findByLabelText('팀 키 또는 기록 키')).toBeInTheDocument();
+    expect(await screen.findByLabelText('팀 키 또는 개인 키')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('?view=start');
     expect(window.history.state).toEqual({ view: 'start' });
@@ -936,7 +936,7 @@ describe('브라우저 뒤로가기·앞으로가기 및 보안', () => {
     window.history.replaceState(null, '', '/');
     fireEvent(window, new PopStateEvent('popstate', { state: { view: 'landing' } }));
     expect(await screen.findByText(/같은 저장소를 고치는 팀의/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('팀 키 또는 기록 키')).toBeNull();
+    expect(screen.queryByLabelText('팀 키 또는 개인 키')).toBeNull();
   });
 
   it('비로그인: ?start=1 링크로 진입하면 시작하기 화면을 연다', async () => {
@@ -944,7 +944,7 @@ describe('브라우저 뒤로가기·앞으로가기 및 보안', () => {
     window.history.replaceState(null, '', '/?start=1');
 
     render(<App />);
-    expect(await screen.findByLabelText('팀 키 또는 기록 키')).toBeInTheDocument();
+    expect(await screen.findByLabelText('팀 키 또는 개인 키')).toBeInTheDocument();
   });
 
   it('로그인: 오늘 → 계획판 → 팀 기록 이동 후 popstate 시 계획판 → 오늘 순차 복귀한다', async () => {

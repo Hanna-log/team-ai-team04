@@ -59,7 +59,7 @@ if ! teamai_find_python "$ROOT"; then
   exit 3
 fi
 
-# 서버 주소와 기록 키(없으면 서버를 묻지 않고 마지막 값만 쓴다).
+# 서버 주소와 개인 키(없으면 서버를 묻지 않고 마지막 값만 쓴다).
 SERVER_URL="${TEAMAI_URL:-}"
 if [ -z "$SERVER_URL" ] && [ -f "$LOCAL_CFG" ]; then
   SERVER_URL="$(teamai_py -c 'import json,sys

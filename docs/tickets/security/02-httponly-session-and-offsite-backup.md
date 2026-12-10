@@ -9,10 +9,10 @@
 **결정:** [ADR 0013](../../adr/0013-web-session-cookie.md)
 
 ## 완료 기준
-- [x] `POST /api/session`: 기록 키·팀 키를 본문으로 받아 확인, 쿠키 `__Host-teamai_session`(Secure, HttpOnly, SameSite=Strict, Path=/), 쿠키 값은 키가 아님 (서버 통합 테스트)
+- [x] `POST /api/session`: 개인 키·팀 키를 본문으로 받아 확인, 쿠키 `__Host-teamai_session`(Secure, HttpOnly, SameSite=Strict, Path=/), 쿠키 값은 키가 아님 (서버 통합 테스트)
 - [x] 세션 토큰은 DB에 SHA-256 해시만 저장(Flyway `V20__web_session.sql`), 만료 14일·7일 안 쓰면 끝 (서버 통합 테스트)
 - [x] `DELETE /api/session`이 세션과 쿠키를 지움, 뒤에 401 (서버 통합 테스트)
-- [x] 기록 키 재발급 → 그 팀원의 기록 키 세션 끝, 팀 키 재발급 → 그 팀의 팀 키 세션 끝 (서버 통합 테스트)
+- [x] 개인 키 재발급 → 그 팀원의 개인 키 세션 끝, 팀 키 재발급 → 그 팀의 팀 키 세션 끝 (서버 통합 테스트)
 - [x] 모든 웹 API가 Bearer 또는 세션 쿠키로 들어오고 권한은 같음, Bearer는 그대로 (서버 통합 테스트)
 - [x] 쿠키 요청의 POST·PUT·PATCH·DELETE는 `Origin`이 우리 주소가 아니면(또는 없으면) 403 (서버 통합 테스트)
 - [x] 로그인 시도에도 틀린 키 막기(같은 IP 10번/1분 → 10분) (서버 통합 테스트)

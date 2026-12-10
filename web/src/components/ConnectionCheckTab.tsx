@@ -23,7 +23,7 @@ interface ConnectionCheckTabProps {
 
 export function ConnectionCheckTab({ me, accessKey, members = [], onOpenTeam }: ConnectionCheckTabProps) {
   const [memberKeyInput, setMemberKeyInput] = useState('');
-  // null: 아직 확인할 키 없음. 빈 문자열: 기록 키 세션 쿠키로 확인.
+  // null: 아직 확인할 키 없음. 빈 문자열: 개인 키 세션 쿠키로 확인.
   const [activeMemberKey, setActiveMemberKey] = useState<string | null>(me.kind === 'MEMBER' ? accessKey : null);
   const [events, setEvents] = useState<EventView[]>([]);
   const [loading, setLoading] = useState(false);
@@ -55,7 +55,7 @@ export function ConnectionCheckTab({ me, accessKey, members = [], onOpenTeam }: 
     e.preventDefault();
     const trimmed = memberKeyInput.trim();
     if (!trimmed) {
-      setError('확인할 기록 키(tai_m_...)를 입력해 주세요.');
+      setError('확인할 개인 키(tai_m_...)를 입력해 주세요.');
       return;
     }
     setActiveMemberKey(trimmed);
@@ -71,7 +71,7 @@ export function ConnectionCheckTab({ me, accessKey, members = [], onOpenTeam }: 
         <CardTitle>
           <h2 className="text-lg font-semibold">기록 연결 확인</h2>
         </CardTitle>
-        {me.kind === 'MEMBER' && <CardDescription>내 기록 키로 도착한 최근 기록 30건이에요.</CardDescription>}
+        {me.kind === 'MEMBER' && <CardDescription>내 개인 키로 도착한 최근 기록 30건이에요.</CardDescription>}
         {activeMemberKey !== null && (
           <CardAction>
             <Button type="button" variant="outline" disabled={loading} onClick={() => loadRecent(activeMemberKey)}>
@@ -86,15 +86,15 @@ export function ConnectionCheckTab({ me, accessKey, members = [], onOpenTeam }: 
           <>
             <MemberConnectionList teamId={me.team.id} members={members} onOpenTeam={onOpenTeam} />
             <details className="rounded-md border border-border px-3 py-2">
-              <summary className="cursor-pointer text-sm font-medium">기록 키 하나로 최근 기록 30건 보기</summary>
+              <summary className="cursor-pointer text-sm font-medium">개인 키 하나로 최근 기록 30건 보기</summary>
               <form onSubmit={handleCheckCustomKey} className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <Input
                   type="password"
-                  aria-label="확인할 기록 키"
+                  aria-label="확인할 개인 키"
                   className="font-mono sm:flex-1"
                   value={memberKeyInput}
                   onChange={(e) => setMemberKeyInput(e.target.value)}
-                  placeholder="확인할 기록 키 입력 (tai_m_...)"
+                  placeholder="확인할 개인 키 입력 (tai_m_...)"
                   autoComplete="off"
                 />
                 <Button type="submit" disabled={loading}>

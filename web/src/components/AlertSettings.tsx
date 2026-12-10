@@ -101,7 +101,7 @@ export function AlertSettingsCard({ teamId, teamKey }: { teamId: string; teamKey
   );
 }
 
-/** 기록 키로 접속한 팀원이 자기 디스코드 아이디를 넣고 지운다. 아이디가 있어야 알림에서 @로 불린다. */
+/** 개인 키로 접속한 팀원이 자기 디스코드 아이디를 넣고 지운다. 아이디가 있어야 알림에서 @로 불린다. */
 export function MyDiscordIdCard({ member, memberKey, onSaved }: { member: MemberInfo; memberKey: string; onSaved: () => Promise<void> }) {
   const [value, setValue] = useState(member.discordUserId ?? '');
   const [saved, setSaved] = useState<string | null>(member.discordUserId ?? null);

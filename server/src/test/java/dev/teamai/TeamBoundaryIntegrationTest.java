@@ -23,7 +23,7 @@ import dev.teamai.team.TeamInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 팀 경계 교차 점검: 한 팀의 키(팀 키·기록 키)로 다른 팀의 API를 부르면 모두 403이나 404여야 한다.
+ * 팀 경계 교차 점검: 한 팀의 키(팀 키·개인 키)로 다른 팀의 API를 부르면 모두 403이나 404여야 한다.
  * 새 API를 만들면 {@link #otherTeamApis} 목록에 더한다. 키를 다시 발급하면 옛 키는 바로 401이다.
  */
 @Import(TestcontainersConfiguration.class)
@@ -193,7 +193,7 @@ class TeamBoundaryIntegrationTest {
 			.isEqualTo(401);
 		assertThat(status(new Call(HttpMethod.GET, "/api/teams/" + team.id() + "/members", null), reissued.teamKey()))
 			.isEqualTo(200);
-		// 기록 키는 팀 키를 다시 발급할 수 없다.
+		// 개인 키는 팀 키를 다시 발급할 수 없다.
 		assertThat(status(new Call(HttpMethod.POST, "/api/teams/" + team.id() + "/team-key", null), newMemberKey))
 			.isEqualTo(403);
 	}

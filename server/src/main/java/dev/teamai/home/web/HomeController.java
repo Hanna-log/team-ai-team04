@@ -41,14 +41,14 @@ class HomeController {
 	record ContinueRequest(@NotBlank @Size(max = 500) String path) {
 	}
 
-	/** 홈(오늘) 화면을 한 번에. 같은 팀의 팀 키와 기록 키 모두 읽는다. */
+	/** 홈(오늘) 화면을 한 번에. 같은 팀의 팀 키와 개인 키 모두 읽는다. */
 	@GetMapping("/api/teams/{teamId}/home")
 	HomeView home(@PathVariable UUID teamId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return home.home(teams.resolve(auth), teamId);
 	}
 
-	/** '나에게 온 것' 한 줄을 처리함(기록 키만). */
+	/** '나에게 온 것' 한 줄을 처리함(개인 키만). */
 	@PostMapping("/api/teams/{teamId}/home/done")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void done(@PathVariable UUID teamId, @Valid @RequestBody DoneRequest request,
@@ -56,7 +56,7 @@ class HomeController {
 		home.markDone(teams.resolve(auth), teamId, request.key());
 	}
 
-	/** '받기' 되돌리기(기록 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
+	/** '받기' 되돌리기(개인 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
 	@PostMapping("/api/teams/{teamId}/home/done/undo")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void undoDone(@PathVariable UUID teamId, @Valid @RequestBody DoneRequest request,
@@ -65,7 +65,7 @@ class HomeController {
 	}
 
 	/**
-	 * 겹침 한 줄의 '알고 진행'(기록 키만). 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다. {@code undoIds}는 되돌리기에 그대로 보낸다.
+	 * 겹침 한 줄의 '알고 진행'(개인 키만). 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다. {@code undoIds}는 되돌리기에 그대로 보낸다.
 	 */
 	@PostMapping("/api/teams/{teamId}/home/overlaps/continue")
 	Map<String, Object> continueOverlap(@PathVariable UUID teamId, @Valid @RequestBody ContinueRequest request,
@@ -77,7 +77,7 @@ class HomeController {
 	record UndoContinueRequest(@NotNull @Size(max = 50) List<UUID> undoIds) {
 	}
 
-	/** '알고 진행' 되돌리기(기록 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
+	/** '알고 진행' 되돌리기(개인 키 본인만, 누른 뒤 잠깐). 시간이 지났으면 409. */
 	@PostMapping("/api/teams/{teamId}/home/overlaps/continue/undo")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void undoContinueOverlap(@PathVariable UUID teamId, @Valid @RequestBody UndoContinueRequest request,

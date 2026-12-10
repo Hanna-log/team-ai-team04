@@ -91,7 +91,7 @@ export function TeamManagementTab({
       const added = await api.addMember(me.team.id, trimmed, agent, accessKey);
       setName('');
       await onMembersChanged();
-      // 팀원 추가 직후 바로 기록 키를 발급해 한 화면에서 연결 안내까지 보여준다.
+      // 팀원 추가 직후 바로 개인 키를 발급해 한 화면에서 연결 안내까지 보여준다.
       const keyResult = await api.issueKey(me.team.id, added.id, accessKey);
       setIssued(keyResult);
       await onMembersChanged();
@@ -166,7 +166,7 @@ export function TeamManagementTab({
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-              <li>기록 키와 웹 로그인이 바로 막힙니다.</li>
+              <li>개인 키와 웹 로그인이 바로 막힙니다.</li>
               <li>지난 세션·직접 작업·댓글·리뷰·요약은 남고, 이름 옆에 '나간 팀원'이 보입니다.</li>
               <li>맡은 카드는 담당 없음이 됩니다.</li>
               <li>디스코드 알림에서 더는 부르지 않습니다.</li>
@@ -189,14 +189,14 @@ export function TeamManagementTab({
       )}
 
       {issued && (
-        <Card role="region" aria-label="발급된 기록 키 및 연결 안내" className="ring-primary/40">
+        <Card role="region" aria-label="발급된 개인 키 및 연결 안내" className="ring-primary/40">
           <CardHeader>
             <div className="flex flex-col items-start gap-1.5">
               <Badge variant="outline" className="border-signal-overlap/40 bg-signal-overlap-bg text-signal-overlap">
                 1회만 표시
               </Badge>
               <CardTitle>
-                <h2 className="text-lg font-semibold">{issued.memberName} 님의 기록 키가 발급되었습니다</h2>
+                <h2 className="text-lg font-semibold">{issued.memberName} 님의 개인 키가 발급되었습니다</h2>
               </CardTitle>
             </div>
             <CardAction>
@@ -212,7 +212,7 @@ export function TeamManagementTab({
             </p>
 
             <SecretBox
-              label="기록 키"
+              label="개인 키"
               value={issued.key}
               actions={
                 <>
@@ -230,7 +230,7 @@ export function TeamManagementTab({
                     {copiedId === 'raw-key' ? '복사됨' : '키 복사'}
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => onSwitchKey(issued.key)}>
-                    이 기록 키로 화면 전환
+                    이 개인 키로 화면 전환
                   </Button>
                 </>
               }
@@ -300,7 +300,7 @@ export function TeamManagementTab({
                   <TableRow>
                     <TableHead>이름</TableHead>
                     <TableHead>에이전트</TableHead>
-                    <TableHead>기록 키 상태</TableHead>
+                    <TableHead>개인 키 상태</TableHead>
                     {isTeamAdmin && <TableHead>디스코드</TableHead>}
                     {isTeamAdmin && <TableHead>관리</TableHead>}
                   </TableRow>
@@ -398,10 +398,10 @@ export function TeamManagementTab({
             <>
               <CardHeader>
                 <CardTitle>
-                  <h2 className="text-lg font-semibold">팀원 추가 및 기록 키 발급</h2>
+                  <h2 className="text-lg font-semibold">팀원 추가 및 개인 키 발급</h2>
                 </CardTitle>
                 <CardDescription>
-                  추가하면 기록 키가 바로 발급돼요 · <HelpLink doc="team-keys">팀·키 도움말</HelpLink>
+                  추가하면 개인 키가 바로 발급돼요 · <HelpLink doc="team-keys">팀·키 도움말</HelpLink>
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -450,7 +450,7 @@ export function TeamManagementTab({
               <CardContent>
                 <ol className="flex list-decimal flex-col gap-3 pl-5">
                   <li>
-                    팀 저장소 맨 위에서 아래 명령의 <Mono>&lt;발급받은_기록_키&gt;</Mono>를 받은 기록 키로 바꿔
+                    팀 저장소 맨 위에서 아래 명령의 <Mono>&lt;발급받은_기록_키&gt;</Mono>를 받은 개인 키로 바꿔
                     실행합니다.
                     <CommandLine
                       command={setupCommand}

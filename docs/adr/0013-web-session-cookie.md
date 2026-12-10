@@ -1,6 +1,6 @@
 # 웹 화면은 키 대신 httpOnly 세션 쿠키로 들어온다
 
-[ADR 0006](0006-bearer-keys-without-login.md)의 키 두 종류(팀 키·기록 키)는 그대로 두되, 웹 화면은 키를 localStorage에 두지 않는다. 화면에 악성 스크립트가 들어오면 localStorage의 키는 그대로 읽혀 나가고, 키는 만료가 없어 피해가 오래 간다. 그래서 `POST /api/session`이 키를 한 번 확인한 뒤 키가 아닌 무작위 세션 토큰(`tai_s_…`)을 `__Host-teamai_session` 쿠키(`Secure; HttpOnly; SameSite=Strict; Path=/`)로 내려 준다. 스크립트는 쿠키를 읽을 수 없고, 토큰은 DB(`web_session`)에 SHA-256 해시로만 남으며 14일(절대)·7일(안 씀) 뒤 끝난다. 세션은 만든 키를 기억해서(기록 키 id, 팀 키 해시) 키를 다시 발급하면 그 키로 만든 세션이 함께 끝난다.
+[ADR 0006](0006-bearer-keys-without-login.md)의 키 두 종류(팀 키·개인 키)는 그대로 두되, 웹 화면은 키를 localStorage에 두지 않는다. 화면에 악성 스크립트가 들어오면 localStorage의 키는 그대로 읽혀 나가고, 키는 만료가 없어 피해가 오래 간다. 그래서 `POST /api/session`이 키를 한 번 확인한 뒤 키가 아닌 무작위 세션 토큰(`tai_s_…`)을 `__Host-teamai_session` 쿠키(`Secure; HttpOnly; SameSite=Strict; Path=/`)로 내려 준다. 스크립트는 쿠키를 읽을 수 없고, 토큰은 DB(`web_session`)에 SHA-256 해시로만 남으며 14일(절대)·7일(안 씀) 뒤 끝난다. 세션은 만든 키를 기억해서(개인 키 id, 팀 키 해시) 키를 다시 발급하면 그 키로 만든 세션이 함께 끝난다.
 
 서버 안에서는 쿠키를 `Authorization: Bearer tai_s_…`로 바꿔 넘기는 필터 하나만 두어, 기존 컨트롤러·권한 검사·요청 수 제한·틀린 키 막기를 그대로 쓴다. 훅·IntelliJ 확장·설정 명령은 브라우저가 아니라 지금처럼 Bearer 키를 쓴다.
 
