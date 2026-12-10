@@ -119,7 +119,8 @@ describe('나간 팀원 흔적', () => {
     const box = screen.getByLabelText('댓글 쓰기') as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: '@', selectionStart: 1 } });
     const options = within(screen.getByRole('listbox', { name: '부를 팀원' })).getAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['@김예준', '@박서연']);
+    // 지금 팀원 + 맨 끝의 @전체(팀 채널). 나간 팀원은 없다.
+    expect(options.map((o) => o.textContent)).toEqual(['@김예준', '@박서연', '@전체팀 채널']);
   });
 
   it('연결 상태: 실제 기록이 없으면 기록 없음, 진단 뒤 새 기록이 없으면 기다림, 7일 넘으면 조용함', () => {
