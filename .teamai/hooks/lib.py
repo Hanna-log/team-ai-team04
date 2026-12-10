@@ -1827,6 +1827,91 @@ def summary_model(project_root, agent):
     return value or SUMMARY_DEFAULTS.get(agent, "")
 
 
+SUMMARY_SERVER_FIELDS = {"claude": "claudeCode", "codex": "codex", "antigravity": "antigravity"}
+SERVER_MODEL_FIELDS = ("claudeCode", "claudeCodeEffort", "codex", "codexEffort", "antigravity")
+
+
+def _server_and_key(project_root):
+    cfg = _local_cfg(project_root)
+    url = single_line(os.environ.get("TEAMAI_URL") or cfg.get("serverUrl") or "").rstrip("/")
+    key = single_line(os.environ.get("TEAMAI_KEY"))
+    if not key:
+        try:
+            with open(os.path.join(project_root, ".teamai", "key"), "r", encoding="utf-8") as f:
+                key = next((ln.strip() for ln in f if ln.strip() and not ln.strip().startswith("#")), "")
+        except OSError:
+            key = ""
+    return url, key
+
+
+def _models_request(url, key, method, body=None):
+    cmd = ["curl", "-sS", "--connect-timeout", "2", "-m", "5", "-w", "\n%{http_code}", "-X", method,
+           "-H", "Authorization: Bearer " + key]
+    data = None
+    if body is not None:
+        cmd += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+        data = json.dumps(body).encode("utf-8")
+    try:
+        got = subprocess.run(cmd + [url + "/api/me/models"], input=data, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=8)
+    except Exception:
+        return "000", None
+    text, _, code = got.stdout.decode("utf-8", errors="replace").rpartition("\n")
+    if got.returncode != 0:
+        return "000", None
+    try:
+        return code.strip(), json.loads(text) if text.strip() else None
+    except ValueError:
+        return code.strip(), None
+
+
+def sync_summary_models(project_root, server=None, url=None, key=None):
+    if url is None or key is None:
+        url, key = _server_and_key(project_root)
+    if server is None:
+        if not url or not key:
+            return None
+        code, server = _models_request(url, key, "GET")
+        if not code.startswith("2") or not isinstance(server, dict):
+            return None
+    if not isinstance(server, dict):
+        return None
+    cfg = _local_cfg(project_root)
+    models = cfg.get("summaryModels") if isinstance(cfg.get("summaryModels"), dict) else {}
+    seen = cfg.get("summaryServerSeen") if isinstance(cfg.get("summaryServerSeen"), dict) else {}
+    push = False
+    for agent, field in SUMMARY_SERVER_FIELDS.items():
+        now = clean_model(server.get(field))
+        if now != single_line(seen.get(agent)):
+            if now:
+                models[agent] = now
+            else:
+                models.pop(agent, None)
+            seen[agent] = now
+        elif clean_model(models.get(agent)) != now:
+            push = True
+    result = None
+    if push and url and key:
+        body = {f: server.get(f) for f in SERVER_MODEL_FIELDS}
+        for agent, field in SUMMARY_SERVER_FIELDS.items():
+            body[field] = clean_model(models.get(agent)) or None
+        code, saved = _models_request(url, key, "PUT", body)
+        result = code
+        if code.startswith("2"):
+            for agent, field in SUMMARY_SERVER_FIELDS.items():
+                seen[agent] = clean_model((saved or body).get(field))
+    if models:
+        cfg["summaryModels"] = models
+    else:
+        cfg.pop("summaryModels", None)
+    cfg["summaryServerSeen"] = seen
+    try:
+        _write_json_atomic(os.path.join(project_root, ".teamai", "local.json"), cfg)
+    except Exception:
+        pass
+    return result
+
+
 def cmd_summary_model(project_root, agent, value):
     """요약 모델 보기·바꾸기. value가 비면 지금 값, default면 기본값으로 되돌린다. 다른 local.json 칸은 그대로 둔다."""
     agent = {"claude": "claude", "claude-code": "claude", "codex": "codex",
@@ -1858,9 +1943,18 @@ def cmd_summary_model(project_root, agent, value):
         except Exception:
             print("✗ .teamai/local.json에 쓰지 못했어요.")
             return 1
+    note = ""
+    if value:
+        code = sync_summary_models(project_root)
+        if code is None:
+            note = " · 서버에 못 닿아 이 컴퓨터에만 저장했어요(다음 기록 때 웹에도 올려요)"
+        elif code.startswith("2"):
+            note = " · 웹 내 설정에도 반영했어요"
+        elif code.startswith("4"):
+            note = " · 웹 목록에 없는 모델이라 이 컴퓨터에만 저장했어요"
     current = summary_model(project_root, agent)
     print(f"team-ai {label} 요약 모델: {current or '내 기본값'}"
-          + (" (다음 요약부터 적용, 작업 모델은 그대로)" if value else ""))
+          + (" (다음 요약부터 적용, 작업 모델은 그대로)" if value else "") + note)
     return 0
 
 
@@ -2541,6 +2635,7 @@ def cmd_save_models(project_root):
         _write_json_atomic(models_path(project_root), out)
     except Exception:
         pass
+    sync_summary_models(project_root, server=data)
     return 0
 
 

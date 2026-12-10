@@ -17,7 +17,7 @@ jq_() { python3 -c "import json,sys; d=json.load(open(sys.argv[2], encoding='utf
 new_repo() { # $1 = 폴더
   rm -rf "$1"; mkdir -p "$1"
   git -C "$1" init -q -b main
-  printf '.teamai/models.json\n' > "$1/.gitignore"  # 키트가 넣는 .gitignore 줄
+  printf '.teamai/models.json\n.teamai/local.json\n' > "$1/.gitignore"  # 키트가 넣는 .gitignore 줄
   git -C "$1" add .gitignore
   git -C "$1" -c user.email=t@t -c user.name=t commit -q -m init
 }
@@ -58,17 +58,24 @@ export FAKE_ARGS="$TMP/args"
 has_pair() { python3 -c 'import sys; a=open(sys.argv[1]).read().split("\n"); print(1 if any(a[i]==sys.argv[2] and a[i+1]==sys.argv[3] for i in range(len(a)-1)) else 0)' "$FAKE_ARGS" "$1" "$2"; }
 
 R="$TMP/sum"; new_repo "$R"
-# 웹에 작업 모델·노력치가 있어도 요약에는 쓰지 않는다.
-save "$R" '{"claudeCode":"opus","claudeCodeEffort":"high","codex":"gpt-test-4","codexEffort":"xhigh","antigravity":"gemini-test-low"}'
+save "$R" '{"claudeCode":null,"codex":null,"antigravity":null}'
 OUT="$(python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R")"
 check "Claude 요약: 기본 --model haiku" "$(has_pair --model haiku)"
-check "Claude 요약: --effort 없음" "$(grep -qx -- '--effort' "$FAKE_ARGS" || echo 1)"
 check "Claude 요약: 결과는 그대로" "$(printf '%s' "$OUT" | grep -q '로그인 고침' && echo 1)"
 python3 "$LIB" summarize-codex "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "Codex 요약: 기본 -m gpt-6-luna" "$(has_pair -m gpt-6-luna)"
+python3 "$LIB" summarize-agy "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
+check "agy 요약: 기본 gemini-4-hydrogen-low" "$(has_pair --model gemini-4-hydrogen-low)"
+save "$R" '{"claudeCode":"opus","claudeCodeEffort":"high","codex":"gpt-test-4","codexEffort":"xhigh","antigravity":"gemini-test-low"}'
+python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
+check "Claude 요약: 웹 값 --model opus" "$(has_pair --model opus)"
+check "Claude 요약: --effort 없음" "$(grep -qx -- '--effort' "$FAKE_ARGS" || echo 1)"
+python3 "$LIB" summarize-codex "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
+check "Codex 요약: 웹 값 -m gpt-test-4" "$(has_pair -m gpt-test-4)"
 check "Codex 요약: 노력치 low(웹 xhigh 안 씀)" "$(has_pair -c 'model_reasoning_effort="low"')"
 python3 "$LIB" summarize-agy "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
-check "agy 요약: 기본 gemini-4-hydrogen-low(웹 값 안 씀)" "$(has_pair --model gemini-4-hydrogen-low)"
+check "agy 요약: 웹 값 gemini-test-low" "$(has_pair --model gemini-test-low)"
+check "작업 설정 파일은 여전히 안 만듦" "$([ ! -e "$R/.claude" ] && [ ! -e "$R/.codex" ] && echo 1)"
 
 # ---- 요약 모델 바꾸기(대화 중 /teamai-summary-model) ----
 SM() { python3 "$LIB" summary-model "$R" "$@"; }
@@ -122,6 +129,14 @@ class H(http.server.BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
         self.wfile.write(b'{"accepted":1}')
+    def do_PUT(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/api/me/models" and self.headers.get("Authorization") == "Bearer tai_m_test":
+            open(models, "wb").write(body)
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(404); self.end_headers()
     def do_GET(self):
         if self.path == "/api/me/models" and self.headers.get("Authorization") == "Bearer tai_m_test":
             body = open(models, "rb").read()
@@ -153,6 +168,20 @@ wait_for() { for _ in $(seq 50); do if [ "$(jq_ "$1" "$2")" = 1 ]; then echo 1; 
 start
 check "send.sh SessionStart → 작업 설정 파일 그대로" "$(sleep 1; jq_ 'd=={"permissions":{"allow":["Read"]}}' "$R/$SETTINGS")"
 check "send.sh SessionStart → 받은 값은 models.json에" "$(wait_for 'd["values"]["claude"]=="sonnet"' "$R/.teamai/models.json")"
+check "웹 요약 모델을 이 컴퓨터 요약 모델로" "$(wait_for 'd["summaryModels"]=={"claude":"sonnet"}' "$R/.teamai/local.json")"
+
+OUT="$(python3 "$LIB" summary-model "$R" claude opus)"
+check "명령 → 웹에도 반영" "$(printf '%s' "$OUT" | grep -q '웹 내 설정에도 반영' && jq_ 'd["claudeCode"]=="opus"' "$TMP/models-resp.json")"
+printf '%s' '{"claudeCode":"haiku","codex":null,"antigravity":null}' > "$TMP/models-resp.json"
+start
+check "웹에서 바꾼 값 받아 옴" "$(wait_for 'd["summaryModels"]=={"claude":"haiku"}' "$R/.teamai/local.json")"
+python3 - "$R/.teamai/local.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["summaryModels"] = {"claude": "sonnet"}; json.dump(d, open(sys.argv[1], "w"))
+PY
+start
+check "못 올린 명령 값은 다음 기록 때 올림" "$(wait_for 'd["claudeCode"]=="sonnet"' "$TMP/models-resp.json")"
+check "올린 뒤에도 이 컴퓨터 값 유지" "$(jq_ 'd["summaryModels"]=={"claude":"sonnet"}' "$R/.teamai/local.json")"
 
 kill $SERVER_PID 2>/dev/null; wait $SERVER_PID 2>/dev/null
 start
