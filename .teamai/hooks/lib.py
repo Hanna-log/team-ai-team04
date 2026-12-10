@@ -931,17 +931,34 @@ def add_kit_fields(payload, project_root, share_prompts):
 # 대화 기록 파일의 바이트 위치로 브랜치마다 구간을 기억해 두고, 요약할 때는 아직 요약하지 않은 구간만 읽어
 # 이전 요약과 합친다. 요약은 브랜치를 떠날 때·세션을 끝낼 때·답변이 끝났는데 마지막 요약 뒤 30분이 지났을 때만 돈다.
 # 카드를 지정해 연 세션(TEAMAI_CARD)이나 git 브랜치가 없으면 나누지 않고 세션 하나로 둔다.
+# 세션 끝 신호가 안 오면(Antigravity는 세션 끝 훅이 없고, 다른 AI도 강제 종료·컴퓨터 꺼짐이면 안 옴) 마지막 요약 뒤 작업이
+# 요약에 빠진다. 그래서 다음에 아무 AI 세션이나 시작할 때(SessionStart) 쉬고 있는 지난 세션의 남은 구간을 먼저 요약하고,
+# Antigravity는 답변 끝 요약 간격을 10분으로 줄여 다음 시작 전까지 비는 부분도 줄인다.
 SUMMARY_INTERVAL_SEC = 1800
+# 세션 끝 훅이 없는 Antigravity의 답변 끝 요약 간격.
+SUMMARY_INTERVAL_NO_END_SEC = 600
+# 이만큼 아무 이벤트가 없던 지난 세션만 남은 구간을 요약한다(다른 창에서 아직 일하는 세션은 건드리지 않음).
+LEFTOVER_IDLE_SEC = 600
 SEGMENT_ID_MAX = 100
 SEGMENT_KEEP_SEC = 7 * 86400
 
 
-def summary_interval():
+def summary_interval(agent=None):
+    """답변 끝 요약 간격(초). TEAMAI_SUMMARY_INTERVAL이 있으면 그 값, Antigravity는 10분, 그 밖은 30분."""
+    default = SUMMARY_INTERVAL_NO_END_SEC if agent == ANTIGRAVITY_AGENT else SUMMARY_INTERVAL_SEC
     raw = os.environ.get("TEAMAI_SUMMARY_INTERVAL")
     try:
-        return max(0, int(raw)) if raw not in (None, "") else SUMMARY_INTERVAL_SEC
+        return max(0, int(raw)) if raw not in (None, "") else default
     except ValueError:
-        return SUMMARY_INTERVAL_SEC
+        return default
+
+
+def leftover_idle():
+    raw = os.environ.get("TEAMAI_LEFTOVER_IDLE")
+    try:
+        return max(0, int(raw)) if raw not in (None, "") else LEFTOVER_IDLE_SEC
+    except ValueError:
+        return LEFTOVER_IDLE_SEC
 
 
 def segment_session_id(session_id, branch, home=None):
@@ -1000,8 +1017,9 @@ def _clean_old_segments(state_dir, now):
         pass
 
 
-def update_segments(project_root, session_id, transcript_path, branch, now=None):
-    """지금 브랜치를 기록한다. (떠난 브랜치 이름 또는 None, 처음 시작한 브랜치)를 돌려준다."""
+def update_segments(project_root, session_id, transcript_path, branch, now=None, agent=None):
+    """지금 브랜치를 기록한다. (떠난 브랜치 이름 또는 None, 처음 시작한 브랜치)를 돌려준다.
+    다음 세션이 남은 구간을 요약할 수 있게 세션 ID·대화 기록 경로·AI·마지막 이벤트 시각도 함께 적는다."""
     now = time.time() if now is None else now
     path = segments_path(project_root, session_id)
     size = _file_size(transcript_path)
@@ -1025,6 +1043,11 @@ def update_segments(project_root, session_id, transcript_path, branch, now=None)
             st["start"] = size
             switched = old
         st["segs"].setdefault(branch, _new_segment())
+        st["sessionId"] = session_id
+        st["transcript"] = transcript_path
+        if agent:
+            st["agent"] = agent
+        st["lastEventAt"] = now
         _write_segments(path, st)
     return switched, st.get("home", "")
 
@@ -1042,7 +1065,7 @@ def _pending_ranges(st, key, size):
     return out
 
 
-def due_summaries(project_root, session_id, transcript_path, event_name, switched, now=None):
+def due_summaries(project_root, session_id, transcript_path, event_name, switched, now=None, agent=None):
     """이번 훅에서 요약할 브랜치 목록. 떠난 브랜치는 바로, 지금 브랜치는 세션 끝이거나
     답변 끝(Stop)에 첫 요약 또는 마지막 요약 뒤 30분이 지났을 때만. 고른 브랜치는 요약 시각을 먼저 적어 겹쳐 돌지 않게 한다."""
     now = time.time() if now is None else now
@@ -1061,7 +1084,7 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
         last = seg.get("lastSummaryAt")
         if event_name == "SessionEnd":
             candidates.append(cur)
-        elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval()):
+        elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval(agent)):
             candidates.append(cur)
         for key in dict.fromkeys(candidates):
             if _pending_ranges(st, key, size):
@@ -1070,6 +1093,61 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
         if jobs:
             _write_segments(path, st)
     return jobs
+
+
+def leftover_summaries(project_root, current_session_id, now=None):
+    """쉬고 있는 지난 세션들의 아직 요약 안 된 구간. [{sessionId, transcript, agent, jobs}].
+    세션 끝 신호 없이 닫힌 세션(Antigravity·강제 종료)의 마지막 작업을 다음 세션 시작 때 채운다.
+    고른 브랜치는 요약 시각을 먼저 적어 두 세션이 동시에 시작해도 한 번만 돈다."""
+    now = time.time() if now is None else now
+    state_dir = os.path.join(project_root, ".teamai", "segments")
+    try:
+        names = sorted(n for n in os.listdir(state_dir) if n.endswith(".json"))
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        path = os.path.join(state_dir, name)
+        with outbox_lock(path + ".lock"):
+            st = _read_segments(path)
+            if st is None:
+                continue
+            sid = st.get("sessionId")
+            transcript = st.get("transcript")
+            last_event = st.get("lastEventAt")
+            # 옛 키트가 쓴 파일(세션 ID·기록 경로 없음), 지금 세션, 아직 쉬지 않은 세션은 건너뛴다.
+            if not isinstance(sid, str) or not sid or sid == current_session_id:
+                continue
+            if not isinstance(transcript, str) or not os.path.isfile(transcript):
+                continue
+            if not isinstance(last_event, (int, float)) or now - float(last_event) < leftover_idle():
+                continue
+            size = _file_size(transcript)
+            jobs = [key for key in st["segs"] if _pending_ranges(st, key, size)]
+            if not jobs:
+                continue
+            for key in jobs:
+                st["segs"].setdefault(key, _new_segment())["lastSummaryAt"] = now
+            _write_segments(path, st)
+            agent = st.get("agent") if isinstance(st.get("agent"), str) else "claude-code"
+            out.append({"sessionId": sid, "transcript": transcript, "agent": agent, "jobs": jobs})
+    return out
+
+
+def cmd_flush_leftovers(project_root, server_url, current_session_id):
+    """SessionStart에 send.sh가 백그라운드로 부른다. 지난 세션마다 summarize.sh를 띄워 남은 구간을 요약해 보낸다."""
+    summarize = os.path.join(os.path.dirname(os.path.abspath(__file__)), "summarize.sh")
+    if not os.path.isfile(summarize) or not os.environ.get("TEAMAI_KEY"):
+        return 0
+    for item in leftover_summaries(project_root, current_session_id):
+        env = dict(os.environ, TEAMAI_SUMMARY="1", TEAMAI_SEG_JOBS=json.dumps(item["jobs"], ensure_ascii=False))
+        try:
+            subprocess.run(["bash", summarize, server_url, item["sessionId"], item["transcript"], project_root,
+                            item["agent"]], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=600)
+        except Exception:
+            pass
+    return 0
 
 
 def segment_excerpt(project_root, session_id, transcript_path, key):
@@ -1236,6 +1314,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         print("")
         print("0")
         print("[]")
+        print("0")
         return 0
     if event_name not in ALLOWED_EVENTS:
         return 2
@@ -1252,8 +1331,9 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     explicit_card = single_line(os.environ.get("TEAMAI_CARD"))
     branch = "" if explicit_card else current_branch(project_root)
     switched, home = None, branch
+    seg_agent = ANTIGRAVITY_AGENT if agy else (CODEX_AGENT if codex else agent)
     if transcript_path and os.path.isfile(transcript_path):
-        switched, home = update_segments(project_root, session_id, transcript_path, branch)
+        switched, home = update_segments(project_root, session_id, transcript_path, branch, agent=seg_agent)
     seg_id = segment_session_id(session_id, branch, home)
     if switched is not None:
         # 새 브랜치 구간의 바뀐 파일 기준점(이미 있으면 그 브랜치에서 하던 기준점을 그대로 쓴다).
@@ -1349,7 +1429,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     stop_hook_active = data.get("stop_hook_active") is True
     jobs = []
     if summary_enabled and not stop_hook_active and transcript_path and os.path.isfile(transcript_path):
-        jobs = due_summaries(project_root, session_id, transcript_path, event_name, switched)
+        jobs = due_summaries(project_root, session_id, transcript_path, event_name, switched, agent=seg_agent)
 
     print(server_url)
     print("1" if jobs else "0")
@@ -1365,6 +1445,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print("1" if event_name in ("SessionStart", "Stop", "SessionEnd") else "0")
     # 요약할 브랜치 목록(JSON). summarize.sh가 브랜치마다 이전 요약과 합쳐 보낸다.
     print(json.dumps(jobs, ensure_ascii=False))
+    # 세션 시작이면 지난 세션의 남은 구간을 요약한다(flush-leftovers, 요약을 끈 팀원은 안 함).
+    print("1" if event_name == "SessionStart" and summary_enabled else "0")
     return 0
 
 
@@ -2876,6 +2958,8 @@ def main():
         return cmd_summary_model(sys.argv[2], sys.argv[3], " ".join(sys.argv[4:]))
     if sub == "save-models" and len(sys.argv) >= 3:
         return cmd_save_models(sys.argv[2])
+    if sub == "flush-leftovers" and len(sys.argv) >= 5:
+        return cmd_flush_leftovers(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "save-watch" and len(sys.argv) >= 3:
         return cmd_save_watch(sys.argv[2])
     if sub == "path-cases" and len(sys.argv) >= 3:
