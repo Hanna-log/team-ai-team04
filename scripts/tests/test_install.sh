@@ -114,7 +114,7 @@ python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.pop('pluginU
 mkdir -p "$WORK/nobin"
 OUT="$(cd "$R1" && printf '\n' | TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh 2>&1)"
 check "에이전트 없음 안내" 'printf "%s" "$OUT" | grep -q "IntelliJ 확장은 선택 사항이에요"'
-check "키 물어봄" 'printf "%s" "$OUT" | grep -q "기록 키를 붙여 넣어 주세요"'
+check "키 물어봄" 'printf "%s" "$OUT" | grep -q "개인 키를 붙여 넣어 주세요"'
 check "Enter면 기존 키 유지" '[ "$(cat "$R1/.teamai/key")" = "$KEY" ]'
 check "다시 돌려도 주소 유지" 'grep -q "127.0.0.1:9/web" "$R1/.teamai/local.json"'
 check "물을 때도 키 원문 없음" '! printf "%s" "$OUT" | grep -q "SECRETKEYVALUE"'
@@ -124,7 +124,7 @@ check "물어서 받은 키 저장" '[ "$(cat "$R1/.teamai/key")" = "$NEWKEY" ] 
 R3="$(new_repo nokey)"
 bash "$KIT/scripts/install-kit.sh" "$R3" >/dev/null 2>&1
 OUT="$(cd "$R3" && printf '\n' | TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh 2>&1)"
-check "키가 없으면 멈춤" '[ ! -e "$R3/.teamai/key" ] && printf "%s" "$OUT" | grep -q "기록 키가 없어요"'
+check "키가 없으면 멈춤" '[ ! -e "$R3/.teamai/key" ] && printf "%s" "$OUT" | grep -q "개인 키가 없어요"'
 
 # ---- 6. 서버 연결 성공(가짜 서버, 임의 포트)
 PORTFILE="$WORK/port"
@@ -155,7 +155,7 @@ PORT="$(cat "$PORTFILE")"
 OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server "http://127.0.0.1:$PORT" --key "$NEWKEY" 2>&1)"
 check "연결 성공 안내" 'printf "%s" "$OUT" | grep -q "서버 연결 확인"'
 OUT="$(cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server "http://127.0.0.1:$PORT" --key tai_m_WRONG0000 2>&1)"
-check "키 틀림 안내" 'printf "%s" "$OUT" | grep -q "기록 키가 맞지 않아요"'
+check "키 틀림 안내" 'printf "%s" "$OUT" | grep -q "개인 키가 맞지 않아요"'
 
 # ---- 7. Windows처럼 python3가 없거나 가짜인 환경(PATH에서 python을 빼고 가짜를 둔다)
 REALPY="$(python3 -c 'import sys; print(sys.executable)')"
@@ -225,7 +225,7 @@ check "중간 실패 → 단계 표시" '[ "$RC" != 0 ] && printf "%s" "$OUT" | 
 (cd "$R1" && TEAMAI_AGENTS_PATH="$WORK/nobin" bash .teamai/setup.sh --server "http://127.0.0.1:$PORT" --key "$NEWKEY" >/dev/null 2>&1)
 printf '{"a":1}\n{"b":2}\n' > "$R1/.teamai/outbox.jsonl"
 OUT="$(cd "$R1" && PATH="$WORK/store:$WORK/onlypython:$SYS" CLAUDECODE=1 bash .teamai/setup.sh --check 2>&1)"
-check "--check 키 끝 4글자만" 'printf "%s" "$OUT" | grep -q "기록 키: …QRST" && ! printf "%s" "$OUT" | grep -q "ANOTHERKEY"'
+check "--check 키 끝 4글자만" 'printf "%s" "$OUT" | grep -q "개인 키: …QRST" && ! printf "%s" "$OUT" | grep -q "ANOTHERKEY"'
 check "--check 훅·파이썬·curl·주소" 'printf "%s" "$OUT" | grep -q "git 훅 경로: .teamai/githooks" && printf "%s" "$OUT" | grep -q "파이썬: " && printf "%s" "$OUT" | grep -q "curl: /" && printf "%s" "$OUT" | grep -q "서버 http://127.0.0.1:$PORT"'
 check "--check 서버 연결·outbox·AI" 'printf "%s" "$OUT" | grep -q "서버 연결: 성공" && printf "%s" "$OUT" | grep -q "outbox 쌓인 이벤트: 2개" && printf "%s" "$OUT" | grep -q "AI 안에서 실행 중: 예"'
 check "--check 시험 이벤트" 'printf "%s" "$OUT" | grep -q "시험 이벤트: 보냄(HTTP 202)"'
@@ -241,7 +241,7 @@ OUT="$(cd "$R1" && bash .teamai/setup.sh --check 2>&1)"
 check "--check VERSION 없음도 옛 키트" 'printf "%s" "$OUT" | grep -q "키트가 옛 버전이에요(이 저장소 버전 없음"'
 cp "$WORK/version.bak" "$R1/.teamai/VERSION"
 OUT="$(cd "$W4" && PATH="$WORK/store:$WORK/py2:$SYS" bash .teamai/setup.sh --check 2>&1)"; RC=$?
-check "--check 파이썬 없어도 진단" '[ "$RC" = 0 ] && printf "%s" "$OUT" | grep -q "파이썬: 없음" && printf "%s" "$OUT" | grep -q "기록 키: 없음"'
+check "--check 파이썬 없어도 진단" '[ "$RC" = 0 ] && printf "%s" "$OUT" | grep -q "파이썬: 없음" && printf "%s" "$OUT" | grep -q "개인 키: 없음"'
 
 # ---- 8. --key-file (가짜 키만 쓴다)
 K1="$(new_repo keyfile)"
@@ -271,13 +271,13 @@ OUT="$(runk --key-file "$DL/nothere.txt")"; RC=$?
 check "키 파일: 없는 파일 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "키 파일을 찾지 못했어요" && [ ! -e "$K1/.teamai/key" ]'
 printf 'hello world\n' > "$DL/bad.txt"
 OUT="$(runk --key-file "$DL/bad.txt")"; RC=$?
-check "키 파일: 모양 틀림 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "기록 키(tai_m_로 시작) 모양이 아니에요" && [ ! -e "$K1/.teamai/key" ]'
+check "키 파일: 모양 틀림 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "개인 키(tai_m_로 시작) 모양이 아니에요" && [ ! -e "$K1/.teamai/key" ]'
 printf 'tai_t_FAKETEAMKEY000000000000ABCD\n' > "$DL/team.txt"
 OUT="$(runk --key-file "$DL/team.txt")"; RC=$?
 check "키 파일: 팀 키 거절" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "팀 키" && ! printf "%s" "$OUT" | grep -q "FAKETEAMKEY"'
 printf 'tai_m_ab$cd!efgh\n' > "$DL/odd.txt"
 OUT="$(runk --key-file "$DL/odd.txt")"; RC=$?
-check "키 파일: 이상한 글자 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "기록 키 모양이 아니에요"'
+check "키 파일: 이상한 글자 멈춤" '[ "$RC" = 2 ] && printf "%s" "$OUT" | grep -q "개인 키 모양이 아니에요"'
 printf '%s\n' "$FKEY" > "$DL/teamai-key-김승호.txt"
 rm -f "$K1/.teamai/key"
 OUT="$(runk --key-file "$DL/teamai-key-김승호.txt")"; RC=$?

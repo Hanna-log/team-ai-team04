@@ -16,6 +16,6 @@
 ## 완료 기록
 - 서버: `dev.teamai.board` 모듈(`BoardService`, `CardView`, `CardStatus`), `V2__work_card.sql`.
   - `GET /api/teams/{teamId}/cards`, `POST /api/teams/{teamId}/cards`, `PATCH /api/cards/{cardId}/status`
-- 권한: 같은 팀의 팀 키와 기록 키 모두 카드를 보고, 만들고, 옮길 수 있다. 다른 팀 키는 403, 잘못된 키는 401.
+- 권한: 같은 팀의 팀 키와 개인 키 모두 카드를 보고, 만들고, 옮길 수 있다. 다른 팀 키는 403, 잘못된 키는 401.
 - 규칙: 담당자는 같은 팀 팀원만, 진행 중으로 옮기려면 담당자가 있어야 한다. 상태는 앞뒤 어느 쪽으로도 옮길 수 있다.
 - 화면: 왼쪽 메뉴 `계획판`, 캡처 `docs/design/screenshots/05-plan-board-{light,dark}.png`.

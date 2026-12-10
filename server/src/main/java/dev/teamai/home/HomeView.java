@@ -15,9 +15,9 @@ import dev.teamai.session.SessionViews;
  * @param memberCount 지금 팀원 수(나간 팀원 빼고).
  * @param workingCount 지금 AI 세션이나 직접 작업 중인 팀원 수.
  * @param people 지금 작업 중 스트립: 지금 팀원마다 한 줄(작업 중 먼저).
- * @param overlaps 겹침 한 줄에 모을 파일. 기록 키로 부르면 이미 '알고 진행'한 내 겹침은 빠진다.
+ * @param overlaps 겹침 한 줄에 모을 파일. 개인 키로 부르면 이미 '알고 진행'한 내 겹침은 빠진다.
  * @param inbox 나에게 온 것(최근 먼저). 처리하면 빠진다.
- * @param myCards 기록 키 주인이 맡은 진행 중·할 일 카드. 팀 키면 빈 목록.
+ * @param myCards 개인 키 주인이 맡은 진행 중·할 일 카드. 팀 키면 빈 목록.
  * @param records 팀 기록(최근 먼저).
  */
 public record HomeView(Viewer viewer, int memberCount, int workingCount, List<Person> people,
@@ -50,7 +50,7 @@ public record HomeView(Viewer viewer, int memberCount, int workingCount, List<Pe
 
 	/**
 	 * 겹친 파일 하나와 그 파일을 건드리는 팀원(한 명에 한 줄).
-	 * @param mine 기록 키 주인의 작업도 이 파일을 건드리면 true(알리기·알고 진행 버튼).
+	 * @param mine 개인 키 주인의 작업도 이 파일을 건드리면 true(알리기·알고 진행 버튼).
 	 */
 	public record OverlapLine(String path, boolean planned, boolean mine, List<WorkingNowView.Worker> workers) {
 	}
@@ -80,7 +80,7 @@ public record HomeView(Viewer viewer, int memberCount, int workingCount, List<Pe
 	}
 
 	/**
-	 * 다음 AI 세션 시작 문맥에 들어가는 것. 댓글·고칠 것·인수인계는 {@code GET /api/cards/{id}}(기록 키)와 같은 값이고, 겹침은 훅이 세션
+	 * 다음 AI 세션 시작 문맥에 들어가는 것. 댓글·고칠 것·인수인계는 {@code GET /api/cards/{id}}(개인 키)와 같은 값이고, 겹침은 훅이 세션
 	 * 시작 때 받아 두는 작업 전 겹침 경고 목록과 같은 출처(다른 팀원의 진행 중 작업)다.
 	 */
 	public record NextContext(List<CardThread.ReviewTodo> reviewTodos, List<CardThread.ContextComment> comments,

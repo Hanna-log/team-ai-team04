@@ -61,7 +61,7 @@ describe('AI 안 쓰는 팀원 (demo/05)', () => {
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ agent: 'none' });
   });
 
-  it('기록 키로 보면 팀원 목록에 AI 안 씀 배지로 보이고 바꾸는 상자는 없다', () => {
+  it('개인 키로 보면 팀원 목록에 AI 안 씀 배지로 보이고 바꾸는 상자는 없다', () => {
     const memberMe = { kind: 'MEMBER', team, member: yejun } as MeResponse;
     render(<TeamManagementTab me={memberMe} accessKey="" members={[yejun, harin]} onMembersChanged={async () => {}} onSwitchKey={async () => {}} />);
     const row = screen.getByText('최하린').closest('tr') as HTMLElement;

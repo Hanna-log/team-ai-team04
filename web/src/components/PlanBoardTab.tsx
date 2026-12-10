@@ -449,7 +449,7 @@ interface BoardCardProps {
   onCopyCommand: (cardId: string, command: string) => void;
   onOpenSession?: (sessionPk: string) => void;
   accessKey: string;
-  /** 기록 키로 들어왔을 때만 댓글을 쓴다. */
+  /** 개인 키로 들어왔을 때만 댓글을 쓴다. */
   canComment: boolean;
   /** 알림 링크(?card=N)로 연 카드면 대화를 펼쳐 둔다. */
   focused: boolean;

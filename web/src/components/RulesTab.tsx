@@ -66,7 +66,7 @@ export function RulesTab({ me, accessKey, initialPath, onPendingChange }: RulesT
 
   /** 승인할 수 없는 이유. null이면 승인할 수 있다. */
   function blockedReason(v: RuleVersion): string | null {
-    if (me.kind !== 'MEMBER' || !me.member) return '승인은 팀원 기록 키로 접속해야 할 수 있어요.';
+    if (me.kind !== 'MEMBER' || !me.member) return '승인은 팀원 개인 키로 접속해야 할 수 있어요.';
     if (v.memberId && v.memberId === me.member.id) return '내가 바꾼 변경은 다른 팀원이 승인해야 해요.';
     return null;
   }
