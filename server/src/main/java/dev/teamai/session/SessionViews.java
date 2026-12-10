@@ -64,9 +64,11 @@ public final class SessionViews {
 			List<EventView> events) {
 	}
 
+	/** 요약 한 벌(자유 문장과 정해진 칸). */
 	public record SummarySnapshot(String summary, StructuredSummary structured) {
 	}
 
+	/** 요약을 고친 기록 한 줄. {@code before}는 처음 쓴 요약이면 {@code null}. */
 	public record SummaryEdit(UUID id, Instant editedAt, UUID memberId, String memberName, SummarySnapshot before,
 			SummarySnapshot after) {
 	}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 작업 모델·요약 모델 분리 시험(가짜 서버·가짜 claude/codex/agy, 실제 AI를 부르지 않음): bash .teamai/hooks/tests/test_models.sh
-# 웹 모델 값을 작업 설정 파일에 쓰지 않기, 요약 모델 기본값(Claude haiku)·local.json 값·바꾸기 명령,
-# 요약에 노력치·웹 작업 모델을 쓰지 않기를 본다.
+# 웹 모델 값을 작업 설정 파일에 쓰지 않기, 웹 'AI별 요약 모델' 값이 요약 모델이 되기, 기본값(Claude haiku)·바꾸기 명령,
+# 요약에 노력치를 쓰지 않기, 웹과 대화 중 명령 중 마지막에 바꾼 값이 남기를 본다.
 set -u
 unset CLAUDECODE TEAMAI_KEY TEAMAI_URL TEAMAI_AGY_MODEL
 HOOKS="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -58,6 +58,7 @@ export FAKE_ARGS="$TMP/args"
 has_pair() { python3 -c 'import sys; a=open(sys.argv[1]).read().split("\n"); print(1 if any(a[i]==sys.argv[2] and a[i+1]==sys.argv[3] for i in range(len(a)-1)) else 0)' "$FAKE_ARGS" "$1" "$2"; }
 
 R="$TMP/sum"; new_repo "$R"
+# 웹 값이 비어 있으면 가벼운 기본 모델로 요약한다.
 save "$R" '{"claudeCode":null,"codex":null,"antigravity":null}'
 OUT="$(python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R")"
 check "Claude 요약: 기본 --model haiku" "$(has_pair --model haiku)"
@@ -66,6 +67,7 @@ python3 "$LIB" summarize-codex "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "Codex 요약: 기본 -m gpt-6-luna" "$(has_pair -m gpt-6-luna)"
 python3 "$LIB" summarize-agy "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "agy 요약: 기본 gemini-4-hydrogen-low" "$(has_pair --model gemini-4-hydrogen-low)"
+# 웹 'AI별 요약 모델'에서 고른 값이 요약 모델이 된다. 노력치 칸은 요약에 쓰지 않는다.
 save "$R" '{"claudeCode":"opus","claudeCodeEffort":"high","codex":"gpt-test-4","codexEffort":"xhigh","antigravity":"gemini-test-low"}'
 python3 "$LIB" summarize "$TMP/fake" "$TMP/t.jsonl" "$R" >/dev/null
 check "Claude 요약: 웹 값 --model opus" "$(has_pair --model opus)"
@@ -170,11 +172,14 @@ check "send.sh SessionStart → 작업 설정 파일 그대로" "$(sleep 1; jq_ 
 check "send.sh SessionStart → 받은 값은 models.json에" "$(wait_for 'd["values"]["claude"]=="sonnet"' "$R/.teamai/models.json")"
 check "웹 요약 모델을 이 컴퓨터 요약 모델로" "$(wait_for 'd["summaryModels"]=={"claude":"sonnet"}' "$R/.teamai/local.json")"
 
+# 대화 중 명령으로 바꾸면 웹(서버)에도 올린다.
 OUT="$(python3 "$LIB" summary-model "$R" claude opus)"
 check "명령 → 웹에도 반영" "$(printf '%s' "$OUT" | grep -q '웹 내 설정에도 반영' && jq_ 'd["claudeCode"]=="opus"' "$TMP/models-resp.json")"
+# 웹에서 다시 바꾸면 다음 기록 때 받아 온다(마지막에 바꾼 값).
 printf '%s' '{"claudeCode":"haiku","codex":null,"antigravity":null}' > "$TMP/models-resp.json"
 start
 check "웹에서 바꾼 값 받아 옴" "$(wait_for 'd["summaryModels"]=={"claude":"haiku"}' "$R/.teamai/local.json")"
+# 서버에 못 올린 명령 값(웹은 그 뒤로 안 바뀜)은 다음 기록 때 올린다.
 python3 - "$R/.teamai/local.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["summaryModels"] = {"claude": "sonnet"}; json.dump(d, open(sys.argv[1], "w"))

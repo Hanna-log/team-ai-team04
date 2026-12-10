@@ -25,6 +25,7 @@ import dev.teamai.team.TeamInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/** 카드 지우기, 내 세션 요약 고치기와 편집 이력, 훅이 이어 붙일 이전 요약 읽기. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CardDeleteAndSummaryEditIntegrationTest {
@@ -74,6 +75,7 @@ class CardDeleteAndSummaryEditIntegrationTest {
 			assertThat(a.get("detail")).isEqualTo("잘못 만든 카드");
 		});
 
+		// 팀 키로도 지울 수 있고, 다른 팀 키로는 못 지운다.
 		TeamInfo.Created outsider = team("남의팀");
 		assertThatThrownBy(() -> delete("/api/cards/" + other.id(), outsider.teamKey()))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
@@ -97,6 +99,7 @@ class CardDeleteAndSummaryEditIntegrationTest {
 						List.of("만료 알림"))),
 				SessionViews.Item.class);
 
+		// 남의 요약과 팀 키로는 못 고친다.
 		Map<String, Object> change = Map.of("structured",
 				Map.of("headline", "토큰 재발급·만료 알림 추가", "status", "done", "done", List.of("만료 알림 추가")));
 		assertThatThrownBy(() -> patch("/api/sessions/" + saved.id() + "/summary", seojunKey, change, Map.class))
@@ -109,6 +112,7 @@ class CardDeleteAndSummaryEditIntegrationTest {
 		assertThat(edited.structured().headline()).isEqualTo("토큰 재발급·만료 알림 추가");
 		assertThat(edited.structured().remaining()).isEmpty();
 
+		// 편집 이력: 고치기 전·후, 누가 고쳤는지. 팀원 누구나 읽는다.
 		List<SessionViews.SummaryEdit> edits = get("/api/sessions/" + saved.id() + "/summary-edits", seojunKey,
 				new ParameterizedTypeReference<>() {
 				});
@@ -119,6 +123,7 @@ class CardDeleteAndSummaryEditIntegrationTest {
 			assertThat(e.after().structured().headline()).isEqualTo("토큰 재발급·만료 알림 추가");
 		});
 
+		// 훅은 고친 요약을 이전 요약으로 읽는다(<ID>@<브랜치> 세션 ID 그대로). 남의 키로는 못 읽는다.
 		SessionViews.Item forHook = get("/v1/sessions/" + sid + "/summary", jiminKey, SessionViews.Item.class);
 		assertThat(forHook.structured().headline()).isEqualTo("토큰 재발급·만료 알림 추가");
 		assertThatThrownBy(() -> get("/v1/sessions/" + sid + "/summary", seojunKey, SessionViews.Item.class))

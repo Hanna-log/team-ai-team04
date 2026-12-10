@@ -924,6 +924,13 @@ def add_kit_fields(payload, project_root, share_prompts):
     payload["sharePrompts"] = bool(share_prompts)
 
 
+# ---- 브랜치별 요약 구간 ----
+# 한 대화창에서 브랜치를 오가도 브랜치마다 따로 기록·요약한다. 처음 시작한 브랜치는 원래 세션 ID 그대로,
+# 옮겨 간 브랜치는 다른 세션(<세션ID>@<브랜치>)으로 보내,
+# 서버가 브랜치의 이슈 번호로 그 카드에 붙인다. 같은 브랜치로 돌아오면 같은 세션으로 이어 쓴다.
+# 대화 기록 파일의 바이트 위치로 브랜치마다 구간을 기억해 두고, 요약할 때는 아직 요약하지 않은 구간만 읽어
+# 이전 요약과 합친다. 요약은 브랜치를 떠날 때·세션을 끝낼 때·답변이 끝났는데 마지막 요약 뒤 30분이 지났을 때만 돈다.
+# 카드를 지정해 연 세션(TEAMAI_CARD)이나 git 브랜치가 없으면 나누지 않고 세션 하나로 둔다.
 SUMMARY_INTERVAL_SEC = 1800
 SEGMENT_ID_MAX = 100
 SEGMENT_KEEP_SEC = 7 * 86400
@@ -938,8 +945,10 @@ def summary_interval():
 
 
 def segment_session_id(session_id, branch, home=None):
+    """서버에 보낼 세션 ID. 브랜치가 없거나 처음 시작한 브랜치(home)면 원래 ID, 아니면 <ID>@<브랜치>(길면 브랜치 해시)."""
     if not branch or branch == home:
         return session_id[:SEGMENT_ID_MAX]
+    # 서버 주소(/v1/sessions/{ID}/…)에 들어가므로 '/'·'\\'는 ':'로 바꾼다. 카드 찾기는 따로 보내는 branch 칸으로 한다.
     joined = f"{session_id}@{branch.replace('/', ':').replace(chr(92), ':')}"
     if len(joined) <= SEGMENT_ID_MAX:
         return joined
@@ -992,6 +1001,7 @@ def _clean_old_segments(state_dir, now):
 
 
 def update_segments(project_root, session_id, transcript_path, branch, now=None):
+    """지금 브랜치를 기록한다. (떠난 브랜치 이름 또는 None, 처음 시작한 브랜치)를 돌려준다."""
     now = time.time() if now is None else now
     path = segments_path(project_root, session_id)
     size = _file_size(transcript_path)
@@ -1033,6 +1043,8 @@ def _pending_ranges(st, key, size):
 
 
 def due_summaries(project_root, session_id, transcript_path, event_name, switched, now=None):
+    """이번 훅에서 요약할 브랜치 목록. 떠난 브랜치는 바로, 지금 브랜치는 세션 끝이거나
+    답변 끝(Stop)에 첫 요약 또는 마지막 요약 뒤 30분이 지났을 때만. 고른 브랜치는 요약 시각을 먼저 적어 겹쳐 돌지 않게 한다."""
     now = time.time() if now is None else now
     path = segments_path(project_root, session_id)
     size = _file_size(transcript_path)
@@ -1061,6 +1073,7 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
 
 
 def segment_excerpt(project_root, session_id, transcript_path, key):
+    """아직 요약하지 않은 그 브랜치 구간의 발췌와, 어디까지 읽었는지(바이트)."""
     path = segments_path(project_root, session_id)
     size = _file_size(transcript_path)
     with outbox_lock(path + ".lock"):
@@ -1094,6 +1107,7 @@ SUMMARY_LABELS = (("headline", "한 줄 요약"), ("status", "상태"), ("done",
 
 
 def previous_summary_text(item):
+    """서버 세션 응답이나 지난 본문에서 이전 요약 글을 만든다(팀원이 웹에서 고친 내용 포함)."""
     if not isinstance(item, dict):
         return ""
     st = item.get("structured")
@@ -1127,6 +1141,7 @@ def fetch_previous_summary(server_url, seg_id):
 
 
 def cmd_summarize_segments(agent, ai_bin, transcript_path, project_root, server_url, session_id, jobs_json):
+    """정해진 브랜치들의 새 구간을 이전 요약과 합쳐 요약하고 그 브랜치 세션으로 보낸다. 보내기에 성공한 구간만 요약된 것으로 적는다."""
     try:
         jobs = [j for j in json.loads(jobs_json) if isinstance(j, str)]
     except ValueError:
@@ -1136,6 +1151,7 @@ def cmd_summarize_segments(agent, ai_bin, transcript_path, project_root, server_
         os.makedirs(os.path.dirname(segments_path(project_root, session_id)), exist_ok=True)
     except OSError:
         return 0
+    # 같은 세션의 요약은 한 번에 하나씩(겹치면 뒤에 온 쪽이 남은 구간만 본다).
     with outbox_lock(segments_path(project_root, session_id) + ".run.lock"):
         for key in jobs:
             up_to, excerpt, last, home = segment_excerpt(project_root, session_id, transcript_path, key)
@@ -1232,6 +1248,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         return 2
     codex = is_codex(data)
     transcript_path = single_line(data.get("transcript_path"))
+    # 브랜치별로 나눈 세션 ID. 카드를 지정해 열었거나 브랜치가 없으면 원래 세션 하나로 둔다.
     explicit_card = single_line(os.environ.get("TEAMAI_CARD"))
     branch = "" if explicit_card else current_branch(project_root)
     switched, home = None, branch
@@ -1239,6 +1256,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         switched, home = update_segments(project_root, session_id, transcript_path, branch)
     seg_id = segment_session_id(session_id, branch, home)
     if switched is not None:
+        # 새 브랜치 구간의 바뀐 파일 기준점(이미 있으면 그 브랜치에서 하던 기준점을 그대로 쓴다).
         save_git_baseline(project_root, seg_id)
     if agy:
         agent = ANTIGRAVITY_AGENT
@@ -1319,6 +1337,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
                     payload["testCommand"] = masked_cmd
                     payload["testResult"] = detect_test_result(event_name, data.get("tool_response"))
 
+    # 브랜치로 카드 찾기: 세션 시작·답변 끝·브랜치를 옮긴 첫 이벤트에 보낸다(서버는 카드가 없을 때만 찾는다).
     if branch and (event_name in ("SessionStart", "Stop") or switched is not None):
         payload["branch"] = branch
     if event_name in ("SessionStart", "Stop"):
@@ -1344,6 +1363,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     print(agent)
     # 세션 시작·끝에 웹 내 설정의 모델을 받아 이 프로젝트 설정에 반영한다(다음 세션부터 확실히 적용).
     print("1" if event_name in ("SessionStart", "Stop", "SessionEnd") else "0")
+    # 요약할 브랜치 목록(JSON). summarize.sh가 브랜치마다 이전 요약과 합쳐 보낸다.
     print(json.dumps(jobs, ensure_ascii=False))
     return 0
 
@@ -1587,6 +1607,7 @@ def extract_content(content, role):
 
 
 def read_transcript(path, ranges=None):
+    """대화 기록에서 팀원·에이전트 줄을 뽑는다. ranges([[시작, 끝] 바이트])가 있으면 그 구간만 읽는다."""
     entries = []
     try:
         if ranges is None:
@@ -1827,6 +1848,9 @@ def summary_model(project_root, agent):
     return value or SUMMARY_DEFAULTS.get(agent, "")
 
 
+# 웹 '내 설정 > AI별 요약 모델'(서버 /api/me/models의 claudeCode·codex·antigravity 칸)과 대화 중 명령을 맞춘다.
+# 어디서 바꾸든 마지막에 바꾼 값이 남는다: local.json에 마지막으로 본 서버 값(summaryServerSeen)을 적어 두고,
+# 서버 값이 그때와 달라졌으면 웹에서 바꾼 것으로 보고 받아 오고, 같으면 이 컴퓨터 값을 서버에 올린다.
 SUMMARY_SERVER_FIELDS = {"claude": "claudeCode", "codex": "codex", "antigravity": "antigravity"}
 SERVER_MODEL_FIELDS = ("claudeCode", "claudeCodeEffort", "codex", "codexEffort", "antigravity")
 
@@ -1845,6 +1869,7 @@ def _server_and_key(project_root):
 
 
 def _models_request(url, key, method, body=None):
+    """서버 /api/me/models 읽기·쓰기. (HTTP 코드 문자열, JSON 또는 None)."""
     cmd = ["curl", "-sS", "--connect-timeout", "2", "-m", "5", "-w", "\n%{http_code}", "-X", method,
            "-H", "Authorization: Bearer " + key]
     data = None
@@ -1866,6 +1891,8 @@ def _models_request(url, key, method, body=None):
 
 
 def sync_summary_models(project_root, server=None, url=None, key=None):
+    """웹 값과 이 컴퓨터 값을 맞춘다. server(서버가 준 내 모델 JSON)가 없으면 읽어 온다. 서버에 못 닿으면 이 컴퓨터 값을 그대로 둔다.
+    바뀐 local.json을 저장하고 (올리기 결과 코드 또는 None)을 돌려준다."""
     if url is None or key is None:
         url, key = _server_and_key(project_root)
     if server is None:
@@ -1883,6 +1910,7 @@ def sync_summary_models(project_root, server=None, url=None, key=None):
     for agent, field in SUMMARY_SERVER_FIELDS.items():
         now = clean_model(server.get(field))
         if now != single_line(seen.get(agent)):
+            # 웹에서 바꿨다 → 받아 온다(비우면 가벼운 기본값).
             if now:
                 models[agent] = now
             else:
@@ -1959,6 +1987,7 @@ def cmd_summary_model(project_root, agent, value):
 
 
 def summary_body(structured, text):
+    """요약 출력 → 서버로 보낼 본문. 정해진 칸이 있으면 칸, 없으면 자유 문장(4000자)."""
     if structured:
         return {"structured": structured}
     summary = mask(text)
@@ -2635,6 +2664,7 @@ def cmd_save_models(project_root):
         _write_json_atomic(models_path(project_root), out)
     except Exception:
         pass
+    # 웹 'AI별 요약 모델'과 대화 중 명령(/teamai-summary-model)으로 바꾼 값을 맞춘다.
     sync_summary_models(project_root, server=data)
     return 0
 

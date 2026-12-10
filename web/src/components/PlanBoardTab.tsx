@@ -470,6 +470,7 @@ interface BoardCardProps {
   canComment: boolean;
   /** 알림 링크(?card=N)로 연 카드면 대화를 펼쳐 둔다. */
   focused: boolean;
+  /** 개인 키로 들어온 내 팀원 ID(내 세션 요약만 고친다). */
   myMemberId: string | null;
   onDelete: () => Promise<void>;
 }
@@ -505,6 +506,7 @@ function BoardCard({
   onDelete,
 }: BoardCardProps) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  // 지운 카드는 되돌릴 수 없어 한 번 더 묻는다.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const issue = card.githubIssue;
   const linkedSessions = card.sessions ?? [];
