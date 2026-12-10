@@ -12,6 +12,7 @@ type Form = Record<keyof AgentModels, string>;
 
 const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '' };
 
+/** 비운 칸이면 쓰는 가벼운 기본 요약 모델(키트 lib.py SUMMARY_DEFAULTS와 같은 값). */
 const SUMMARY_DEFAULT_LABELS = {
   claudeCode: '기본: haiku',
   codex: '기본: GPT-6-Luna',
@@ -81,6 +82,11 @@ function Picker({
   );
 }
 
+/**
+ * 개인 키로 접속한 팀원이 AI별 요약 모델을 고른다. 비운 칸은 가벼운 기본 모델로 요약한다.
+ * 작업 모델은 건드리지 않는다(각자 기본값·/model로 고른 값). 대화 중 /teamai-summary-model로 바꿔도 여기에 반영되고,
+ * 웹과 명령 중 마지막에 바꾼 값을 쓴다. 노력치 칸은 요약에 쓰지 않아 보이지 않고, 저장할 때 원래 값을 그대로 보낸다.
+ */
 export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgent?: string }) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [catalog, setCatalog] = useState<AgentModelCatalog | null>(null);
@@ -125,6 +131,7 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // 노력치 칸은 화면에 없다. 서버가 모델·노력치 짝을 검사하므로, 새 Codex 모델이 받지 않는 옛 노력치는 비운다.
     const next = { ...form };
     const codexModel = catalog?.codexModels.find((m) => m.value === next.codex);
     if (codexModel && next.codexEffort && !codexModel.efforts.includes(next.codexEffort)) next.codexEffort = '';

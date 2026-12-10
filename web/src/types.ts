@@ -262,6 +262,7 @@ export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 export interface CardAgentSession {
   id: string;
   sessionId: string;
+  /** 세션 주인(내 요약인지 판단). 옛 서버는 보내지 않는다. */
   memberId?: string | null;
   memberName: string;
   agent: string;
@@ -655,11 +656,13 @@ export interface HomeRecordRow {
   card: WorkCardRef | null;
 }
 
+/** 요약 한 벌(자유 문장과 정해진 칸). */
 export interface SummarySnapshot {
   summary: string | null;
   structured: StructuredSummary | null;
 }
 
+/** 요약을 고친 기록 한 줄. before는 처음 쓴 요약이면 null. */
 export interface SummaryEdit {
   id: string;
   editedAt: string;

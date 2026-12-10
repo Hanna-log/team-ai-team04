@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 카드 하나와 그 카드에만 딸린 기록(댓글, 활동, PR 리뷰, 겹침)을 지운다. 다른 카드에서 이 카드를 가리키던 칸은 비운다. */
 @Component
 public class CardDeletion {
 

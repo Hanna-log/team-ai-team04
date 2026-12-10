@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** 팀원이 웹에서 세션 요약을 고친 기록 한 줄. 고치기 전·후는 {@code {summary, structured}} JSON 글. */
 @Entity
 @Table(name = "session_summary_edit")
 public class SessionSummaryEdit {

@@ -50,18 +50,21 @@ class SessionController {
 		return sessions.detail(teams.resolve(auth), id);
 	}
 
+	/** 웹에서 내 세션 요약 고치기. 세션 주인의 개인 키만. */
 	@PatchMapping("/api/sessions/{id}/summary")
 	SessionViews.Item editSummary(@PathVariable UUID id, @Valid @RequestBody SummaryRequest request,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return sessions.editSummary(teams.resolve(auth), id, request.summary(), request.structured());
 	}
 
+	/** 요약 편집 이력(최근 것 먼저). */
 	@GetMapping("/api/sessions/{id}/summary-edits")
 	List<SessionViews.SummaryEdit> summaryEdits(@PathVariable UUID id,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return sessions.summaryEdits(teams.resolve(auth), id);
 	}
 
+	/** 훅이 이어 붙일 이전 요약을 읽는다. {sessionId}는 훅이 보낸 세션 ID(브랜치를 옮겼으면 {@code <ID>@<브랜치>}). */
 	@GetMapping("/v1/sessions/{sessionId}/summary")
 	SessionViews.Item currentSummary(@PathVariable String sessionId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {

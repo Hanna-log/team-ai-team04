@@ -5,7 +5,7 @@ export const SESSION_START_COMMAND = 'bash .teamai/run.sh';
 export const SESSION_CONTINUE_COMMAND = 'bash .teamai/run.sh --continue';
 
 /**
- * 내 세션 시작 명령(시작·이어하기). .teamai/run.sh가 웹에서 고른 모델·노력치를 이번 세션 옵션으로 붙여 AI를 연다.
+ * 내 세션 시작 명령(시작·이어하기). .teamai/run.sh가 내 에이전트를 골라 AI를 연다. 작업 모델 옵션은 붙이지 않는다.
  * AI 이름을 생략하면 웹에 등록된 내 에이전트(또는 하나만 깔린 AI)로 연다.
  */
 export function SessionCommands({ title = '내 세션 시작 명령' }: { title?: string }) {

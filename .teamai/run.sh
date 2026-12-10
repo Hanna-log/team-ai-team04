@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# team-ai 세션 시작 도우미: 웹 내 설정의 AI별 모델·노력치를 실행 옵션으로 붙여 AI를 켠다(그 세션에만, 저장 안 함).
+# team-ai 세션 시작 도우미: 내 에이전트를 골라 AI를 켠다. 작업 모델 옵션은 붙이지 않는다(각자 기본값·/model로 고른 값).
 #   bash .teamai/run.sh [claude|codex|agy] [--card <카드 ID>] [--continue | --resume [<세션 ID>]] [AI에 넘길 인자...]
 #   에이전트를 생략하면 TEAMAI_AGENT → local.json agent → 웹에 등록된 내 에이전트 → 이 컴퓨터에 하나만 깔린 AI 순으로 고른다.
 #   --card      카드로 시작(TEAMAI_CARD를 이 스크립트 안에서 설정하므로 PowerShell·cmd에서도 같은 명령을 쓴다)
-#   --continue  마지막 대화 이어하기, --resume <ID> 그 대화 이어하기(이어할 때도 옵션을 붙인다)
+#   --continue  마지막 대화 이어하기, --resume <ID> 그 대화 이어하기
 #   --          그 뒤 인자는 모두 AI에 그대로 넘긴다(나머지 모르는 인자도 그대로 넘긴다).
-# 붙이는 옵션: claude --model --effort / codex -m -c model_reasoning_effort= / agy --model <노력치 붙은 ID>
-# 웹 값이 비면 옵션 없이 실행한다. 실행 직전 서버에서 최신 값을 짧게(2초) 받아 보고, 실패하면 마지막으로 받은 값을 쓴다.
+# 실행 직전 서버에서 내 설정을 짧게(2초) 받아 요약 모델을 맞추고, 실패하면 마지막으로 받은 값을 쓴다.
 # Windows는 Git Bash에서 실행한다(python3 대신 python·py -3도 찾는다).
 if [ -z "${BASH_VERSION:-}" ]; then
   echo "bash로 실행해 주세요: bash .teamai/run.sh ... (Windows는 Git Bash에서)" >&2
