@@ -19,7 +19,7 @@ import dev.teamai.team.TeamInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 내 설정의 AI별 작업 모델·노력치: 본인 기록 키로만 읽고 쓰고, 빈 값은 '내 기본값'(null), 허용 목록 검사, 팀 경계. */
+/** 내 설정의 AI별 작업 모델·노력치: 본인 개인 키로만 읽고 쓰고, 빈 값은 '내 기본값'(null), 허용 목록 검사, 팀 경계. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemberModelsIntegrationTest {

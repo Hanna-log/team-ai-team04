@@ -42,8 +42,8 @@ describe('팀원 내보내기 (team/01)', () => {
     fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
     const dialog = screen.getByRole('alertdialog', { name: '팀원 내보내기 확인' });
     expect(dialog).toHaveTextContent('김예준 님을 내보낼까요?');
-    expect(dialog).toHaveTextContent('기록 키와 웹 로그인이 바로 막힙니다');
-    expect(dialog).toHaveTextContent('기록');
+    expect(dialog).toHaveTextContent('개인 키와 웹 로그인이 바로 막힙니다');
+    expect(dialog).toHaveTextContent('지난 세션·직접 작업·댓글·리뷰·요약은 남고');
     expect(dialog).toHaveTextContent('맡은 카드는 담당 없음이 됩니다');
 
     fireEvent.click(within(dialog).getByRole('button', { name: '내보내기' }));

@@ -68,7 +68,7 @@ public class SessionService {
 		this.clock = clock.orElse(Clock.systemUTC());
 	}
 
-	/** 팀 전체 또는 팀원 한 명의 세션 목록(최근 활동순). 팀 키와 같은 팀 기록 키 모두 볼 수 있다. */
+	/** 팀 전체 또는 팀원 한 명의 세션 목록(최근 활동순). 팀 키와 같은 팀 개인 키 모두 볼 수 있다. */
 	public List<SessionViews.Item> list(Caller caller, UUID teamId, UUID memberId, int limit) {
 		caller.requireTeam(teamId);
 		Limit max = Limit.of(Math.clamp(limit, 1, 200));
@@ -97,7 +97,7 @@ public class SessionService {
 		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
 	}
 
-	/** 세션 요약 저장. 세션 주인의 기록 키로만 쓸 수 있다. */
+	/** 세션 요약 저장. 세션 주인의 개인 키로만 쓸 수 있다. */
 	@Transactional
 	public SessionViews.Item saveSummary(Caller caller, String sessionId, String summary) {
 		return saveSummary(caller, sessionId, summary, null);
@@ -186,7 +186,7 @@ public class SessionService {
 	}
 
 	/**
-	 * 기록 키 주인의 세션 ID로 세션 기본 키를 찾는다. 아직 없는 세션이면 빈 값이고, 다른 팀의 세션이면 404다.
+	 * 개인 키 주인의 세션 ID로 세션 기본 키를 찾는다. 아직 없는 세션이면 빈 값이고, 다른 팀의 세션이면 404다.
 	 */
 	public Optional<UUID> findOwnSession(Caller caller, String sessionId) {
 		caller.requireMemberKey();

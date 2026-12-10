@@ -102,7 +102,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
     e.preventDefault();
     const trimmed = keyInput.trim();
     if (!trimmed) {
-      setError('팀 키 또는 기록 키를 입력해 주세요.');
+      setError('팀 키 또는 개인 키를 입력해 주세요.');
       return;
     }
     setError(null);
@@ -933,7 +933,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
             {mode === 'connect' ? (
               <form key="connect-form" onSubmit={handleConnectSubmit} className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="connect-key">팀 키 또는 기록 키</Label>
+                  <Label htmlFor="connect-key">팀 키 또는 개인 키</Label>
                   <Input
                     id="connect-key"
                     type="password"
@@ -945,7 +945,7 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  팀 키는 팀원·설정 관리, 기록 키는 내 작업·팀 기록 조회에 사용합니다.
+                  팀 키는 팀원·설정 관리, 개인 키는 내 작업·팀 기록 조회에 사용합니다.
                 </p>
                 <Button
                   type="submit"

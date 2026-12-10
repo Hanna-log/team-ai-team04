@@ -1,6 +1,6 @@
 # 기록 원본은 서버(PostgreSQL)에 두고 저장소에는 설정과 규칙만 둔다
 
-세션·이벤트 기록의 단일 원본(source of truth)은 서버의 PostgreSQL 데이터베이스로 두며, Git 저장소에는 공용 규칙(`AGENTS.md`, `CLAUDE.md`, `docs/agents/`), 프로젝트 기준(`.teamai/standards.md`), 기록 키를 뺀 훅 설정(`.claude/settings.json`, `.teamai/hooks/`), 내보낸 보고서만 커밋한다. 향후 실시간 파일 겹침 경고, 교차 리뷰, 알림 봇을 제공하려면 팀원의 푸시 여부와 무관하게 서버가 최신 작업 상태를 즉시 알고 있어야 하기 때문이다.
+세션·이벤트 기록의 단일 원본(source of truth)은 서버의 PostgreSQL 데이터베이스로 두며, Git 저장소에는 공용 규칙(`AGENTS.md`, `CLAUDE.md`, `docs/agents/`), 프로젝트 기준(`.teamai/standards.md`), 개인 키를 뺀 훅 설정(`.claude/settings.json`, `.teamai/hooks/`), 내보낸 보고서만 커밋한다. 향후 실시간 파일 겹침 경고, 교차 리뷰, 알림 봇을 제공하려면 팀원의 푸시 여부와 무관하게 서버가 최신 작업 상태를 즉시 알고 있어야 하기 때문이다.
 
 ## Considered Options
 

@@ -28,7 +28,7 @@ import dev.teamai.team.TeamInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 홈(오늘) 화면 묶음 API: 팀 키·기록 키 읽기, 다른 팀 막기, 나간 팀원 빼기, 겹침 한 줄 묶기와 '알고 진행', 나에게 온 것 처리 뒤 빠짐,
+ * 홈(오늘) 화면 묶음 API: 팀 키·개인 키 읽기, 다른 팀 막기, 나간 팀원 빼기, 겹침 한 줄 묶기와 '알고 진행', 나에게 온 것 처리 뒤 빠짐,
  * 다음 세션 문맥이 실제 세션 시작 문맥({@code GET /api/cards/{id}})과 같음.
  */
 @Import(TestcontainersConfiguration.class)
@@ -82,7 +82,7 @@ class HomeIntegrationTest {
 					Map.of("path", "README.md")))
 				.isIn(403, 404);
 		}
-		// 처리 표시와 알고 진행은 기록 키만 쓴다.
+		// 처리 표시와 알고 진행은 개인 키만 쓴다.
 		assertThat(status(HttpMethod.POST, "/api/teams/" + team.id() + "/home/done", team.teamKey(),
 				Map.of("key", "mention:" + UUID.randomUUID())))
 			.isEqualTo(403);

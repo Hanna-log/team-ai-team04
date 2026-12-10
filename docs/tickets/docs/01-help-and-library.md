@@ -10,7 +10,7 @@
 
 ## 완료 기준
 - [x] `docs/guide/`: 기능 설명서(기능마다 무엇을 하나·누구에게 좋은가·어떻게 쓰나·화면 캡처)와 문제 해결
-- [x] 웹 '도움말·자료실' 메뉴(팀 키·기록 키 모두): 기능 목록·검색, 기능별 페이지, 문제 해결, `?tab=help&doc=<slug>`로 바로 열기
+- [x] 웹 '도움말·자료실' 메뉴(팀 키·개인 키 모두): 기능 목록·검색, 기능별 페이지, 문제 해결, `?tab=help&doc=<slug>`로 바로 열기
 - [x] Markdown은 빌드할 때 넣고, HTML을 쓰지 않는 자체 렌더러로 그려 위험한 HTML·주소(`javascript:` 등)를 걸러 냄(CSP 그대로)
 - [x] 자료실: `/downloads/index.json`을 읽어 이름·버전·크기·SHA-256·설명 표시, 목록이 없으면 안내
 - [x] `scripts/build-guide.sh`: MD 묶기 + Chrome headless로 PDF(새 도구 설치 없음), ADR 0015

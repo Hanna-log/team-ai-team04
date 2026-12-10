@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 팀원용: 이 저장소에서 team-ai를 쓰도록 한 번에 설정한다(다시 돌려도 안전).
 #   bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file <웹에서 받은 키 파일> [--delete-key-file]
-#   (--key <기록 키>도 되지만 키가 셸 기록에 남을 수 있어요)
+#   (--key <개인 키>도 되지만 키가 셸 기록에 남을 수 있어요)
 #   bash .teamai/setup.sh --check      설정 진단(키는 끝 4글자만 보여요, 키트가 옛 버전이면 갱신 방법도). 공유 전에 키·주소·경로를 확인해 주세요.
 # 하는 일: 필요한 도구(bash·파이썬 3·curl·git) 확인, .teamai/key(권한 600),
 #          .teamai/local.json(serverUrl·webUrl·python, 다른 값은 유지), git 훅 켜기,
@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
     -h|--help)
       echo "사용법: bash .teamai/setup.sh --server <서버 주소> --web <웹 주소> --key-file <받은 키 파일>"
       echo "        --delete-key-file   설정이 끝나면 받은 키 파일을 지워요"
-      echo "        --key <기록 키>     대안(키가 셸 기록에 남을 수 있어요)"
+      echo "        --key <개인 키>     대안(키가 셸 기록에 남을 수 있어요)"
       echo "        bash .teamai/setup.sh --check   (설정 진단)"
       exit 0 ;;
     *) echo "모르는 옵션이에요: $1" >&2; exit 2 ;;
@@ -127,7 +127,7 @@ if [ "$MODE" = "check" ]; then
   echo "team-ai 진단 ($(uname -s 2>/dev/null || echo '?'))"
   KEYV=""
   if [ -s "$KEY_FILE" ]; then KEYV="$(head -n1 "$KEY_FILE" | tr -d '[:space:]')"; fi
-  if [ -n "$KEYV" ]; then echo "  기록 키: …$(tail4 "$KEYV")"; else echo "  기록 키: 없음(.teamai/key)"; fi
+  if [ -n "$KEYV" ]; then echo "  개인 키: …$(tail4 "$KEYV")"; else echo "  개인 키: 없음(.teamai/key)"; fi
   HP="$(git -C "$ROOT" config --get core.hooksPath 2>/dev/null)"
   echo "  git 훅 경로: ${HP:-(설정 안 됨: bash .teamai/setup.sh 를 다시 실행)}"
   if [ "$HAVE_PY" = 1 ]; then echo "  파이썬: $TEAMAI_PY_DESC"; else echo "  파이썬: 없음(python3·python·py -3 모두 실패)"; fi
@@ -211,7 +211,7 @@ print(json.dumps(e))' "$KIT_MINE" 2>/dev/null)"
   else
     echo "  시험 이벤트: 보내지 못함(파이썬·curl·서버 주소·키 중 없는 것이 있어요)"
   fi
-  echo "팀장에게 공유할 때는 기록 키 끝 4글자, 로컬 경로와 토큰이 든 주소를 가려 주세요."
+  echo "팀장에게 공유할 때는 개인 키 끝 4글자, 로컬 경로와 토큰이 든 주소를 가려 주세요."
   exit 0
 fi
 
@@ -231,8 +231,8 @@ if is_windows; then
   fi
 fi
 
-# 1) 기록 키
-STEP="기록 키 저장"
+# 1) 개인 키
+STEP="개인 키 저장"
 # 키 파일 경로: ~, Windows 경로(C:\Users\..., C:/..., /c/Users/...)를 이 셸에서 열 수 있는 경로로 바꾼다.
 # TEAMAI_DRIVE_ROOT는 시험용(드라이브 /c 대신 쓸 폴더).
 resolve_key_path() {
@@ -285,18 +285,18 @@ if [ "$KEY_SRC_GIVEN" = 1 ]; then
   fi
   case "$KEY" in
     tai_t_*)
-      echo "✗ 이 파일에는 팀 키(tai_t_…$(tail4 "$KEY"))가 들어 있어요. 팀원 기록 키(tai_m_)가 든 파일을 받아 주세요." >&2
+      echo "✗ 이 파일에는 팀 키(tai_t_…$(tail4 "$KEY"))가 들어 있어요. 팀원 개인 키(tai_m_)가 든 파일을 받아 주세요." >&2
       exit 2 ;;
     tai_m_*)
       if [ "${#KEY}" -lt 10 ] || printf '%s' "$KEY" | grep -q '[^A-Za-z0-9_-]'; then
-        echo "✗ 키 파일의 첫 줄이 기록 키 모양이 아니에요(…$(tail4 "$KEY")). 파일을 고치지 말고 웹에서 다시 받아 주세요." >&2
+        echo "✗ 키 파일의 첫 줄이 개인 키 모양이 아니에요(…$(tail4 "$KEY")). 파일을 고치지 말고 웹에서 다시 받아 주세요." >&2
         exit 2
       fi ;;
     *)
-      echo "✗ 키 파일의 첫 줄이 기록 키(tai_m_로 시작) 모양이 아니에요. 웹 팀·키 관리에서 받은 파일이 맞는지 확인해 주세요." >&2
+      echo "✗ 키 파일의 첫 줄이 개인 키(tai_m_로 시작) 모양이 아니에요. 웹 팀·키 관리에서 받은 파일이 맞는지 확인해 주세요." >&2
       exit 2 ;;
   esac
-  echo "✓ 키 파일에서 기록 키를 읽었어요(…$(tail4 "$KEY"))."
+  echo "✓ 키 파일에서 개인 키를 읽었어요(…$(tail4 "$KEY"))."
 elif [ "$KEY_FROM_ARG" = 1 ]; then
   echo "! --key로 넣은 키는 셸 기록에 남을 수 있어요. --key-file을 권해요."
 fi
@@ -304,9 +304,9 @@ if [ -z "$KEY" ]; then
   HAVE=""
   if [ -s "$KEY_FILE" ]; then HAVE="$(head -n1 "$KEY_FILE" | tr -d '[:space:]')"; fi
   if [ -n "$HAVE" ]; then
-    printf '기록 키를 붙여 넣어 주세요(그대로 두려면 Enter, 지금 키 …%s): ' "$(tail4 "$HAVE")"
+    printf '개인 키를 붙여 넣어 주세요(그대로 두려면 Enter, 지금 키 …%s): ' "$(tail4 "$HAVE")"
   else
-    printf '기록 키(tai_m_...)를 붙여 넣어 주세요: '
+    printf '개인 키(tai_m_...)를 붙여 넣어 주세요: '
   fi
   if [ -t 0 ]; then
     IFS= read -rs KEY || true
@@ -320,19 +320,19 @@ if [ -z "$KEY" ]; then
 fi
 KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
 if [ -z "$KEY" ]; then
-  echo "기록 키가 없어요. 웹 팀·키 관리에서 '키 파일 받기'로 받은 파일을 --key-file로 넣어 주세요." >&2
+  echo "개인 키가 없어요. 웹 팀·키 관리에서 '키 파일 받기'로 받은 파일을 --key-file로 넣어 주세요." >&2
   exit 2
 fi
 case "$KEY" in
   tai_m_*) ;;
-  *) echo "주의: 기록 키는 보통 tai_m_로 시작해요(팀 키 tai_t_는 넣지 마세요)." ;;
+  *) echo "주의: 개인 키는 보통 tai_m_로 시작해요(팀 키 tai_t_는 넣지 마세요)." ;;
 esac
 OLD_UMASK="$(umask)"
 umask 077
 printf '%s\n' "$KEY" > "$KEY_FILE"
 umask "$OLD_UMASK"
 chmod 600 "$KEY_FILE"
-echo "✓ 기록 키를 .teamai/key에 저장했어요(…$(tail4 "$KEY"), 권한 600)."
+echo "✓ 개인 키를 .teamai/key에 저장했어요(…$(tail4 "$KEY"), 권한 600)."
 
 # 2) local.json: 주어진 serverUrl·webUrl과 찾은 python만 바꾸고 나머지는 그대로 둔다.
 STEP="local.json 쓰기"
@@ -409,14 +409,14 @@ STEP="서버 연결 확인"
 echo
 CODE="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me" 2>/dev/null || true)"
 case "$CODE" in
-  200) echo "✓ 서버 연결 확인: $SERVER_URL 에 기록 키로 접속했어요."
+  200) echo "✓ 서버 연결 확인: $SERVER_URL 에 개인 키로 접속했어요."
     # 요약 모델 안내(작업 모델은 team-ai가 건드리지 않아요). 바꾸려면 대화 중 /teamai-summary-model <모델>.
     MODELS_JSON="$(curl -sS -f -m 5 -H "Authorization: Bearer $KEY" "$SERVER_URL/api/me/models" 2>/dev/null || true)"
     if [ -n "$MODELS_JSON" ]; then
       printf '%s' "$MODELS_JSON" | teamai_py "$TEAMAI_DIR/hooks/lib.py" save-models "$ROOT" 2>/dev/null || true
       echo "✓ 요약 모델(바꾸려면 /teamai-summary-model <모델>): $(teamai_py "$TEAMAI_DIR/hooks/lib.py" models-report "$ROOT" 2>/dev/null)"
     fi ;;
-  401|403) echo "✗ 서버는 닿았지만 기록 키가 맞지 않아요(HTTP $CODE). 웹에서 키를 다시 받아 이 명령을 다시 실행해 주세요. 설정은 남겨 뒀어요." ;;
+  401|403) echo "✗ 서버는 닿았지만 개인 키가 맞지 않아요(HTTP $CODE). 웹에서 키를 다시 받아 이 명령을 다시 실행해 주세요. 설정은 남겨 뒀어요." ;;
   *) echo "✗ 서버에 연결하지 못했어요($SERVER_URL, ${CODE:-000}). 설정은 남겨 뒀고, 그동안의 기록은 .teamai/outbox.jsonl에 쌓였다가 연결되면 보내요." ;;
 esac
 

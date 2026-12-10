@@ -20,7 +20,7 @@ import dev.teamai.session.StructuredSummary;
  * @param activities 카드 활동 기록(최근순). 겹침 경고 뒤 계속하기와 담당자 변경이 남는다.
  * @param handoff 이전 담당자에게서 이어받을 내용. 지금 담당자가 아닌 팀원의 연결 세션이 없으면 {@code null}.
  * @param archCheck 연결된 세션들 중 가장 나중에 돌린 아키텍처 검사 결과(카드 배지). 검사한 적 없으면 {@code null}.
- * @param recentComments 기록 키로 카드 하나를 읽을 때만: 그 팀원의 이 카드 마지막(끝난) AI 세션 이후 댓글, 그런 세션이 없으면 최근
+ * @param recentComments 개인 키로 카드 하나를 읽을 때만: 그 팀원의 이 카드 마지막(끝난) AI 세션 이후 댓글, 그런 세션이 없으면 최근
  * 댓글(각각 최대 10개, 오래된 것 먼저). 그 밖에는 {@code null}.
  */
 public record CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status, Assignee assignee,
@@ -38,7 +38,7 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	}
 
 	/**
-	 * 다른 항목만 바꾼 사본: 기록 키로 한 카드를 읽을 때 다음 AI 세션에 넣을 댓글과 PR 리뷰 '고칠 것'({@code reviewTodos}: 그 팀원의 이
+	 * 다른 항목만 바꾼 사본: 개인 키로 한 카드를 읽을 때 다음 AI 세션에 넣을 댓글과 PR 리뷰 '고칠 것'({@code reviewTodos}: 그 팀원의 이
 	 * 카드 마지막 끝난 세션 이후 수정 요청·줄 단위 의견)을 붙인다.
 	 */
 	public CardView withContext(List<CardThread.ContextComment> comments, List<CardThread.ReviewTodo> todos) {

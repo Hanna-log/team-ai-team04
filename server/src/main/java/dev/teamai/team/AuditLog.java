@@ -40,11 +40,11 @@ public class AuditLog {
 	/** 남기는 일. 이름은 API·웹 거르기에 그대로 쓴다. */
 	public enum Action {
 
-		/** 기록 키 첫 발급 */
+		/** 개인 키 첫 발급 */
 		KEY_ISSUED,
-		/** 기록 키 재발급(옛 키 폐기) */
+		/** 개인 키 재발급(옛 키 폐기) */
 		KEY_REISSUED,
-		/** 기록 키 폐기(팀원 내보내기) */
+		/** 개인 키 폐기(팀원 내보내기) */
 		KEY_REVOKED,
 		/** 발급 화면에서 키 파일 받음(파일은 브라우저에서 만든다) */
 		KEY_FILE_DOWNLOADED,
@@ -84,7 +84,7 @@ public class AuditLog {
 		this.clock = clock.orElse(Clock.systemUTC());
 	}
 
-	/** 지금 요청을 보낸 키(팀 키·기록 키)의 일로 남긴다. IP 앞부분은 지금 요청에서 읽는다. */
+	/** 지금 요청을 보낸 키(팀 키·개인 키)의 일로 남긴다. IP 앞부분은 지금 요청에서 읽는다. */
 	@Transactional
 	public void record(Caller actor, Action action, String target, String detail) {
 		String kind = actor.isMember() ? "MEMBER" : actor.kind() == Caller.Kind.TEAM ? "TEAM" : "SYSTEM";

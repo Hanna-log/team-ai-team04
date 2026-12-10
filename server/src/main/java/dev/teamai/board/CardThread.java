@@ -72,7 +72,7 @@ public record CardThread(UUID cardId, int cardNumber, List<Item> items) {
 	}
 
 	/**
-	 * @param mine 부른 기록 키의 팀원이 쓴 댓글이면 true(고치기·지우기 버튼).
+	 * @param mine 부른 개인 키의 팀원이 쓴 댓글이면 true(고치기·지우기 버튼).
 	 * @param mentions 본문에서 부른 같은 팀 팀원 이름.
 	 */
 	public record Comment(UUID id, UUID memberId, String memberName, String body, Instant createdAt,

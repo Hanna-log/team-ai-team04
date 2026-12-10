@@ -102,7 +102,7 @@ class ReviewIntegrationTest {
 			assertThat(status(HttpMethod.valueOf(c[0]), c[1], key, null)).as("%s %s", c[0], c[1]).isEqualTo(403);
 		}
 		assertThat(status(HttpMethod.POST, "/api/session", null, Map.of("key", key))).isIn(401, 403);
-		// 팀 키·기록 키로는 리뷰를 보낼 수 없다.
+		// 팀 키·개인 키로는 리뷰를 보낼 수 없다.
 		assertThat(status(HttpMethod.POST, "/v1/reviews", team.teamKey(), review(card, 2L, "a", "commented", "x")))
 			.isEqualTo(403);
 		// 옛 Action(팀 키)으로 PR 요약 읽기는 당분간 된다.

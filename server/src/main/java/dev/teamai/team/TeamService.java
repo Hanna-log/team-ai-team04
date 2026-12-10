@@ -158,7 +158,7 @@ public class TeamService {
 		String raw = Keys.newMemberKey();
 		keys.save(new MemberKey(memberId, Keys.hash(raw), Keys.prefix(raw), now));
 		audit.record(caller, old.isEmpty() ? AuditLog.Action.KEY_ISSUED : AuditLog.Action.KEY_REISSUED,
-				member.getName(), old.isEmpty() ? "기록 키 발급" : "기록 키 재발급(옛 키 폐기)");
+				member.getName(), old.isEmpty() ? "개인 키 발급" : "개인 키 재발급(옛 키 폐기)");
 		return new TeamInfo.IssuedKey(member.getId(), member.getName(), raw, now);
 	}
 
@@ -173,7 +173,7 @@ public class TeamService {
 	}
 
 	/**
-	 * 팀원 내보내기(팀 키 전용, team/01). 기록 키를 모두 폐기하고 웹 세션을 끝내 바로 401이 되게 한다. 디스코드 아이디는 지우고, 지난 기록은
+	 * 팀원 내보내기(팀 키 전용, team/01). 개인 키를 모두 폐기하고 웹 세션을 끝내 바로 401이 되게 한다. 디스코드 아이디는 지우고, 지난 기록은
 	 * '나간 팀원'으로 남긴다. 맡은 카드는 {@link MemberRemoved}를 받은 board가 담당 없음으로 바꾼다. 이미 나갔으면 조용히 끝난다.
 	 */
 	@Transactional
@@ -195,7 +195,7 @@ public class TeamService {
 			events.publishEvent(new MemberRemoved(teamId, memberId, now));
 		}
 		if (!active.isEmpty()) {
-			audit.record(caller, AuditLog.Action.KEY_REVOKED, member.getName(), "팀원 내보내기로 기록 키 폐기");
+			audit.record(caller, AuditLog.Action.KEY_REVOKED, member.getName(), "팀원 내보내기로 개인 키 폐기");
 		}
 	}
 
@@ -303,7 +303,7 @@ public class TeamService {
 	}
 
 	/**
-	 * 웹 로그인: 키(팀 키·기록 키)를 확인하고 키가 아닌 새 세션 토큰을 돌려준다(ADR 0013). 토큰은 해시로만 저장한다.
+	 * 웹 로그인: 키(팀 키·개인 키)를 확인하고 키가 아닌 새 세션 토큰을 돌려준다(ADR 0013). 토큰은 해시로만 저장한다.
 	 * @throws ApiException 401 키가 올바르지 않을 때
 	 */
 	@Transactional
@@ -365,7 +365,7 @@ public class TeamService {
 	}
 
 	/**
-	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 기록 키, 그리고 웹 세션 쿠키에서 옮겨 온 세션 토큰을 받는다.
+	 * {@code Authorization: Bearer <key>} 헤더 값을 해석한다. 팀 키와 개인 키, 그리고 웹 세션 쿠키에서 옮겨 온 세션 토큰을 받는다.
 	 * @throws ApiException 401 키가 없거나 올바르지 않을 때
 	 */
 	@Transactional
@@ -423,7 +423,7 @@ public class TeamService {
 			.orElseThrow(ApiException::unauthorized);
 	}
 
-	/** 기록 키만 받는다(이벤트 전송, 세션 요약 저장용). */
+	/** 개인 키만 받는다(이벤트 전송, 세션 요약 저장용). */
 	public Caller resolveMember(String authorizationHeader) {
 		return resolve(authorizationHeader).requireMemberKey();
 	}
@@ -574,7 +574,7 @@ public class TeamService {
 			.toList();
 	}
 
-	/** 기록 키 주인이 자기 디스코드 사용자 아이디(17~20자리 숫자)를 넣거나 지운다({@code null}·빈 값이면 지움). */
+	/** 개인 키 주인이 자기 디스코드 사용자 아이디(17~20자리 숫자)를 넣거나 지운다({@code null}·빈 값이면 지움). */
 	@Transactional
 	public MemberInfo changeOwnDiscordId(Caller caller, String discordUserId) {
 		caller.requireMemberKey();
@@ -588,7 +588,7 @@ public class TeamService {
 	}
 
 
-	/** 기록 키 주인의 AI별 작업 모델(본인 것만). 팀 키·연동 키는 403. */
+	/** 개인 키 주인의 AI별 작업 모델(본인 것만). 팀 키·연동 키는 403. */
 	public AgentModels ownModels(Caller caller) {
 		caller.requireMemberKey();
 		Member member = members.findById(caller.memberId()).orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
@@ -596,7 +596,7 @@ public class TeamService {
 				member.getCodexEffort(), member.getAgyModel());
 	}
 
-	/** 기록 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
+	/** 개인 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
 	@Transactional
 	public AgentModels changeOwnModels(Caller caller, AgentModels requested) {
 		caller.requireMemberKey();

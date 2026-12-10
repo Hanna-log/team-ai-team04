@@ -37,7 +37,7 @@ import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
 
 /**
- * 홈(오늘) 화면 묶음 API. 같은 팀의 팀 키와 기록 키 모두 읽는다. 팀 키로 부르면 '팀 전체' 기준(내 카드 없음, 규칙 승인 대기는 보기만)이다.
+ * 홈(오늘) 화면 묶음 API. 같은 팀의 팀 키와 개인 키 모두 읽는다. 팀 키로 부르면 '팀 전체' 기준(내 카드 없음, 규칙 승인 대기는 보기만)이다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -87,7 +87,7 @@ public class HomeService {
 	public HomeView home(Caller caller, UUID teamId) {
 		caller.requireTeam(teamId);
 		if (caller.isIntegration()) {
-			throw ApiException.forbidden("홈 화면은 팀 키나 기록 키로만 볼 수 있습니다.");
+			throw ApiException.forbidden("홈 화면은 팀 키나 개인 키로만 볼 수 있습니다.");
 		}
 		Instant now = clock.instant();
 		List<MemberInfo> active = teams.activeMembers(teamId);
@@ -151,7 +151,7 @@ public class HomeService {
 		return new HomeView(viewer, active.size(), workingCount, people, overlaps, inbox, myCards, records);
 	}
 
-	/** '나에게 온 것' 한 줄을 처리함으로 남긴다. 기록 키만. 이미 처리했으면 그대로 둔다. */
+	/** '나에게 온 것' 한 줄을 처리함으로 남긴다. 개인 키만. 이미 처리했으면 그대로 둔다. */
 	@Transactional
 	public void markDone(Caller caller, UUID teamId, String key) {
 		caller.requireTeam(teamId);

@@ -14,7 +14,7 @@
 - PR과 카드는 **브랜치 이름의 카드 번호**로 잇는다(`card-12-login`, `feature/card-7-x`). 카드 번호는 팀마다 1부터 늘어나며(V9), 기존 카드에도 만든 순서대로 매겼다.
 - PR 코멘트는 **GitHub Action 템플릿**(`templates/github/teamai-pr-summary.yml`)으로 붙인다. 팀이 파일 하나를 복사하고 시크릿 `TEAMAI_URL`·`TEAMAI_TEAM_KEY`를 넣는다. GitHub App은 쓰지 않는다.
 - 주된 쓰임: PR 리뷰어가 팀원 AI가 짠 코드의 무엇을·왜·어떤 테스트를 바로 본다.
-- API: `GET /v1/cards/{number}/pr-summary`(키의 팀 안에서 찾음, 팀 키만, 기록 키 403) · `GET /api/teams/{teamId}/cards/by-number/{number}/pr-summary`(다른 팀 키 403). 프롬프트 원문은 넣지 않는다.
+- API: `GET /v1/cards/{number}/pr-summary`(키의 팀 안에서 찾음, 팀 키만, 개인 키 403) · `GET /api/teams/{teamId}/cards/by-number/{number}/pr-summary`(다른 팀 키 403). 프롬프트 원문은 넣지 않는다.
 - 코멘트는 표시 문자열 `<!-- teamai-pr-summary -->`로 찾아 PR마다 하나만 고쳐 쓴다. 예시: `docs/design/pr-summary-example.md`.
 
 ## 완료 기준

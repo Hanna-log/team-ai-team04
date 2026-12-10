@@ -134,7 +134,7 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 		// 다른 팀은 그대로다.
 		assertThat(call(HttpMethod.GET, "/api/me", keepMember, null).status()).isEqualTo(200);
 
-		// 되살리기: 틀린 키·기록 키는 401, 팀 키면 키가 다시 쓰인다.
+		// 되살리기: 틀린 키·개인 키는 401, 팀 키면 키가 다시 쓰인다.
 		assertThat(call(HttpMethod.POST, "/api/team-restore", null, Map.of("key", memberKey)).status()).isEqualTo(401);
 		assertThat(call(HttpMethod.POST, "/api/team-restore", null, Map.of("key", "tai_t_wrong")).status())
 			.isEqualTo(401);
