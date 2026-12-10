@@ -57,7 +57,7 @@ check "replace_file_content → Edit, filePath" "$(printf '%s\n' "$OUT" | line 5
 OUT="$(parse PostToolUse '{'"$COMMON"',"toolCall":{"name":"write_file","args":{"Path":"src/New.java"}}}')"
 check "write_file → Write, filePath" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["toolName"]=="Write" and d["filePath"]=="src/New.java" else 0')"
 
-# Stop → 바뀐 파일, 요약 켬(대화 기록 있음)
+# Stop → 바뀐 파일, 요약 켬(대화 기록 있음). 앞 Stop에서 첫 요약을 했으니 간격을 0으로 둔다.
 OUT="$(TEAMAI_SUMMARY_INTERVAL=0 parse Stop '{'"$COMMON"',"executionNum":0,"terminationReason":"model_stop","fullyIdle":true}')"
 check "Stop → changedFiles git 기준" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["changedFiles"]==["src/App.java"] else 0')"
 check "Stop → 요약 켬" "$([ "$(printf '%s\n' "$OUT" | line 2)" = "1" ] && echo 1)"

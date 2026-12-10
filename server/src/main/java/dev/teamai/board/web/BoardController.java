@@ -90,6 +90,7 @@ class BoardController {
 		return threads.write(teams.resolve(auth), cardId, request.body());
 	}
 
+	/** 카드 지우기. 팀 키나 그 팀 팀원의 개인 키. 세션은 남기고 카드 연결만 푼다. */
 	@DeleteMapping("/api/cards/{cardId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void deleteCard(@PathVariable UUID cardId,

@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 const TEXTAREA_CLASS =
   'min-h-14 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30';
 
+/** 정해진 칸 목록 이름표와 서버 개수 제한(서버가 한 번 더 자른다). */
 const LISTS: { key: 'done' | 'decisions' | 'headsUp' | 'remaining'; label: string; max: number }[] = [
   { key: 'done', label: '한 일', max: 3 },
   { key: 'decisions', label: '결정과 이유', max: 2 },
@@ -34,6 +35,7 @@ function lines(text: string): string[] {
     .filter(Boolean);
 }
 
+/** 정해진 칸이 없던 옛 요약은 한 줄 요약 칸에서 시작한다. */
 function startFrom(structured: StructuredSummary | null | undefined, summary: string | null): StructuredSummary {
   if (structured) return structured;
   return { headline: summary?.split('\n')[0]?.slice(0, 60) ?? null, status: null, done: [], decisions: [], headsUp: [], remaining: [] };
@@ -159,6 +161,7 @@ interface EditableSessionSummaryProps {
   sessionPk: string;
   structured?: StructuredSummary | null;
   summary: string | null;
+  /** 내 세션이고 개인 키로 들어왔을 때만 고친다. */
   canEdit: boolean;
   accessKey: string;
   auto?: Parameters<typeof SessionSummary>[0]['auto'];
@@ -166,6 +169,7 @@ interface EditableSessionSummaryProps {
   className?: string;
 }
 
+/** 세션 요약 + (내 요약이면) 고치기 + 편집 이력. 고친 요약은 다음 자동 요약이 이어 붙일 때 그대로 이어받는다. */
 export function EditableSessionSummary({ sessionPk, structured, summary, canEdit, accessKey, auto, emptyText, className }: EditableSessionSummaryProps) {
   const [current, setCurrent] = useState<{ structured: StructuredSummary | null | undefined; summary: string | null }>({ structured, summary });
   const [editing, setEditing] = useState(false);

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# 한 대화창에서 브랜치를 오갈 때 브랜치별로 요약을 나누고, 돌아오면 이어 붙이고, 요약 횟수를 줄이는지 시험한다.
+# 실제 AI·서버 대신 가짜 claude와 가짜 서버를 쓴다: bash .teamai/hooks/tests/test_branch_summary.sh
 set -u
 HOOKS="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -16,7 +18,7 @@ git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 printf '{"agent": "claude-code"}\n' > "$TMP/local.json"
 T="$TMP/t.jsonl"
 : > "$T"
-say() {
+say() { # 팀원 말 한 줄과 에이전트 답 한 줄을 대화 기록에 붙인다.
   python3 - "$T" "$1" "$2" <<'PY'
 import json, sys
 with open(sys.argv[1], "a", encoding="utf-8") as f:
@@ -27,6 +29,7 @@ PY
 parse() { printf '{"session_id":"s1","transcript_path":"%s"%s}' "$T" "${2:-}" \
   | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
 
+# 1) main에서 시작: 원래 세션 ID, 첫 답변 끝(Stop)에 첫 요약
 say "로그인 화면 손봐 줘" "로그인 화면을 고쳤습니다."
 OUT="$(parse SessionStart)"
 check "처음 브랜치는 원래 세션 ID" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1" and d["branch"]=="main" else 0')"
@@ -36,6 +39,7 @@ say "버튼 색도" "버튼 색을 바꿨습니다."
 OUT="$(parse Stop)"
 check "30분 안의 다음 Stop → 요약 안 함" "$([ "$(printf '%s\n' "$OUT" | line 2)" = "0" ] && [ "$(printf '%s\n' "$OUT" | line 12)" = '[]' ] && echo 1)"
 
+# 2) 165번 브랜치로 옮김(AI가 git checkout을 돌리면 바로 훅이 돈다): 새 세션 ID와 브랜치를 보내고, 떠난 main은 바로 요약
 git -C "$R" checkout -q -b feat/auth-165-token
 OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout -b feat/auth-165-token"}')"
 check "옮긴 브랜치는 <ID>@<브랜치>, 브랜치도 보냄" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1@feat:auth-165-token" and d["branch"]=="feat/auth-165-token" else 0')"
@@ -45,6 +49,7 @@ say "토큰 재발급 만들어 줘" "재발급 API를 추가했습니다."
 OUT="$(parse Stop)"
 check "165 첫 Stop → 165 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["feat/auth-165-token"]' ] && echo 1)"
 
+# 3) main으로 돌아옴: 원래 세션 ID로 이어 쓰고, 떠난 165 요약
 git -C "$R" checkout -q main
 OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout main"}')"
 check "돌아오면 원래 세션 ID" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1" else 0')"
@@ -55,9 +60,11 @@ check "main은 30분 안 지나 Stop에 요약 안 함" "$([ "$(printf '%s\n' "$
 OUT="$(parse SessionEnd ',"reason":"exit"')"
 check "SessionEnd → 지금 브랜치 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["main"]' ] && echo 1)"
 
+# 4) 카드를 지정해 연 세션은 나누지 않는다
 OUT="$(printf '{"session_id":"s2","transcript_path":"%s"}' "$T" | TEAMAI_CARD=c-1 python3 "$HOOKS/lib.py" parse SessionStart "$R" "$TMP/local.json")"
 check "TEAMAI_CARD 세션은 나누지 않음" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s2" and "branch" not in d and d["cardId"]=="c-1" else 0')"
 
+# 5) 실제 요약: 가짜 서버에 브랜치별 세션으로 보내고, 두 번째부터는 이전 요약과 합친다
 cat > "$TMP/server.py" <<'PY'
 import json, sys, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -87,6 +94,7 @@ python3 "$TMP/server.py" "$TMP/port" "$TMP/posts.jsonl" & SERVER_PID=$!
 for _ in $(seq 50); do [ -s "$TMP/port" ] && break; sleep 0.1; done
 URL="http://127.0.0.1:$(cat "$TMP/port")"
 
+# 가짜 claude: 받은 프롬프트를 남기고, 정해진 칸 요약을 돌려준다.
 cat > "$TMP/claude" <<'SH'
 #!/usr/bin/env bash
 n=$(( $(ls "$PROMPTS" 2>/dev/null | wc -l) + 1 ))
@@ -108,6 +116,7 @@ check "main 요약엔 main 두 구간(처음·돌아온 뒤)만" "$(grep -q '로
 summ '["main"]'
 check "새 대화 없으면 다시 요약 안 함" "$([ ! -f "$PROMPTS/3.txt" ] && echo 1)"
 
+# 165로 다시 가서 이어서 작업 → 이전 요약(서버 값)과 새 구간만 합친다
 git -C "$R" checkout -q feat/auth-165-token
 OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout feat/auth-165-token"}')"
 say "만료 알림도 추가" "만료 알림을 추가했습니다."
@@ -117,6 +126,7 @@ summ '["feat/auth-165-token"]'
 check "이어 붙이기: 이전 요약 + 새 구간만" "$(grep -q '이전 요약' "$PROMPTS/3.txt" && grep -q '요약 1' "$PROMPTS/3.txt" && grep -q '만료 알림' "$PROMPTS/3.txt" && ! grep -q '토큰 재발급 만들어' "$PROMPTS/3.txt" && echo 1)"
 check "합친 요약도 같은 165 세션으로" "$(tail -1 "$TMP/posts.jsonl" | field '1 if d["sid"]=="s1@feat:auth-165-token" else 0')"
 
+# 서버가 꺼져 있으면 요약된 것으로 적지 않아 다음에 다시 시도한다
 say "테스트 추가" "테스트를 추가했습니다."
 TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" summarize-segments claude-code "$TMP/claude" "$T" "$R" "http://127.0.0.1:9" s1 '["feat/auth-165-token"]'
 summ '["feat/auth-165-token"]'
