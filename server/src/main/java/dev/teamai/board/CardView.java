@@ -63,7 +63,14 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	/** @param active 아직 끝나지 않은 세션이면 true. */
 	public record AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active,
 			String summary, Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
-			int testsFailed, long durationSeconds, ArchCheckResult archCheck, SessionViews.Commit commit) {
+			int testsFailed, long durationSeconds, ArchCheckResult archCheck, SessionViews.Commit commit, UUID memberId) {
+
+		public AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active, String summary,
+				Instant lastEventAt, StructuredSummary structured, int changedFileCount, int testsPassed,
+				int testsFailed, long durationSeconds, ArchCheckResult archCheck, SessionViews.Commit commit) {
+			this(id, sessionId, memberName, agent, active, summary, lastEventAt, structured, changedFileCount,
+					testsPassed, testsFailed, durationSeconds, archCheck, commit, null);
+		}
 
 		/** {@code commit}이 있으면 AI 세션이 아니라 직접 작업 커밋이다. */
 		public AgentSession(UUID id, String sessionId, String memberName, String agent, boolean active, String summary,

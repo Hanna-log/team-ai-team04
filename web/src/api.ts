@@ -27,6 +27,8 @@ import type {
   MemberInfo,
   SessionDetail,
   SessionItem,
+  StructuredSummary,
+  SummaryEdit,
   TeamCreated,
   CardStatusApi,
   NewWorkCard,
@@ -346,6 +348,19 @@ export const api = {
   },
   deleteComment(commentId: string, memberKey: string): Promise<null> {
     return request<null>(`/api/comments/${commentId}`, { method: 'DELETE' }, memberKey);
+  },
+  deleteCard(cardId: string, key: string): Promise<null> {
+    return request<null>(`/api/cards/${cardId}`, { method: 'DELETE' }, key);
+  },
+  editSessionSummary(sessionPk: string, structured: StructuredSummary, memberKey: string): Promise<SessionItem> {
+    return request<SessionItem>(
+      `/api/sessions/${sessionPk}/summary`,
+      { method: 'PATCH', body: JSON.stringify({ structured }) },
+      memberKey,
+    );
+  },
+  getSummaryEdits(sessionPk: string, key: string): Promise<SummaryEdit[]> {
+    return request<SummaryEdit[]>(`/api/sessions/${sessionPk}/summary-edits`, { method: 'GET' }, key);
   },
   saveAlerts(teamId: string, input: Partial<Pick<AlertSetting, 'overlap' | 'rules' | 'check' | 'mention'>>, teamKey: string): Promise<AlertSetting> {
     return request<AlertSetting>(`/api/teams/${teamId}/alerts`, { method: 'PATCH', body: JSON.stringify(input) }, teamKey);

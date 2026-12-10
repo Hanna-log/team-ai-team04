@@ -52,6 +52,11 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 
 	List<AgentSession> findByTeamIdAndCardIdInOrderByLastEventAtDesc(UUID teamId, Collection<UUID> cardIds);
 
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = "update agent_session set card_id = null where team_id = :teamId and card_id = :cardId",
+			nativeQuery = true)
+	int unlinkCard(@Param("teamId") UUID teamId, @Param("cardId") UUID cardId);
+
 	@Modifying
 	@Query(value = """
 			insert into session_file (id, session_pk, path, change_count, last_changed_at, last_changed_order)

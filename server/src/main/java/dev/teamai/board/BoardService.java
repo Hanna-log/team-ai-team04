@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import dev.teamai.board.internal.BranchCardFinder;
 import dev.teamai.board.internal.CardActivity;
 import dev.teamai.board.internal.CardActivityRepository;
+import dev.teamai.board.internal.CardDeletion;
 import dev.teamai.board.internal.CardOverlap;
 import dev.teamai.board.internal.CardOverlapRepository;
 import dev.teamai.board.internal.WorkCard;
@@ -30,6 +31,7 @@ import dev.teamai.common.ApiException;
 import dev.teamai.session.ArchCheckResult;
 import dev.teamai.session.SessionService;
 import dev.teamai.session.SessionViews;
+import dev.teamai.team.AuditLog;
 import dev.teamai.team.Caller;
 import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
@@ -67,9 +69,16 @@ public class BoardService {
 
 	private final BranchCardFinder branchCards;
 
+	private final CardDeletion deletion;
+
+	private final AuditLog audit;
+
 	BoardService(WorkCardRepository cards, CardOverlapRepository overlaps, CardActivityRepository activities,
-			TeamService teams, SessionService sessions, Optional<Clock> clock, BranchCardFinder branchCards) {
+			TeamService teams, SessionService sessions, Optional<Clock> clock, BranchCardFinder branchCards,
+			CardDeletion deletion, AuditLog audit) {
 		this.branchCards = branchCards;
+		this.deletion = deletion;
+		this.audit = audit;
 		this.cards = cards;
 		this.overlaps = overlaps;
 		this.activities = activities;
@@ -405,6 +414,17 @@ public class BoardService {
 		return new ApiException(HttpStatus.CONFLICT, message);
 	}
 
+	@Transactional
+	public void delete(Caller caller, UUID cardId) {
+		if (!caller.isMember() && caller.kind() != Caller.Kind.TEAM) {
+			throw ApiException.forbidden("카드는 팀 키나 팀원 개인 키로만 지울 수 있습니다.");
+		}
+		WorkCard card = lockCard(caller, cardId);
+		sessions.unlinkCard(card.getTeamId(), cardId);
+		deletion.delete(card.getTeamId(), cardId);
+		audit.record(caller, AuditLog.Action.CARD_DELETED, "#" + card.getNumber(), card.getTitle());
+	}
+
 	/** 상태를 옮긴다. 진행 중 카드는 담당자 한 명이 있어야 한다. */
 	@Transactional
 	public CardView move(Caller caller, UUID cardId, CardStatus status) {
@@ -707,7 +727,7 @@ public class BoardService {
 	private static CardView.AgentSession toAgentSession(SessionViews.Item s) {
 		return new CardView.AgentSession(s.id(), s.sessionId(), s.memberName(), s.agent(), !s.closed(), s.summary(),
 				s.lastEventAt(), s.structured(), s.changedFiles().size(), s.testsPassed(), s.testsFailed(),
-				s.durationSeconds(), s.archCheck(), s.commit());
+				s.durationSeconds(), s.archCheck(), s.commit(), s.memberId());
 	}
 
 }

@@ -14,6 +14,7 @@ import {
   User,
   GitBranch,
   GitCommitHorizontal,
+  Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { agentLabel, formatShortTime } from '../format';
@@ -24,6 +25,7 @@ import { SignalNotice } from './SignalNotice';
 import { FileChip } from './FileChip';
 import { ArchCheckBadge } from './ArchCheckBadge';
 import { SessionSummary } from './SessionSummary';
+import { EditableSessionSummary } from './SummaryEditor';
 import { GitHubIssuePicker } from './GitHubIssuePicker';
 import { CardThreadPanel } from './CardThreadPanel';
 import { AppSelect } from '@/components/ui/app-select';
@@ -162,6 +164,19 @@ export function PlanBoardTab({
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '카드를 옮기지 못했습니다.');
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
+  async function handleDelete(card: WorkCard) {
+    setBusyCardId(card.id);
+    try {
+      await api.deleteCard(card.id, accessKey);
+      setCards((prev) => prev.filter((c) => c.id !== card.id));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '카드를 지우지 못했습니다.');
     } finally {
       setBusyCardId(null);
     }
@@ -321,6 +336,8 @@ export function PlanBoardTab({
                     accessKey={accessKey}
                     canComment={me.kind === 'MEMBER'}
                     focused={focusCard !== null && card.number === focusCard}
+                    myMemberId={me.member?.id ?? null}
+                    onDelete={() => handleDelete(card)}
                   />
                 ))}
               </section>
@@ -453,6 +470,8 @@ interface BoardCardProps {
   canComment: boolean;
   /** 알림 링크(?card=N)로 연 카드면 대화를 펼쳐 둔다. */
   focused: boolean;
+  myMemberId: string | null;
+  onDelete: () => Promise<void>;
 }
 
 /** PR과 카드를 잇는 브랜치 이름 예시. 제목의 영문·숫자로 짧은 설명을 만들고, 없으면 work를 쓴다. */
@@ -482,8 +501,11 @@ function BoardCard({
   accessKey,
   canComment,
   focused,
+  myMemberId,
+  onDelete,
 }: BoardCardProps) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const issue = card.githubIssue;
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
@@ -715,10 +737,13 @@ function BoardCard({
                     {formatShortTime(s.lastEventAt)}
                   </span>
                 </button>
-                <SessionSummary
+                <EditableSessionSummary
                   className="text-xs"
+                  sessionPk={s.id}
                   structured={s.structured}
                   summary={s.summary}
+                  canEdit={canComment && Boolean(myMemberId) && s.memberId === myMemberId}
+                  accessKey={accessKey}
                   auto={{
                     cardTitle: card.title,
                     fileCount: s.changedFileCount ?? 0,
@@ -751,6 +776,36 @@ function BoardCard({
           </Button>
         )}
       </div>
+      {confirmDelete ? (
+        <div role="group" aria-label="카드 지우기 확인" className="flex flex-col gap-1 rounded-md border border-destructive/40 p-2 text-xs">
+          <p>지우면 이 카드의 댓글·활동·리뷰 기록도 같이 지워지고 되돌릴 수 없어요. AI 세션 기록은 남고 카드 연결만 풀려요.</p>
+          {issue && issue.state === 'open' && (
+            <p className="text-muted-foreground">GitHub 이슈가 열려 있으면 이슈가 바뀔 때 카드가 다시 생길 수 있어요. 이슈를 닫는 쪽을 권해요.</p>
+          )}
+          <div className="flex gap-1">
+            <Button
+              type="button"
+              size="xs"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                setConfirmDelete(false);
+                void onDelete();
+              }}
+            >
+              지우기 확인
+            </Button>
+            <Button type="button" size="xs" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              취소
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button type="button" size="xs" variant="ghost" className="self-end text-muted-foreground" disabled={busy} onClick={() => setConfirmDelete(true)}>
+          <Trash2 aria-hidden="true" />
+          카드 지우기
+        </Button>
+      )}
     </article>
   );
 }

@@ -137,7 +137,9 @@ export type AuditAction =
   | 'TEAM_EXPORTED'
   | 'TEAM_DELETION_SCHEDULED'
   | 'TEAM_RESTORED'
-  | 'PROMPT_RETENTION_CHANGED';
+  | 'PROMPT_RETENTION_CHANGED'
+  | 'CARD_DELETED'
+  | 'SUMMARY_EDITED';
 
 /** 감사 기록 한 줄(키 값 없음). */
 export interface AuditEntry {
@@ -260,6 +262,7 @@ export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 export interface CardAgentSession {
   id: string;
   sessionId: string;
+  memberId?: string | null;
   memberName: string;
   agent: string;
   active: boolean;
@@ -650,4 +653,18 @@ export interface HomeMyCard {
 export interface HomeRecordRow {
   session: SessionItem & { archCheck?: ArchCheckResult | null };
   card: WorkCardRef | null;
+}
+
+export interface SummarySnapshot {
+  summary: string | null;
+  structured: StructuredSummary | null;
+}
+
+export interface SummaryEdit {
+  id: string;
+  editedAt: string;
+  memberId: string;
+  memberName: string;
+  before: SummarySnapshot | null;
+  after: SummarySnapshot;
 }
