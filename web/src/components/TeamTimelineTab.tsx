@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-r
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeft } from './common';
 import { FileChip } from './FileChip';
 import { SignalNotice } from './SignalNotice';
-import { SessionSummary, type SummaryAutoFields } from './SessionSummary';
+import { type SummaryAutoFields } from './SessionSummary';
+import { EditableSessionSummary, LiveSessionSummary } from './SummaryEditor';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -247,7 +248,8 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
                   </div>
 
-                  <SessionSummary
+                  <LiveSessionSummary
+                    sessionPk={s.id}
                     structured={s.structured}
                     summary={s.summary}
                     auto={autoFields(s)}
@@ -307,10 +309,15 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
 
                   <div className="rounded-md border bg-muted p-3">
                     <h3 className="text-sm font-semibold text-muted-foreground">세션 요약</h3>
-                    <SessionSummary
+                    {/* 내 세션(개인 키)이면 여기서도 요약을 고칠 수 있다. 고치면 왼쪽 목록 요약도 바로 바뀐다. */}
+                    <EditableSessionSummary
+                      key={detail.session.id}
                       className="mt-1"
+                      sessionPk={detail.session.id}
                       structured={detail.session.structured}
                       summary={detail.session.summary}
+                      canEdit={detail.owner}
+                      accessKey={accessKey}
                       auto={autoFields(detail.session)}
                       emptyText="아직 저장된 요약이 없습니다."
                     />
