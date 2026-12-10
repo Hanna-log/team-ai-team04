@@ -76,6 +76,9 @@ public class AgentSession {
 	@Column(name = "summary_at")
 	private Instant summaryAt;
 
+	@Column(name = "summary_edited_at")
+	private Instant summaryEditedAt;
+
 	@Column(name = "summary_headline")
 	private String summaryHeadline;
 
@@ -292,6 +295,14 @@ public class AgentSession {
 
 	public void linkCard(UUID cardId) {
 		this.cardId = cardId;
+	}
+
+	public void markSummaryEdited(Instant at) {
+		this.summaryEditedAt = at;
+	}
+
+	public Instant getSummaryEditedAt() {
+		return summaryEditedAt;
 	}
 
 	private static Instant later(Instant a, Instant b) {

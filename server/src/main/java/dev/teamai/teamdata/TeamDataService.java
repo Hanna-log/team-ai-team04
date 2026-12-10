@@ -103,6 +103,7 @@ public class TeamDataService {
 		m.put("card-activity.json", "select * from card_activity where team_id = :team order by 1");
 		m.put("reviews.json", "select * from pr_review where team_id = :team order by 1");
 		m.put("review-comments.json", "select * from pr_review_comment where team_id = :team order by 1");
+		m.put("summary-edits.json", "select * from session_summary_edit where team_id = :team order by edited_at, id");
 		m.put("rules.json", "select * from rule_version where team_id = :team order by path, version_no");
 		return m;
 	}
