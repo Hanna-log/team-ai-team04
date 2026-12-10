@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,6 +48,24 @@ class SessionController {
 	SessionViews.Detail detail(@PathVariable UUID id,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		return sessions.detail(teams.resolve(auth), id);
+	}
+
+	@PatchMapping("/api/sessions/{id}/summary")
+	SessionViews.Item editSummary(@PathVariable UUID id, @Valid @RequestBody SummaryRequest request,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.editSummary(teams.resolve(auth), id, request.summary(), request.structured());
+	}
+
+	@GetMapping("/api/sessions/{id}/summary-edits")
+	List<SessionViews.SummaryEdit> summaryEdits(@PathVariable UUID id,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.summaryEdits(teams.resolve(auth), id);
+	}
+
+	@GetMapping("/v1/sessions/{sessionId}/summary")
+	SessionViews.Item currentSummary(@PathVariable String sessionId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return sessions.summaryOf(teams.resolveMember(auth), sessionId);
 	}
 
 	/** 훅이 백그라운드로 만든 세션 요약을 저장한다. {sessionId}는 Claude Code의 session_id. */
