@@ -1,15 +1,17 @@
-# AI별 작업 모델
+# AI별 요약 모델
 
-> 이 프로젝트에서만 쓸 AI별 모델과 노력치를 웹에서 고르고, 비워 두면 내 기본값을 따라요.
+> 세션 요약을 쓸 모델을 AI별로 고르고, 비워 두면 가벼운 기본 모델로 요약해요.
 
-> **이 포크에서는 다르게 동작해요.** 작업 모델은 team-ai가 건드리지 않아요. 각자 쓰던 모델 그대로이고, 대화 중 `/model`로 바꿔도 그대로 유지돼요. 아래 웹 **AI별 작업 모델** 값은 작업에도 요약에도 쓰지 않아요.
+> **이 포크에서는 다르게 동작해요.** 작업 모델은 team-ai가 건드리지 않아요. 각자 쓰던 모델 그대로이고, 대화 중 `/model`로 바꿔도 그대로 유지돼요. 웹 카드 이름도 **AI별 요약 모델**이고, 노력치 칸은 없어요(요약은 노력치를 쓰지 않아요).
 >
-> **요약 모델은 따로 정해요.** 기본은 가벼운 모델이에요: Claude Code `haiku`, Codex `gpt-6-luna`(노력치 low), Antigravity `gemini-4-hydrogen-low`. 계정에 그 모델이 없으면 아래 방법으로 바꿔요. 대화 중에 바꾸려면:
+> **요약 모델 기본값:** Claude Code `haiku`, Codex `gpt-6-luna`(노력치 low), Antigravity `gemini-4-hydrogen-low`. 계정에 그 모델이 없으면 아래 두 방법 중 하나로 바꿔요.
 >
-> - Claude Code: `/teamai-summary-model sonnet` (지금 값 보기는 `/teamai-summary-model`, 되돌리기는 `/teamai-summary-model default`)
-> - 어느 AI든: `bash .teamai/hooks/summary-model.sh [claude|codex|agy] <모델|default>`
+> - 웹: 개인 키로 접속해 **설정 → 팀·키 관리 → AI별 요약 모델**에서 골라 저장해요.
+> - 대화 중: Claude Code는 `/teamai-summary-model sonnet`(지금 값 보기는 `/teamai-summary-model`, 되돌리기는 `/teamai-summary-model default`), 어느 AI든 `bash .teamai/hooks/summary-model.sh [claude|codex|agy] <모델|default>`.
 >
-> 값은 `.teamai/local.json`의 `summaryModels`에 저장돼요(내 컴퓨터, 이 프로젝트만, 커밋 안 됨). 다음 요약부터 적용돼요.
+> 두 곳은 서로 맞춰져요. 웹에서 바꾸면 다음 기록 때 내 컴퓨터로 받아 오고, 대화 중에 바꾸면 바로 웹에도 올려요(서버에 못 닿으면 다음 기록 때 올려요). 어디서 바꾸든 **마지막에 바꾼 값**을 써요. 웹 목록에 없는 모델을 명령으로 고르면 내 컴퓨터에만 저장돼요. 값은 `.teamai/local.json`의 `summaryModels`에 저장되고(커밋 안 됨) 다음 요약부터 적용돼요.
+>
+> 아래 본문은 원래 team-ai의 작업 모델 설명이에요.
 
 ## 무엇을 하나
 

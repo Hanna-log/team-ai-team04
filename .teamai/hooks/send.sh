@@ -105,7 +105,8 @@ if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
           -H "Authorization: Bearer $KEY" \
           "$SERVER_URL/api/me/models" 2>/dev/null || true)"
         if [ -n "$MODELS_JSON" ]; then
-          printf '%s' "$MODELS_JSON" | teamai_py "$LIB_PY" save-models "$PROJECT_ROOT" 2>/dev/null || true
+          printf '%s' "$MODELS_JSON" | TEAMAI_KEY="$KEY" TEAMAI_URL="$SERVER_URL" \
+            teamai_py "$LIB_PY" save-models "$PROJECT_ROOT" 2>/dev/null || true
         fi ) </dev/null >/dev/null 2>&1 &
     fi
     # 7) Stop 또는 SessionEnd이면 백그라운드로 세션 요약을 생성해 전송한다.

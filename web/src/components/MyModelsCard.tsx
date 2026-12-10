@@ -7,13 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { AppSelect } from '@/components/ui/app-select';
-import { SessionCommands } from './SessionCommands';
 
 type Form = Record<keyof AgentModels, string>;
 
-const DEFAULT_LABEL = '내 기본값 따름';
 const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '' };
-const AGY_SCOPE = '명령으로 시작하면 작업에도, 그 밖은 요약만';
+
+const SUMMARY_DEFAULT_LABELS = {
+  claudeCode: '기본: haiku',
+  codex: '기본: GPT-6-Luna',
+  antigravity: '기본: Gemini 4 Hydrogen (Low)',
+} as const;
 
 function toForm(m: Partial<AgentModels>): Form {
   return {
@@ -52,55 +55,32 @@ function Picker({
   label,
   value,
   options,
+  defaultLabel,
   disabled,
+  mine,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
   options: ModelOption[];
+  defaultLabel: string;
   disabled: boolean;
+  mine: boolean;
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id} className="flex items-center gap-2">
+        {label}
+        {mine && <Badge variant="outline">내 에이전트</Badge>}
+      </Label>
       <AppSelect id={id} value={value} disabled={disabled} onValueChange={onChange}
-        options={[{ value: '', label: DEFAULT_LABEL }, ...options]} />
+        options={[{ value: '', label: defaultLabel }, ...options.map(({ value: v, label: l }) => ({ value: v, label: l }))]} />
     </div>
   );
 }
 
-function AgentRow({
-  title,
-  scope,
-  mine,
-  where,
-  children,
-}: {
-  title: string;
-  scope: string;
-  mine: boolean;
-  where: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold">
-        {title}
-        <Badge variant={scope === AGY_SCOPE ? 'outline' : 'secondary'}>{scope}</Badge>
-        {mine && <Badge variant="outline">내 에이전트</Badge>}
-      </legend>
-      <div className="flex flex-col gap-3 sm:flex-row">{children}</div>
-      <p className="text-sm text-muted-foreground">{where}</p>
-    </fieldset>
-  );
-}
-
-/**
- * 기록 키로 접속한 팀원이 AI별 모델·노력치를 드롭다운으로 고른다. 맨 위 '내 기본값 따름'이면 team-ai가 아무것도 쓰지 않는다.
- * 고른 값은 team-ai를 쓰는 이 프로젝트 설정에만 들어가고, 내 컴퓨터 전체 기본값은 바뀌지 않는다. 목록은 서버 고정 목록이다.
- */
 export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgent?: string }) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [catalog, setCatalog] = useState<AgentModelCatalog | null>(null);
@@ -117,7 +97,7 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
         setForm(toForm(mine ?? {}));
       })
       .catch((err) => {
-        if (alive) setError(err instanceof ApiError ? err.message : '내 모델 설정을 불러오지 못했습니다.');
+        if (alive) setError(err instanceof ApiError ? err.message : '요약 모델 설정을 불러오지 못했습니다.');
       });
     return () => {
       alive = false;
@@ -131,7 +111,7 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
     try {
       const result = await api.saveMyModels(toBody(next), memberKey);
       setForm(toForm(result));
-      setNotice('저장했습니다. 다음 AI 세션을 시작할 때 이 프로젝트에 반영돼요.');
+      setNotice('저장했습니다. 다음 기록 때 내 컴퓨터로 받아 와 그다음 요약부터 써요.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '저장에 실패했습니다.');
     } finally {
@@ -139,103 +119,59 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
     }
   }
 
-  function set<K extends keyof Form>(key: K, value: string) {
-    const next = { ...form, [key]: value };
-    // Codex는 모델마다 받는 노력치가 달라, 새 모델이 받지 않는 노력치는 비운다.
-    if (key === 'codex' && catalog && next.codexEffort) {
-      const model = catalog.codexModels.find((m) => m.value === value);
-      if (model && !model.efforts.includes(next.codexEffort)) next.codexEffort = '';
-    }
-    setForm(next);
+  function set(key: 'claudeCode' | 'codex' | 'antigravity', value: string) {
+    setForm((prev) => ({ ...prev, [key]: value }));
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    void save(form);
+    const next = { ...form };
+    const codexModel = catalog?.codexModels.find((m) => m.value === next.codex);
+    if (codexModel && next.codexEffort && !codexModel.efforts.includes(next.codexEffort)) next.codexEffort = '';
+    void save(next);
   }
 
   const loading = catalog === null;
-  const codexModel = catalog?.codexModels.find((m) => m.value === form.codex);
-  const codexEfforts = catalog
-    ? catalog.codexEfforts.filter((e) => !codexModel || codexModel.efforts.includes(e.value))
-    : [];
-  const filled = (v: string) => v !== '';
-  const hint = (file: string, keys: string, used: boolean) =>
-    used ? (
-      <>
-        <Mono>{file}</Mono>의 {keys}에 넣고 요약에도 써요
-      </>
-    ) : (
-      '모두 내 기본값 · 아무것도 쓰지 않아요'
-    );
+  const untouched = !form.claudeCode && !form.codex && !form.antigravity;
 
   return (
-    <Card role="region" aria-label="AI별 작업 모델">
+    <Card role="region" aria-label="AI별 요약 모델">
       <CardHeader>
         <CardTitle>
-          <h2 className="text-lg font-semibold">AI별 작업 모델</h2>
+          <h2 className="text-lg font-semibold">AI별 요약 모델</h2>
         </CardTitle>
         <CardDescription>
-          이 프로젝트에서만 쓸 모델과 노력치예요 · 내 기본값을 따르면 내 컴퓨터 전체 설정은 바뀌지 않아요
+          세션 요약을 쓸 모델이에요 · 작업 모델은 그대로(내 기본값이나 /model로 고른 값) · 비우면 가벼운 기본 모델로 요약해요
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
-          <AgentRow
-            title="Claude Code"
-            scope="작업 + 요약"
-            mine={myAgent === 'claude-code'}
-            where={hint('.claude/settings.local.json', 'model·effortLevel', filled(form.claudeCode) || filled(form.claudeCodeEffort))}
-          >
-            <Picker id="my-model-claude" label="Claude Code 모델" value={form.claudeCode} options={catalog?.claudeCodeModels ?? []}
-              disabled={loading || busy} onChange={(v) => set('claudeCode', v)} />
-            <Picker id="my-effort-claude" label="Claude Code 노력치" value={form.claudeCodeEffort}
-              options={catalog?.claudeCodeEfforts ?? []} disabled={loading || busy} onChange={(v) => set('claudeCodeEffort', v)} />
-          </AgentRow>
-          <AgentRow
-            title="Codex"
-            scope="작업 + 요약"
-            mine={myAgent === 'codex'}
-            where={
-              filled(form.codex) || filled(form.codexEffort) ? (
-                <>
-                  <Mono>.codex/config.toml</Mono>의 model·model_reasoning_effort에 넣고 요약에도 써요(Codex가 신뢰한 프로젝트에서만 적용)
-                </>
-              ) : (
-                '모두 내 기본값 · 아무것도 쓰지 않아요'
-              )
-            }
-          >
-            <Picker id="my-model-codex" label="Codex 모델" value={form.codex} options={catalog?.codexModels ?? []}
-              disabled={loading || busy} onChange={(v) => set('codex', v)} />
-            <Picker id="my-effort-codex" label="Codex 노력치" value={form.codexEffort} options={codexEfforts}
-              disabled={loading || busy} onChange={(v) => set('codexEffort', v)} />
-          </AgentRow>
-          <AgentRow
-            title="Antigravity"
-            scope={AGY_SCOPE}
-            mine={myAgent === 'antigravity'}
-            where={
-              <>
-                <Mono>bash .teamai/run.sh agy</Mono>로 시작하면 이 모델로 작업해요 · 그냥 agy를 열면 프로젝트 설정이 없어 요약에만 써요 · 노력치는 모델 이름에 들어 있어요
-              </>
-            }
-          >
-            <Picker id="my-model-agy" label="Antigravity 모델(노력치 포함)" value={form.antigravity}
-              options={catalog?.antigravityModels ?? []} disabled={loading || busy} onChange={(v) => set('antigravity', v)} />
-          </AgentRow>
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Picker id="my-summary-claude" label="Claude Code" value={form.claudeCode} options={catalog?.claudeCodeModels ?? []}
+              defaultLabel={SUMMARY_DEFAULT_LABELS.claudeCode} mine={myAgent === 'claude-code'} disabled={loading || busy}
+              onChange={(v) => set('claudeCode', v)} />
+            <Picker id="my-summary-codex" label="Codex" value={form.codex} options={catalog?.codexModels ?? []}
+              defaultLabel={SUMMARY_DEFAULT_LABELS.codex} mine={myAgent === 'codex'} disabled={loading || busy}
+              onChange={(v) => set('codex', v)} />
+            <Picker id="my-summary-agy" label="Antigravity" value={form.antigravity} options={catalog?.antigravityModels ?? []}
+              defaultLabel={SUMMARY_DEFAULT_LABELS.antigravity} mine={myAgent === 'antigravity'} disabled={loading || busy}
+              onChange={(v) => set('antigravity', v)} />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            대화 중에는 <Mono>/teamai-summary-model 모델</Mono>로도 바꿀 수 있어요(Codex·Antigravity는{' '}
+            <Mono>bash .teamai/hooks/summary-model.sh codex 모델</Mono>). 웹과 명령 중 마지막에 바꾼 값을 써요.
+          </p>
           {error && <ErrorAlert>{error}</ErrorAlert>}
           {notice && <SuccessAlert>{notice}</SuccessAlert>}
           <div className="flex gap-2">
             <Button type="submit" disabled={busy || loading}>
               저장
             </Button>
-            <Button type="button" variant="ghost" disabled={busy || loading || Object.values(form).every((v) => !v)}
-              onClick={() => save(EMPTY)}>
-              모두 내 기본값으로
+            <Button type="button" variant="ghost" disabled={busy || loading || untouched}
+              onClick={() => save({ ...form, claudeCode: '', codex: '', antigravity: '' })}>
+              모두 기본 모델로
             </Button>
           </div>
-          <SessionCommands />
         </form>
       </CardContent>
     </Card>
