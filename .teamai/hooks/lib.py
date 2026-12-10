@@ -165,6 +165,7 @@ INTERNAL_TEAMAI_FILES = {
 }
 INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/git-state/",
+    ".teamai/segments/",
     ".teamai/.outbox.lock/",
     ".teamai/outbox.jsonl.",
     ".teamai/overlap-asked/",
@@ -923,6 +924,235 @@ def add_kit_fields(payload, project_root, share_prompts):
     payload["sharePrompts"] = bool(share_prompts)
 
 
+SUMMARY_INTERVAL_SEC = 1800
+SEGMENT_ID_MAX = 100
+SEGMENT_KEEP_SEC = 7 * 86400
+
+
+def summary_interval():
+    raw = os.environ.get("TEAMAI_SUMMARY_INTERVAL")
+    try:
+        return max(0, int(raw)) if raw not in (None, "") else SUMMARY_INTERVAL_SEC
+    except ValueError:
+        return SUMMARY_INTERVAL_SEC
+
+
+def segment_session_id(session_id, branch, home=None):
+    if not branch or branch == home:
+        return session_id[:SEGMENT_ID_MAX]
+    joined = f"{session_id}@{branch.replace('/', ':').replace(chr(92), ':')}"
+    if len(joined) <= SEGMENT_ID_MAX:
+        return joined
+    return f"{session_id[:60]}@{hashlib.sha256(branch.encode('utf-8')).hexdigest()[:16]}"
+
+
+def segments_path(project_root, session_id):
+    digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
+    return os.path.join(project_root, ".teamai", "segments", f"{digest}.json")
+
+
+def _file_size(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def _new_segment():
+    return {"ranges": [], "upTo": 0, "lastSummaryAt": None}
+
+
+def _read_segments(path):
+    st = _read_json(path, None)
+    if not isinstance(st, dict) or not isinstance(st.get("segs"), dict) or not isinstance(st.get("branch"), str):
+        return None
+    return st
+
+
+def _write_segments(path, st):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        _write_json_atomic(path, st)
+    except OSError:
+        pass
+
+
+def _clean_old_segments(state_dir, now):
+    try:
+        for name in os.listdir(state_dir):
+            if name.endswith(".json"):
+                candidate = os.path.join(state_dir, name)
+                try:
+                    if now - os.path.getmtime(candidate) > SEGMENT_KEEP_SEC:
+                        os.remove(candidate)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+def update_segments(project_root, session_id, transcript_path, branch, now=None):
+    now = time.time() if now is None else now
+    path = segments_path(project_root, session_id)
+    size = _file_size(transcript_path)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    except OSError:
+        return None, branch
+    switched = None
+    with outbox_lock(path + ".lock"):
+        st = _read_segments(path)
+        if st is None:
+            _clean_old_segments(os.path.dirname(path), now)
+            st = {"home": branch, "branch": branch, "start": 0, "segs": {branch: _new_segment()}}
+        if st["branch"] != branch:
+            old = st["branch"]
+            seg = st["segs"].setdefault(old, _new_segment())
+            start = int(st.get("start") or 0)
+            if size > start:
+                seg["ranges"].append([start, size])
+            st["branch"] = branch
+            st["start"] = size
+            switched = old
+        st["segs"].setdefault(branch, _new_segment())
+        _write_segments(path, st)
+    return switched, st.get("home", "")
+
+
+def _pending_ranges(st, key, size):
+    seg = st["segs"].get(key)
+    if not isinstance(seg, dict):
+        return []
+    up = int(seg.get("upTo") or 0)
+    out = [[max(int(a), up), int(b)] for a, b in seg.get("ranges") or [] if int(b) > up]
+    if st["branch"] == key:
+        start = max(int(st.get("start") or 0), up)
+        if size > start:
+            out.append([start, size])
+    return out
+
+
+def due_summaries(project_root, session_id, transcript_path, event_name, switched, now=None):
+    now = time.time() if now is None else now
+    path = segments_path(project_root, session_id)
+    size = _file_size(transcript_path)
+    jobs = []
+    with outbox_lock(path + ".lock"):
+        st = _read_segments(path)
+        if st is None:
+            return []
+        candidates = []
+        if switched is not None:
+            candidates.append(switched)
+        cur = st["branch"]
+        seg = st["segs"].get(cur) or {}
+        last = seg.get("lastSummaryAt")
+        if event_name == "SessionEnd":
+            candidates.append(cur)
+        elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval()):
+            candidates.append(cur)
+        for key in dict.fromkeys(candidates):
+            if _pending_ranges(st, key, size):
+                st["segs"].setdefault(key, _new_segment())["lastSummaryAt"] = now
+                jobs.append(key)
+        if jobs:
+            _write_segments(path, st)
+    return jobs
+
+
+def segment_excerpt(project_root, session_id, transcript_path, key):
+    path = segments_path(project_root, session_id)
+    size = _file_size(transcript_path)
+    with outbox_lock(path + ".lock"):
+        st = _read_segments(path)
+        if st is None:
+            return 0, "", None, ""
+        ranges = _pending_ranges(st, key, size)
+        seg = st["segs"].get(key) or {}
+        last = seg.get("last") if isinstance(seg.get("last"), dict) else None
+        home = st.get("home", "")
+    if not ranges:
+        return 0, "", last, home
+    return max(b for _, b in ranges), read_transcript(transcript_path, ranges), last, home
+
+
+def mark_segment_done(project_root, session_id, key, up_to, body):
+    path = segments_path(project_root, session_id)
+    with outbox_lock(path + ".lock"):
+        st = _read_segments(path)
+        if st is None:
+            return
+        seg = st["segs"].setdefault(key, _new_segment())
+        seg["upTo"] = max(int(seg.get("upTo") or 0), int(up_to))
+        seg["ranges"] = [[a, b] for a, b in seg.get("ranges") or [] if int(b) > seg["upTo"]]
+        seg["last"] = body
+        _write_segments(path, st)
+
+
+SUMMARY_LABELS = (("headline", "한 줄 요약"), ("status", "상태"), ("done", "한 일"), ("decisions", "결정과 이유"),
+                  ("headsUp", "팀원이 알아야 할 것"), ("remaining", "남은 일"))
+
+
+def previous_summary_text(item):
+    if not isinstance(item, dict):
+        return ""
+    st = item.get("structured")
+    lines = []
+    if isinstance(st, dict):
+        for name, label in SUMMARY_LABELS:
+            value = st.get(name)
+            if isinstance(value, list):
+                value = "; ".join(single_line(v) for v in value if isinstance(v, str) and single_line(v))
+            value = single_line(value) if isinstance(value, str) else ""
+            if value:
+                lines.append(f"- {label}: {value}")
+    if not lines and isinstance(item.get("summary"), str):
+        lines.append(item["summary"].strip())
+    return mask("\n".join(lines))[:2000]
+
+
+def fetch_previous_summary(server_url, seg_id):
+    try:
+        got = subprocess.run(
+            ["curl", "-sS", "-f", "--connect-timeout", "2", "-m", "5",
+             "-H", "Authorization: Bearer " + os.environ.get("TEAMAI_KEY", ""),
+             server_url + "/v1/sessions/" + urllib.parse.quote(seg_id, safe="") + "/summary"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8,
+        )
+        if got.returncode != 0 or not got.stdout.strip():
+            return None
+        return json.loads(got.stdout.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
+def cmd_summarize_segments(agent, ai_bin, transcript_path, project_root, server_url, session_id, jobs_json):
+    try:
+        jobs = [j for j in json.loads(jobs_json) if isinstance(j, str)]
+    except ValueError:
+        return 0
+    run = {CODEX_AGENT: summarize_with_codex, ANTIGRAVITY_AGENT: summarize_with_agy}.get(agent, summarize_with_claude)
+    try:
+        os.makedirs(os.path.dirname(segments_path(project_root, session_id)), exist_ok=True)
+    except OSError:
+        return 0
+    with outbox_lock(segments_path(project_root, session_id) + ".run.lock"):
+        for key in jobs:
+            up_to, excerpt, last, home = segment_excerpt(project_root, session_id, transcript_path, key)
+            seg_id = segment_session_id(session_id, key, home)
+            if not excerpt:
+                continue
+            previous = previous_summary_text(fetch_previous_summary(server_url, seg_id)) or previous_summary_text(last)
+            body = run(ai_bin, summary_prompt(excerpt, previous or None), project_root)
+            if not body:
+                continue
+            code, _ = post_outbox(server_url, "/v1/sessions/" + urllib.parse.quote(seg_id, safe="") + "/summary",
+                                  json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=10)
+            if code.startswith(b"2"):
+                mark_segment_done(project_root, session_id, key, up_to, body)
+    return 0
+
+
 def cmd_parse(event_arg, project_root, local_cfg_path):
     cfg = {}
     if os.path.isfile(local_cfg_path):
@@ -989,6 +1219,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         print("0")
         print("")
         print("0")
+        print("[]")
         return 0
     if event_name not in ALLOWED_EVENTS:
         return 2
@@ -1000,49 +1231,50 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     if agy and event_name == "UserPromptSubmit" and not agy_new_prompt(project_root, session_id, data):
         return 2
     codex = is_codex(data)
+    transcript_path = single_line(data.get("transcript_path"))
+    explicit_card = single_line(os.environ.get("TEAMAI_CARD"))
+    branch = "" if explicit_card else current_branch(project_root)
+    switched, home = None, branch
+    if transcript_path and os.path.isfile(transcript_path):
+        switched, home = update_segments(project_root, session_id, transcript_path, branch)
+    seg_id = segment_session_id(session_id, branch, home)
+    if switched is not None:
+        save_git_baseline(project_root, seg_id)
     if agy:
         agent = ANTIGRAVITY_AGENT
-        save_git_baseline(project_root, session_id)
+        save_git_baseline(project_root, seg_id)
     elif codex:
         agent = CODEX_AGENT
         # SessionStart를 못 받았어도(훅 신뢰 전 시작 등) 세션의 첫 이벤트를 git 기준점으로 삼는다. 이미 있으면 그대로 둔다.
-        save_git_baseline(project_root, session_id)
+        save_git_baseline(project_root, seg_id)
 
     payload = {
         "eventId": str(uuid.uuid4()),
         "event": event_name,
         "agent": agent,
-        "sessionId": session_id[:100],
+        "sessionId": seg_id,
         "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
     }
 
     card_id_encoded = ""
     if event_name == "SessionStart":
-        save_git_baseline(project_root, session_id)
+        save_git_baseline(project_root, seg_id)
         src = mask_and_truncate(data.get("source"), 100)
         if src:
             payload["source"] = src
-        card_id = single_line(os.environ.get("TEAMAI_CARD"))[:100]
+        card_id = explicit_card[:100]
         if card_id:
             payload["cardId"] = card_id
             card_id_encoded = urllib.parse.quote(card_id, safe="")
-        else:
-            branch = current_branch(project_root)
-            if branch:
-                payload["branch"] = branch
     elif event_name == "Stop":
-        changed_files = compute_git_changed_files(project_root, session_id, cleanup=False)
+        changed_files = compute_git_changed_files(project_root, seg_id, cleanup=False)
         if changed_files is not None:
             payload["changedFiles"] = changed_files
-        if not single_line(os.environ.get("TEAMAI_CARD")):
-            branch = current_branch(project_root)
-            if branch:
-                payload["branch"] = branch
     elif event_name == "SessionEnd":
         reason = mask_and_truncate(data.get("reason"), 100)
         if reason:
             payload["reason"] = reason
-        changed_files = compute_git_changed_files(project_root, session_id, cleanup=True)
+        changed_files = compute_git_changed_files(project_root, seg_id, cleanup=True)
         if changed_files is not None:
             payload["changedFiles"] = changed_files
     elif event_name == "ArchCheck":
@@ -1087,35 +1319,32 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
                     payload["testCommand"] = masked_cmd
                     payload["testResult"] = detect_test_result(event_name, data.get("tool_response"))
 
+    if branch and (event_name in ("SessionStart", "Stop") or switched is not None):
+        payload["branch"] = branch
     if event_name in ("SessionStart", "Stop"):
         rule_files = changed_rule_files(project_root)
         if rule_files:
             payload["ruleFiles"] = rule_files
     add_kit_fields(payload, project_root, share_prompts)
 
-    transcript_path = single_line(data.get("transcript_path"))
     stop_hook_active = data.get("stop_hook_active") is True
-    should_summarize = (
-        event_name in ("Stop", "SessionEnd")
-        and summary_enabled
-        and not stop_hook_active
-        and bool(transcript_path)
-        and os.path.isfile(transcript_path)
-        and bool(read_transcript(transcript_path))
-    )
+    jobs = []
+    if summary_enabled and not stop_hook_active and transcript_path and os.path.isfile(transcript_path):
+        jobs = due_summaries(project_root, session_id, transcript_path, event_name, switched)
 
     print(server_url)
-    print("1" if should_summarize else "0")
+    print("1" if jobs else "0")
     print(session_id)
     print(transcript_path)
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(card_id_encoded)
     print("1" if event_name in ("Stop", "SessionEnd") and "changedFiles" in payload else "0")
-    print(urllib.parse.quote(session_id[:100], safe=""))
+    print(urllib.parse.quote(seg_id, safe=""))
     print("1" if event_name in ("SessionStart", "UserPromptSubmit") else "0")
     print(agent)
     # 세션 시작·끝에 웹 내 설정의 모델을 받아 이 프로젝트 설정에 반영한다(다음 세션부터 확실히 적용).
     print("1" if event_name in ("SessionStart", "Stop", "SessionEnd") else "0")
+    print(json.dumps(jobs, ensure_ascii=False))
     return 0
 
 
@@ -1357,11 +1586,19 @@ def extract_content(content, role):
     return text_parts, used_tool
 
 
-def read_transcript(path):
+def read_transcript(path, ranges=None):
     entries = []
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            raw = f.read()
+        if ranges is None:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        else:
+            chunks = []
+            with open(path, "rb") as f:
+                for start, end in ranges:
+                    f.seek(start)
+                    chunks.append(f.read(max(0, end - start)).decode("utf-8", errors="replace"))
+            raw = "\n".join(chunks)
     except OSError:
         return ""
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
@@ -1471,7 +1708,15 @@ SUMMARY_SCHEMA = {
 }
 
 
-def summary_prompt(excerpt):
+def summary_prompt(excerpt, previous=None):
+    merge = ""
+    if previous:
+        merge = (
+            "이 작업에는 이미 요약이 있습니다. 아래 '이전 요약'에 새 작업 기록을 반영해 하나로 합친 최신 요약을 만드세요.\n"
+            "- 이전 내용 중 여전히 맞는 것은 남기고, 새 기록에서 끝난 남은 일은 remaining에서 빼서 done으로 옮기세요.\n"
+            "- 칸 개수 제한 안에서 중요한 것 위주로 고르세요.\n\n"
+            f"--- 이전 요약 ---\n{previous}\n\n"
+        )
     return (
         "다음은 팀원과 코딩 에이전트의 작업 기록 발췌입니다. 아래 칸에 맞춘 JSON 객체 하나만 출력하세요(설명·코드블록 없이).\n"
         "칸:\n"
@@ -1486,7 +1731,7 @@ def summary_prompt(excerpt):
         "- 쓸 내용이 없는 칸은 생략하세요. 확실하지 않으면 지어내지 말고 비우세요.\n"
         "- 파일 경로·테스트 결과·걸린 시간은 따로 기록하므로 적지 마세요.\n"
         "- 비밀값·토큰·개인정보는 절대 적지 마세요.\n\n"
-        f"--- 작업 기록 ---\n{excerpt}"
+        f"{merge}--- 작업 기록 ---\n{excerpt}"
     )
 
 
@@ -1619,11 +1864,23 @@ def cmd_summary_model(project_root, agent, value):
     return 0
 
 
-def cmd_summarize(claude_bin, transcript_path, project_root):
-    excerpt = read_transcript(transcript_path)
-    if not excerpt:
-        return 0
+def summary_body(structured, text):
+    if structured:
+        return {"structured": structured}
+    summary = mask(text)
+    if not summary:
+        return None
+    if len(summary) > 4000:
+        summary = summary[:3999] + "…"
+    return {"summary": summary}
 
+
+def print_summary_body(body):
+    if body:
+        print(json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+
+
+def summarize_with_claude(claude_bin, prompt, project_root):
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
     # 요약 모델(기본 haiku). 작업 모델·노력치와 상관없이 정한다.
@@ -1647,7 +1904,7 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
                 json.dumps(SUMMARY_SCHEMA, ensure_ascii=False, separators=(",", ":")),
                 *model_args,
                 "--",
-                summary_prompt(excerpt),
+                prompt,
             ],
             cwd=project_root if os.path.isdir(project_root) else None,
             env=env,
@@ -1657,21 +1914,16 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
             timeout=90,
         )
     except Exception:
-        return 0
+        return None
     if proc.returncode != 0:
-        return 0
+        return None
+    return summary_body(*parse_summary_output(proc.stdout))
 
-    structured, text = parse_summary_output(proc.stdout)
-    if structured:
-        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
-        return 0
 
-    summary = mask(text)
-    if not summary:
-        return 0
-    if len(summary) > 4000:
-        summary = summary[:3999] + "…"
-    print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+def cmd_summarize(claude_bin, transcript_path, project_root):
+    excerpt = read_transcript(transcript_path)
+    if excerpt:
+        print_summary_body(summarize_with_claude(claude_bin, summary_prompt(excerpt), project_root))
     return 0
 
 
@@ -1683,14 +1935,11 @@ def codex_summary_schema():
     return {"type": "object", "additionalProperties": False, "properties": props, "required": list(props)}
 
 
-def cmd_summarize_codex(codex_bin, transcript_path, project_root):
+def summarize_with_codex(codex_bin, prompt, project_root):
     """팀원 본인의 codex exec로 정해진 칸 요약을 만든다. 빈 임시 폴더에서 돌려 저장소 훅·파일을 건드리지 않는다."""
     import shutil
     import tempfile
 
-    excerpt = read_transcript(transcript_path)
-    if not excerpt:
-        return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
     # 요약 모델(기본 gpt-6-luna, 노력치 low). 작업 모델·노력치와 상관없이 정한다.
@@ -1716,7 +1965,7 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
                     "-o", out_file,
                     *model_args,
                     "--",
-                    summary_prompt(excerpt),
+                    prompt,
                 ],
                 cwd=work,
                 env=env,
@@ -1726,27 +1975,23 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
                 timeout=120,
             )
         except Exception:
-            return 0
+            return None
         if proc.returncode != 0:
-            return 0
+            return None
         try:
             with open(out_file, "r", encoding="utf-8", errors="replace") as f:
                 last = f.read()
         except OSError:
-            return 0
+            return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    return summary_body(*parse_summary_output(last))
 
-    structured, text = parse_summary_output(last)
-    if structured:
-        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
-        return 0
-    summary = mask(text)
-    if not summary:
-        return 0
-    if len(summary) > 4000:
-        summary = summary[:3999] + "…"
-    print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+
+def cmd_summarize_codex(codex_bin, transcript_path, project_root):
+    excerpt = read_transcript(transcript_path)
+    if excerpt:
+        print_summary_body(summarize_with_codex(codex_bin, summary_prompt(excerpt), project_root))
     return 0
 
 
@@ -1950,22 +2195,19 @@ def review_todos_section(raw):
     return reference_block("고칠 것(PR 리뷰 수정 요청·줄 단위 의견)", "review-todos", lines)
 
 
-def cmd_summarize_agy(agy_bin, transcript_path, project_root):
+def summarize_with_agy(agy_bin, prompt, project_root):
     """팀원 본인의 Antigravity(agy -p --json-schema)로 정해진 칸 요약을 만든다.
     빈 임시 폴더에서 돌려 저장소 .agents/hooks.json을 다시 부르지 않는다(TEAMAI_SUMMARY=1도 붙인다).
     모델은 TEAMAI_AGY_MODEL → 요약 모델(local.json summaryModels.antigravity, 옛 summaryModel) 순으로 처음 있는 값, 없으면 팀원 기본 설정."""
     import shutil
     import tempfile
 
-    excerpt = read_transcript(transcript_path)
-    if not excerpt:
-        return 0
     env = dict(os.environ)
     env["TEAMAI_SUMMARY"] = "1"
     model = single_line(os.environ.get("TEAMAI_AGY_MODEL")) or summary_model(project_root, "antigravity")
     work = tempfile.mkdtemp(prefix="teamai-agy-")
     try:
-        cmd = [agy_bin, "-p", summary_prompt(excerpt),
+        cmd = [agy_bin, "-p", prompt,
                "--output-format", "json",
                "--json-schema", json.dumps(SUMMARY_SCHEMA, ensure_ascii=False),
                "--disable-slash-commands",
@@ -1976,21 +2218,18 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
             proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=120)
         except Exception:
-            return 0
+            return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if proc.returncode != 0:
-        return 0
-    structured, text = parse_summary_output(proc.stdout)
-    if structured:
-        print(json.dumps({"structured": structured}, ensure_ascii=False, separators=(",", ":")))
-        return 0
-    summary = mask(text)
-    if not summary:
-        return 0
-    if len(summary) > 4000:
-        summary = summary[:3999] + "…"
-    print(json.dumps({"summary": summary}, ensure_ascii=False, separators=(",", ":")))
+        return None
+    return summary_body(*parse_summary_output(proc.stdout))
+
+
+def cmd_summarize_agy(agy_bin, transcript_path, project_root):
+    excerpt = read_transcript(transcript_path)
+    if excerpt:
+        print_summary_body(summarize_with_agy(agy_bin, summary_prompt(excerpt), project_root))
     return 0
 
 
@@ -2522,6 +2761,8 @@ def main():
         return cmd_card_context(sys.argv[2])
     if sub == "deliver-outbox" and len(sys.argv) == 4:
         return cmd_deliver_outbox(sys.argv[2], sys.argv[3])
+    if sub == "summarize-segments" and len(sys.argv) >= 9:
+        return cmd_summarize_segments(*sys.argv[2:9])
     if sub == "summarize" and len(sys.argv) >= 5:
         return cmd_summarize(sys.argv[2], sys.argv[3], sys.argv[4])
     if sub == "summarize-agy" and len(sys.argv) >= 5:

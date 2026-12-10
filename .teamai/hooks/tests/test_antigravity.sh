@@ -58,7 +58,7 @@ OUT="$(parse PostToolUse '{'"$COMMON"',"toolCall":{"name":"write_file","args":{"
 check "write_file → Write, filePath" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["toolName"]=="Write" and d["filePath"]=="src/New.java" else 0')"
 
 # Stop → 바뀐 파일, 요약 켬(대화 기록 있음)
-OUT="$(parse Stop '{'"$COMMON"',"executionNum":0,"terminationReason":"model_stop","fullyIdle":true}')"
+OUT="$(TEAMAI_SUMMARY_INTERVAL=0 parse Stop '{'"$COMMON"',"executionNum":0,"terminationReason":"model_stop","fullyIdle":true}')"
 check "Stop → changedFiles git 기준" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["changedFiles"]==["src/App.java"] else 0')"
 check "Stop → 요약 켬" "$([ "$(printf '%s\n' "$OUT" | line 2)" = "1" ] && echo 1)"
 

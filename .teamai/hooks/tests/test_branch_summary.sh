@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -u
+HOOKS="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+SERVER_PID=""
+trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$TMP"' EXIT
+FAIL=0
+check() { if [ "$2" = "1" ]; then echo "ok   $1"; else echo "FAIL $1"; FAIL=1; fi; }
+field() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+line() { sed -n "${1}p"; }
+
+R="$TMP/repo"
+mkdir -p "$R"
+git -C "$R" init -q -b main
+git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+printf '{"agent": "claude-code"}\n' > "$TMP/local.json"
+T="$TMP/t.jsonl"
+: > "$T"
+say() {
+  python3 - "$T" "$1" "$2" <<'PY'
+import json, sys
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"type": "user", "message": {"role": "user", "content": sys.argv[2]}}, ensure_ascii=False) + "\n")
+    f.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": sys.argv[3]}]}}, ensure_ascii=False) + "\n")
+PY
+}
+parse() { printf '{"session_id":"s1","transcript_path":"%s"%s}' "$T" "${2:-}" \
+  | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
+
+say "로그인 화면 손봐 줘" "로그인 화면을 고쳤습니다."
+OUT="$(parse SessionStart)"
+check "처음 브랜치는 원래 세션 ID" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1" and d["branch"]=="main" else 0')"
+OUT="$(parse Stop)"
+check "첫 Stop → main 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["main"]' ] && echo 1)"
+say "버튼 색도" "버튼 색을 바꿨습니다."
+OUT="$(parse Stop)"
+check "30분 안의 다음 Stop → 요약 안 함" "$([ "$(printf '%s\n' "$OUT" | line 2)" = "0" ] && [ "$(printf '%s\n' "$OUT" | line 12)" = '[]' ] && echo 1)"
+
+git -C "$R" checkout -q -b feat/auth-165-token
+OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout -b feat/auth-165-token"}')"
+check "옮긴 브랜치는 <ID>@<브랜치>, 브랜치도 보냄" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1@feat:auth-165-token" and d["branch"]=="feat/auth-165-token" else 0')"
+check "떠난 main 바로 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["main"]' ] && echo 1)"
+check "겹침 확인 주소도 브랜치 세션" "$(printf '%s\n' "$OUT" | line 8 | grep -qx 's1%40feat%3Aauth-165-token' && echo 1)"
+say "토큰 재발급 만들어 줘" "재발급 API를 추가했습니다."
+OUT="$(parse Stop)"
+check "165 첫 Stop → 165 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["feat/auth-165-token"]' ] && echo 1)"
+
+git -C "$R" checkout -q main
+OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout main"}')"
+check "돌아오면 원래 세션 ID" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1" else 0')"
+check "떠난 165 바로 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["feat/auth-165-token"]' ] && echo 1)"
+say "로그인 문구 다듬어 줘" "문구를 다듬었습니다."
+OUT="$(parse Stop)"
+check "main은 30분 안 지나 Stop에 요약 안 함" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '[]' ] && echo 1)"
+OUT="$(parse SessionEnd ',"reason":"exit"')"
+check "SessionEnd → 지금 브랜치 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["main"]' ] && echo 1)"
+
+OUT="$(printf '{"session_id":"s2","transcript_path":"%s"}' "$T" | TEAMAI_CARD=c-1 python3 "$HOOKS/lib.py" parse SessionStart "$R" "$TMP/local.json")"
+check "TEAMAI_CARD 세션은 나누지 않음" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s2" and "branch" not in d and d["cardId"]=="c-1" else 0')"
+
+cat > "$TMP/server.py" <<'PY'
+import json, sys, urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+store, log = {}, sys.argv[2]
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _sid(self):
+        return urllib.parse.unquote(self.path.split("/v1/sessions/")[1].rsplit("/summary", 1)[0])
+    def do_GET(self):
+        sid = self._sid()
+        if sid in store:
+            body = json.dumps({"sessionId": sid, **store[sid]}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+        else:
+            self.send_response(404); self.end_headers()
+    def do_POST(self):
+        sid = self._sid(); n = int(self.headers["Content-Length"])
+        store[sid] = json.loads(self.rfile.read(n))
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"sid": sid, "auth": self.headers.get("Authorization")}, ensure_ascii=False) + "\n")
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b"{}")
+s = HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1], "w").write(str(s.server_port))
+s.serve_forever()
+PY
+python3 "$TMP/server.py" "$TMP/port" "$TMP/posts.jsonl" & SERVER_PID=$!
+for _ in $(seq 50); do [ -s "$TMP/port" ] && break; sleep 0.1; done
+URL="http://127.0.0.1:$(cat "$TMP/port")"
+
+cat > "$TMP/claude" <<'SH'
+#!/usr/bin/env bash
+n=$(( $(ls "$PROMPTS" 2>/dev/null | wc -l) + 1 ))
+for a in "$@"; do last="$a"; done
+printf '%s' "$last" > "$PROMPTS/$n.txt"
+printf '{"type":"result","result":"","structured_output":{"headline":"요약 %s","status":"in_progress","done":["한 일 %s"]}}' "$n" "$n"
+SH
+chmod +x "$TMP/claude"
+mkdir -p "$TMP/prompts"
+export PROMPTS="$TMP/prompts"
+summ() { TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" summarize-segments claude-code "$TMP/claude" "$T" "$R" "$URL" s1 "$1"; }
+
+summ '["feat/auth-165-token"]'
+check "165 요약 → s1@feat:auth-165-token 세션으로 보냄" "$(tail -1 "$TMP/posts.jsonl" | field '1 if d["sid"]=="s1@feat:auth-165-token" and d["auth"]=="Bearer tai_m_test" else 0')"
+check "165 요약엔 165 대화만" "$(grep -q '토큰 재발급 만들어' "$PROMPTS/1.txt" && ! grep -q '로그인 화면' "$PROMPTS/1.txt" && ! grep -q '이전 요약' "$PROMPTS/1.txt" && echo 1)"
+summ '["main"]'
+check "main 요약 → 원래 세션 ID로 보냄" "$(tail -1 "$TMP/posts.jsonl" | field '1 if d["sid"]=="s1" else 0')"
+check "main 요약엔 main 두 구간(처음·돌아온 뒤)만" "$(grep -q '로그인 화면' "$PROMPTS/2.txt" && grep -q '로그인 문구' "$PROMPTS/2.txt" && ! grep -q '토큰 재발급 만들어' "$PROMPTS/2.txt" && echo 1)"
+summ '["main"]'
+check "새 대화 없으면 다시 요약 안 함" "$([ ! -f "$PROMPTS/3.txt" ] && echo 1)"
+
+git -C "$R" checkout -q feat/auth-165-token
+OUT="$(parse PostToolUse ',"tool_name":"Bash","tool_input":{"command":"git checkout feat/auth-165-token"}')"
+say "만료 알림도 추가" "만료 알림을 추가했습니다."
+OUT="$(parse Stop)"
+check "다시 온 165는 같은 세션 ID" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d["sessionId"]=="s1@feat:auth-165-token" else 0')"
+summ '["feat/auth-165-token"]'
+check "이어 붙이기: 이전 요약 + 새 구간만" "$(grep -q '이전 요약' "$PROMPTS/3.txt" && grep -q '요약 1' "$PROMPTS/3.txt" && grep -q '만료 알림' "$PROMPTS/3.txt" && ! grep -q '토큰 재발급 만들어' "$PROMPTS/3.txt" && echo 1)"
+check "합친 요약도 같은 165 세션으로" "$(tail -1 "$TMP/posts.jsonl" | field '1 if d["sid"]=="s1@feat:auth-165-token" else 0')"
+
+say "테스트 추가" "테스트를 추가했습니다."
+TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" summarize-segments claude-code "$TMP/claude" "$T" "$R" "http://127.0.0.1:9" s1 '["feat/auth-165-token"]'
+summ '["feat/auth-165-token"]'
+N=$(ls "$PROMPTS" | wc -l | tr -d ' ')
+check "보내기 실패한 구간은 다음 요약에 다시 들어감" "$(grep -q '테스트 추가' "$PROMPTS/$N.txt" && echo 1)"
+
+check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
+
+exit $FAIL
