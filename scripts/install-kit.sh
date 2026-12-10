@@ -140,6 +140,7 @@ IGNORES=".teamai/key
 .teamai/rules-state.json
 .teamai/arch-state/
 .teamai/agy-prompt/
+.teamai/agy-notice/
 .teamai/backup-*/
 .teamai/hooks/__pycache__/
 .claude/settings.local.json"
