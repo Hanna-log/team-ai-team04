@@ -110,6 +110,7 @@ public class SessionService {
 		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
 	}
 
+	/** 내 세션의 지금 요약(팀원이 고친 내용 포함). 훅이 새 구간을 이전 요약과 합칠 때 읽는다. 세션 주인의 개인 키로만. */
 	@Transactional(readOnly = true)
 	public SessionViews.Item summaryOf(Caller caller, String sessionId) {
 		caller.requireMemberKey();
@@ -156,6 +157,10 @@ public class SessionService {
 		}
 	}
 
+	/**
+	 * 웹에서 내 세션 요약을 고친다. 세션 주인의 개인 키로만. 고치기 전·후를 편집 이력에 남기고 감사 기록에도 남긴다.
+	 * 정해진 칸을 보내면 칸에서 글을 다시 만든다. 다음 자동 요약은 고친 요약을 이전 요약으로 받아 이어 붙인다.
+	 */
 	@Transactional
 	public SessionViews.Item editSummary(Caller caller, UUID sessionPk, String summary, StructuredSummary structured) {
 		caller.requireMemberKey();
@@ -179,6 +184,7 @@ public class SessionService {
 		return toItems(session.getTeamId(), List.of(session)).getFirst();
 	}
 
+	/** 요약 편집 이력(최근 것 먼저). 같은 팀의 팀 키·팀원 키 모두 볼 수 있다. */
 	public List<SessionViews.SummaryEdit> summaryEdits(Caller caller, UUID sessionPk) {
 		AgentSession session = sessions.findById(sessionPk)
 			.orElseThrow(() -> ApiException.notFound("세션을 찾을 수 없습니다."));
@@ -194,6 +200,7 @@ public class SessionService {
 			.toList();
 	}
 
+	/** 지운 카드에 붙어 있던 세션을 떼어 낸다(세션 기록은 남긴다). board 모듈의 카드 삭제 트랜잭션 안에서만 부른다. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void unlinkCard(UUID teamId, UUID cardId) {
 		sessions.unlinkCard(teamId, cardId);

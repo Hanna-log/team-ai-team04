@@ -52,6 +52,7 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, UUID
 
 	List<AgentSession> findByTeamIdAndCardIdInOrderByLastEventAtDesc(UUID teamId, Collection<UUID> cardIds);
 
+	/** 지운 카드에서 세션을 떼어 낸다. 카드를 지우기 전에 바로 DB에 반영한다. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = "update agent_session set card_id = null where team_id = :teamId and card_id = :cardId",
 			nativeQuery = true)

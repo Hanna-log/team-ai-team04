@@ -64,7 +64,9 @@ public class AuditLog {
 		/** 같은 곳에서 틀린 키가 여러 번 와서 잠시 막음 */
 		LOGIN_LOCKED,
 		TEAM_EXPORTED, TEAM_DELETION_SCHEDULED, TEAM_RESTORED, PROMPT_RETENTION_CHANGED,
+		/** 작업 카드 지움(댓글·활동·리뷰도 같이, 세션은 남기고 연결만 풂) */
 		CARD_DELETED,
+		/** 팀원이 자기 세션 요약을 고침(고치기 전·후는 요약 편집 이력에) */
 		SUMMARY_EDITED
 
 	}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Stop / SessionEnd 시 백그라운드로 실행되어 팀원 본인의 claude -p로 짧은 한국어 요약을 만들고
-# POST /v1/sessions/{sessionId}/summary 로 전송한다.
+# 요약할 때가 되면(브랜치를 옮김·세션 끝·답변 끝에 30분 지남) 백그라운드로 실행되어 팀원 본인의 AI로 짧은 한국어 요약을 만들고
+# POST /v1/sessions/{sessionId}/summary 로 전송한다. TEAMAI_SEG_JOBS(브랜치 목록 JSON)가 있으면 브랜치마다
+# 아직 요약하지 않은 구간을 이전 요약과 합쳐 <세션ID>@<브랜치> 세션으로 보낸다.
 
 set -u
 

@@ -414,6 +414,11 @@ public class BoardService {
 		return new ApiException(HttpStatus.CONFLICT, message);
 	}
 
+	/**
+	 * 카드를 지운다. 댓글·활동·PR 리뷰·겹침 기록도 같이 지우고, 이 카드에 붙은 AI 세션은 남기되 연결만 푼다. 팀 키나 그 팀
+	 * 팀원의 개인 키로만(연동 키는 안 됨). 감사 기록에 번호와 제목을 남긴다. GitHub 이슈에서 만든 카드는 이슈가 열린 채로
+	 * 바뀌면 다시 만들어질 수 있어 이슈를 닫는 쪽이 낫다.
+	 */
 	@Transactional
 	public void delete(Caller caller, UUID cardId) {
 		if (!caller.isMember() && caller.kind() != Caller.Kind.TEAM) {
