@@ -90,6 +90,13 @@ class BoardController {
 		return threads.write(teams.resolve(auth), cardId, request.body());
 	}
 
+	@DeleteMapping("/api/cards/{cardId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void deleteCard(@PathVariable UUID cardId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		board.delete(teams.resolve(auth), cardId);
+	}
+
 	/** 댓글 고치기. 쓴 사람의 개인 키만. */
 	@PatchMapping("/api/comments/{commentId}")
 	CardThread.Comment editComment(@PathVariable UUID commentId, @Valid @RequestBody CommentRequest request,

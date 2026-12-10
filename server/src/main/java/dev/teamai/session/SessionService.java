@@ -28,10 +28,14 @@ import dev.teamai.session.internal.AgentSession;
 import dev.teamai.session.internal.AgentSessionRepository;
 import dev.teamai.session.internal.HumanWorkRepository;
 import dev.teamai.session.internal.SessionFile;
+import dev.teamai.session.internal.SessionSummaryEdit;
+import dev.teamai.session.internal.SessionSummaryEditRepository;
 import dev.teamai.session.internal.SessionTestRun;
+import dev.teamai.team.AuditLog;
 import dev.teamai.team.Caller;
 import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
+import tools.jackson.databind.json.JsonMapper;
 
 /** session 모듈의 공개 API: 세션 목록·상세 조회와 요약 저장. */
 @Service
@@ -58,8 +62,17 @@ public class SessionService {
 
 	private final dev.teamai.session.internal.HumanEditingRepository humanEditing;
 
+	private final SessionSummaryEditRepository summaryEdits;
+
+	private final AuditLog audit;
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
 	SessionService(AgentSessionRepository sessions, TeamService teams, EventService events, Optional<Clock> clock,
-			HumanWorkRepository humanWork, dev.teamai.session.internal.HumanEditingRepository humanEditing) {
+			HumanWorkRepository humanWork, dev.teamai.session.internal.HumanEditingRepository humanEditing,
+			SessionSummaryEditRepository summaryEdits, AuditLog audit) {
+		this.summaryEdits = summaryEdits;
+		this.audit = audit;
 		this.humanWork = humanWork;
 		this.humanEditing = humanEditing;
 		this.sessions = sessions;
@@ -97,6 +110,14 @@ public class SessionService {
 		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
 	}
 
+	@Transactional(readOnly = true)
+	public SessionViews.Item summaryOf(Caller caller, String sessionId) {
+		caller.requireMemberKey();
+		AgentSession session = sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId)
+			.orElseThrow(() -> ApiException.notFound("내 키로 기록된 세션이 아닙니다."));
+		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
 	/** 세션 요약 저장. 세션 주인의 개인 키로만 쓸 수 있다. */
 	@Transactional
 	public SessionViews.Item saveSummary(Caller caller, String sessionId, String summary) {
@@ -112,6 +133,11 @@ public class SessionService {
 		caller.requireMemberKey();
 		AgentSession session = sessions.findByMemberIdAndSessionId(caller.memberId(), sessionId)
 			.orElseThrow(() -> ApiException.notFound("내 키로 기록된 세션이 아닙니다."));
+		applySummary(session, summary, structured);
+		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
+	private void applySummary(AgentSession session, String summary, StructuredSummary structured) {
 		StructuredSummary fields = StructuredSummary.sanitize(structured);
 		String cleaned = summary == null ? null : summary.strip();
 		if ((cleaned == null || cleaned.isEmpty()) && fields != null) {
@@ -128,7 +154,57 @@ public class SessionService {
 			session.updateSummary(text, fields.headline(), fields.status(), join(fields.done()),
 					join(fields.decisions()), join(fields.headsUp()), join(fields.remaining()), clock.instant());
 		}
+	}
+
+	@Transactional
+	public SessionViews.Item editSummary(Caller caller, UUID sessionPk, String summary, StructuredSummary structured) {
+		caller.requireMemberKey();
+		AgentSession session = sessions.findById(sessionPk)
+			.orElseThrow(() -> ApiException.notFound("세션을 찾을 수 없습니다."));
+		caller.requireTeam(session.getTeamId());
+		if (!caller.isMember(session.getMemberId())) {
+			throw ApiException.forbidden("내 세션 요약만 고칠 수 있습니다.");
+		}
+		if (session.getCommitHash() != null) {
+			throw ApiException.badRequest("직접 작업 커밋은 요약 대신 커밋 메시지라 고칠 수 없습니다.");
+		}
+		String before = session.getSummary() == null ? null : snapshotJson(session);
+		applySummary(session, summary, structured);
+		Instant now = clock.instant();
+		session.markSummaryEdited(now);
+		summaryEdits.save(new SessionSummaryEdit(session.getTeamId(), session.getId(), caller.memberId(), now, before,
+				snapshotJson(session)));
+		audit.record(caller, AuditLog.Action.SUMMARY_EDITED, SecretMasker.maskAndTruncate(session.getSessionId(), 200),
+				null);
 		return toItems(session.getTeamId(), List.of(session)).getFirst();
+	}
+
+	public List<SessionViews.SummaryEdit> summaryEdits(Caller caller, UUID sessionPk) {
+		AgentSession session = sessions.findById(sessionPk)
+			.orElseThrow(() -> ApiException.notFound("세션을 찾을 수 없습니다."));
+		caller.requireTeam(session.getTeamId());
+		Map<UUID, String> names = teams.members(session.getTeamId())
+			.stream()
+			.collect(Collectors.toMap(MemberInfo::id, MemberInfo::name, (a, b) -> a));
+		return summaryEdits.findBySessionPkOrderByEditedAtDesc(sessionPk)
+			.stream()
+			.map(e -> new SessionViews.SummaryEdit(e.getId(), e.getEditedAt(), e.getMemberId(),
+					names.getOrDefault(e.getMemberId(), "(알 수 없음)"), snapshot(e.getBeforeJson()),
+					snapshot(e.getAfterJson())))
+			.toList();
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void unlinkCard(UUID teamId, UUID cardId) {
+		sessions.unlinkCard(teamId, cardId);
+	}
+
+	private static String snapshotJson(AgentSession s) {
+		return JSON.writeValueAsString(new SessionViews.SummarySnapshot(s.getSummary(), structured(s)));
+	}
+
+	private static SessionViews.SummarySnapshot snapshot(String json) {
+		return json == null ? null : JSON.readValue(json, SessionViews.SummarySnapshot.class);
 	}
 
 	private static String join(List<String> items) {

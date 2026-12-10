@@ -64,4 +64,11 @@ public final class SessionViews {
 			List<EventView> events) {
 	}
 
+	public record SummarySnapshot(String summary, StructuredSummary structured) {
+	}
+
+	public record SummaryEdit(UUID id, Instant editedAt, UUID memberId, String memberName, SummarySnapshot before,
+			SummarySnapshot after) {
+	}
+
 }
