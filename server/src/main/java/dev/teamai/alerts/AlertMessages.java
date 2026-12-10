@@ -61,6 +61,15 @@ final class AlertMessages {
 				+ " 카드 댓글에서 불렀어요.\n> " + quote, link);
 	}
 
+	/** 카드 댓글 {@code @전체}: 팀 채널에 한 번, 쓴 사람을 뺀 팀원을 모두 부른다. */
+	static String mentionAll(List<Person> targets, String authorName, int cardNumber, String cardTitle,
+			String excerpt, String link) {
+		String calls = targets.stream().map(Person::call).collect(Collectors.joining(", "));
+		String quote = excerpt == null ? "" : excerpt.replace('`', '\'').replace("@", "@​");
+		return withLink("📢 " + calls + " " + subject(authorName) + " #" + cardNumber + " " + cardTitle
+				+ " 카드 댓글에서 팀 전체를 불렀어요.\n> " + quote, link);
+	}
+
 	static String files(List<String> files) {
 		String shown = files.stream().limit(MAX_FILES).map(f -> "`" + f.replace('`', '\'') + "`").collect(Collectors.joining(", "));
 		return files.size() > MAX_FILES ? shown + " 외 " + (files.size() - MAX_FILES) + "개" : shown;

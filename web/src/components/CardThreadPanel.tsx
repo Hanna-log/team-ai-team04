@@ -33,7 +33,11 @@ const STATUS_LABEL: Record<CardStatusApi, string> = {
 const TEXTAREA_CLASS =
   'min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30';
 
-/** 댓글 본문: 줄바꿈은 그대로, `#3`은 그 카드 링크, `@이름`은 강조. 글자만 다룬다(HTML 해석 없음). */
+/** 팀 전체 부르기(`@전체`, `@everyone`). 서버와 같게 바로 뒤에 글자가 붙으면(@전체회의) 아니다. */
+export const EVERYONE_NAME = '전체';
+const EVERYONE_RE = /^(전체|everyone)(?![\p{L}\p{N}_])/iu;
+
+/** 댓글 본문: 줄바꿈은 그대로, `#3`은 그 카드 링크, `@이름`·`@전체`는 강조. 글자만 다룬다(HTML 해석 없음). */
 export function CommentBody({ body, memberNames }: { body: string; memberNames: string[] }) {
   const names = [...memberNames].filter(Boolean).sort((a, b) => b.length - a.length);
   const parts: ReactNode[] = [];
@@ -53,7 +57,7 @@ export function CommentBody({ body, memberNames }: { body: string; memberNames: 
       continue;
     }
     const rest = body.slice(m.index + 1);
-    const name = names.find((n) => rest.startsWith(n));
+    const name = names.find((n) => rest.startsWith(n)) ?? EVERYONE_RE.exec(rest)?.[0];
     if (!name) continue;
     parts.push(body.slice(last, m.index));
     parts.push(
@@ -88,7 +92,14 @@ function CommentEditor({ initial = '', members, label, submitLabel, busy, onSubm
   const [text, setText] = useState(initial);
   const [query, setQuery] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const candidates = query === null ? [] : members.filter((m) => m.name.startsWith(query)).slice(0, 6);
+  // 팀원 이름 + 맨 끝에 `@전체`(팀 채널로 한 번에 알림). 이름은 1:1 메시지로 간다.
+  const candidates =
+    query === null
+      ? []
+      : [
+          ...members.filter((m) => m.name.startsWith(query)).slice(0, 6),
+          ...(EVERYONE_NAME.startsWith(query) ? [{ id: '__everyone', name: EVERYONE_NAME }] : []),
+        ];
 
   function update(value: string, cursor: number) {
     setText(value);
@@ -124,7 +135,7 @@ function CommentEditor({ initial = '', members, label, submitLabel, busy, onSubm
         aria-label={label}
         value={text}
         maxLength={MAX_COMMENT_LENGTH}
-        placeholder="작업 얘기를 남겨요. @이름으로 부르고 #번호로 카드를 이어요."
+        placeholder="작업 얘기를 남겨요. @이름은 그 사람에게만, @전체는 팀 채널로 알리고 #번호로 카드를 이어요."
         className={TEXTAREA_CLASS}
         onChange={(e) => update(e.target.value, e.target.selectionStart)}
         onKeyDown={(e) => {
@@ -149,6 +160,7 @@ function CommentEditor({ initial = '', members, label, submitLabel, busy, onSubm
                 onClick={() => pick(m.name)}
               >
                 @{m.name}
+                {m.id === '__everyone' && <span className="ml-1 text-xs text-muted-foreground">팀 채널</span>}
               </button>
             </li>
           ))}
