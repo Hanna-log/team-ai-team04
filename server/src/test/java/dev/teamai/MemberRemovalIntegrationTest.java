@@ -60,7 +60,7 @@ class MemberRemovalIntegrationTest {
 		call(HttpMethod.POST, "/api/cards/" + card.get("id") + "/comments", key, Map.of("body", "남길 댓글"));
 		assertThat(workingNowMembers(team)).contains(yejun.id().toString());
 
-		// 기록 키·연동 키로는 못 내보낸다.
+		// 개인 키·연동 키로는 못 내보낸다.
 		assertThat(call(HttpMethod.DELETE, member(team, yejun), seoKey, null).status()).isEqualTo(403);
 		String integration = (String) call(HttpMethod.POST, "/api/teams/" + team.id() + "/integration-key",
 				team.teamKey(), null).body().get("key");

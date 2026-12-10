@@ -8,9 +8,9 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 
 /** 감사 기록 종류 표시 이름(서버 `AuditLog.Action` 순서). */
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
-  KEY_ISSUED: '기록 키 발급',
-  KEY_REISSUED: '기록 키 재발급',
-  KEY_REVOKED: '기록 키 폐기',
+  KEY_ISSUED: '개인 키 발급',
+  KEY_REISSUED: '개인 키 재발급',
+  KEY_REVOKED: '개인 키 폐기',
   KEY_FILE_DOWNLOADED: '키 파일 받음',
   TEAM_KEY_REISSUED: '팀 키 재발급',
   MEMBER_ADDED: '팀원 추가',

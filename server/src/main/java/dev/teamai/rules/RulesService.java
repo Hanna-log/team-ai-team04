@@ -108,7 +108,7 @@ public class RulesService {
 	public RuleViews.Approval approve(Caller caller, UUID teamId, UUID versionId) {
 		caller.requireTeam(teamId);
 		if (!caller.isMember()) {
-			throw ApiException.forbidden("승인은 팀원 한 명의 확인이 필요해 기록 키로만 할 수 있습니다.");
+			throw ApiException.forbidden("승인은 팀원 한 명의 확인이 필요해 개인 키로만 할 수 있습니다.");
 		}
 		RuleVersion v = versions.findById(versionId)
 			.filter(x -> x.getTeamId().equals(teamId))

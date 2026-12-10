@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 로컬 git 훅(post-commit·post-checkout·post-merge)에서 불린다. 그 시점의 바뀐 파일(작업 트리 + 마지막 커밋)을
 # 사람 작업(HumanWork)으로 send.sh에 넘긴다. git을 막거나 느리게 하지 않도록 뒤에서 보내고 바로 끝난다.
-# 서버가 꺼져 있으면 send.sh가 outbox에 쌓고, 기록 키가 없으면 조용히 끝난다.
+# 서버가 꺼져 있으면 send.sh가 outbox에 쌓고, 개인 키가 없으면 조용히 끝난다.
 set -u
 
 HOOK_NAME="${1:-}"

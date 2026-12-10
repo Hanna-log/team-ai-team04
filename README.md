@@ -118,7 +118,7 @@ PostgreSQL `pg_trgm` 기반 부분 일치와 파일·팀원·기간·종류 필�
 | **모듈 경계** | `dev.teamai.*` 패키지를 Spring Modulith + ArchUnit으로 강제 검증 (`./gradlew build`) | [ADR 0005](docs/adr/0005-spring-modulith-archunit.md) |
 | **비차단 훅 & 아웃박스** | 훅은 `curl -m 3`으로 전송하고 항상 종료 코드 `0`을 반환, 서버 미응답 시 `.teamai/outbox.jsonl`에 적재 후 일괄 재전송 | [ADR 0001](docs/adr/0001-hooks-curl-server.md) |
 | **로컬 요약 생성** | 서버가 외부 LLM 키를 보유하지 않고 팀원 본인의 에이전트(`claude -p`, `codex exec`, `agy -p`)로 세션 요약 생성 | [ADR 0004](docs/adr/0004-summaries-by-member-agent.md) |
-| **인증 및 웹 세션** | 팀 키(`tai_t_`)·기록 키(`tai_m_`)·연동 키(`tai_i_`)·수집 키(`tai_o_`)는 SHA-256 해시만 저장, 웹은 `__Host-teamai_session` httpOnly 쿠키 사용 | [ADR 0006](docs/adr/0006-bearer-keys-without-login.md) · [ADR 0013](docs/adr/0013-web-session-cookie.md) · [ADR 0014](docs/adr/0014-integration-key.md) |
+| **인증 및 웹 세션** | 팀 키(`tai_t_`)·개인 키(`tai_m_`)·연동 키(`tai_i_`)·수집 키(`tai_o_`)는 SHA-256 해시만 저장, 웹은 `__Host-teamai_session` httpOnly 쿠키 사용 | [ADR 0006](docs/adr/0006-bearer-keys-without-login.md) · [ADR 0013](docs/adr/0013-web-session-cookie.md) · [ADR 0014](docs/adr/0014-integration-key.md) |
 | **통합 검색** | PostgreSQL `pg_trgm` GIN 인덱스로 세션·직접 작업·카드·대화·리뷰·인수인계·원문 부분 일치 검색 | [ADR 0017](docs/adr/0017-record-search-pg-trgm.md) |
 | **데이터 보관 & 내보내기** | 원문 보존 기간 설정, 팀 데이터 일괄 zip 내보내기, 30일 유예 기간 후 팀 완전 삭제, AES-256 `gpg` 백업 | [ADR 0018](docs/adr/0018-team-data-export-and-deletion.md) |
 | **배포 & 멀티 사이트** | Docker Compose + Caddy 자동 HTTPS(도메인·IP 인증서), 선택적 서브도메인 사이트 마운트 | [ADR 0012](docs/adr/0012-compose-caddy-deploy.md) · [ADR 0019](docs/adr/0019-caddy-optional-sites.md) |
@@ -166,7 +166,7 @@ bash .teamai/run.sh
 bash .teamai/setup.sh --check
 ```
 
-기록 키로 접속한 웹 **설정 → 팀·키 관리**의 **AI별 작업 모델**에서 이 프로젝트에만 쓸 Claude Code·Codex·Antigravity(명령으로 시작 시 작업에도, 그 밖은 요약만) 모델을 고를 수 있습니다(비워 두면 각자 기본값). 자세한 내용은 [AI별 작업 모델 안내](docs/guide/features/18-agent-models.md)를 참고하세요.
+개인 키로 접속한 웹 **설정 → 팀·키 관리**의 **AI별 작업 모델**에서 이 프로젝트에만 쓸 Claude Code·Codex·Antigravity(명령으로 시작 시 작업에도, 그 밖은 요약만) 모델을 고를 수 있습니다(비워 두면 각자 기본값). 자세한 내용은 [AI별 작업 모델 안내](docs/guide/features/18-agent-models.md)를 참고하세요.
 
 ### 3) 운영 배포 (Docker Compose + Caddy)
 

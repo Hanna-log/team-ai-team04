@@ -68,7 +68,7 @@ class BoardIntegrationTest {
 				unlinkedSessionId, Instant.now().minusSeconds(30), null, null, null, null, "startup", null, null, null),
 				Map.class);
 
-		// 서준(기록 키)이 설명·담당자·마감일·파일 범위를 넣어 카드를 만든다.
+		// 서준(개인 키)이 설명·담당자·마감일·파일 범위를 넣어 카드를 만든다.
 		CardView created = post("/api/teams/" + team.id() + "/cards", seojunKey,
 				Map.of("title", "로그인 API 고치기", "description", "토큰 만료 시 401 응답을 정리한다.", "assigneeId", jimin.id(),
 						"dueDate", "2026-12-01", "fileScope",
@@ -83,7 +83,7 @@ class BoardIntegrationTest {
 		assertThat(created.assignee().session()).isNull();
 		assertThat(created.sessions()).isEmpty();
 
-		// 단건 조회(SessionStart 훅이 호출하는 API)도 같은 팀 기록 키로 읽힌다.
+		// 단건 조회(SessionStart 훅이 호출하는 API)도 같은 팀 개인 키로 읽힌다.
 		CardView single = getCard(created.id(), jiminKey);
 		assertThat(single.title()).isEqualTo("로그인 API 고치기");
 		assertThat(single.description()).isEqualTo("토큰 만료 시 401 응답을 정리한다.");

@@ -386,7 +386,7 @@ export const api = {
   getHome(teamId: string, key: string): Promise<HomeView> {
     return request<HomeView>(`/api/teams/${teamId}/home`, { method: 'GET' }, key);
   },
-  /** '나에게 온 것' 한 줄을 처리함(기록 키만). */
+  /** '나에게 온 것' 한 줄을 처리함(개인 키만). */
   markInboxDone(teamId: string, itemKey: string, memberKey: string): Promise<null> {
     return request<null>(`/api/teams/${teamId}/home/done`, { method: 'POST', body: JSON.stringify({ key: itemKey }) }, memberKey);
   },
@@ -394,7 +394,7 @@ export const api = {
   undoInboxDone(teamId: string, itemKey: string, memberKey: string): Promise<null> {
     return request<null>(`/api/teams/${teamId}/home/done/undo`, { method: 'POST', body: JSON.stringify({ key: itemKey }) }, memberKey);
   },
-  /** 겹침 '알고 진행': 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다(기록 키만). `undoIds`는 되돌리기에 쓴다. */
+  /** 겹침 '알고 진행': 카드 활동 기록에 '겹침 경고 뒤 계속 고침'을 남긴다(개인 키만). `undoIds`는 되돌리기에 쓴다. */
   continueOverlap(teamId: string, path: string, memberKey: string): Promise<{ recorded: number; undoIds?: string[] }> {
     return request(`/api/teams/${teamId}/home/overlaps/continue`, { method: 'POST', body: JSON.stringify({ path }) }, memberKey);
   },

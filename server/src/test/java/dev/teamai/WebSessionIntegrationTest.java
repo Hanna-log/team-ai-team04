@@ -106,7 +106,7 @@ class WebSessionIntegrationTest {
 		assertThat(cookie).doesNotContain(memberKey);
 
 		assertThat(cookieCall(HttpMethod.GET, "/api/me", cookie, null, null).status()).isEqualTo(200);
-		// 기록 키 세션은 그 팀원 권한: 댓글 쓰기 되고, 팀 키 일(팀원 추가)은 403.
+		// 개인 키 세션은 그 팀원 권한: 댓글 쓰기 되고, 팀 키 일(팀원 추가)은 403.
 		Map<?, ?> card = bearer(HttpMethod.POST, "/api/teams/" + team.id() + "/cards", team.teamKey(),
 				Map.of("title", "쿠키 카드"), Map.class);
 		assertThat(cookieCall(HttpMethod.POST, "/api/cards/" + card.get("id") + "/comments", cookie, origin,

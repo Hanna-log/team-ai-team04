@@ -47,7 +47,7 @@ class MemberAgentIntegrationTest {
 		String memberKey = (String) call(HttpMethod.POST, "/api/teams/" + team.id() + "/members/" + yejun.get("id") + "/keys",
 				team.teamKey(), null).body().get("key");
 
-		// 기록 키로는 못 바꾸고, 모르는 값은 400
+		// 개인 키로는 못 바꾸고, 모르는 값은 400
 		assertThat(call(HttpMethod.PUT, path, memberKey, Map.of("agent", "none")).status()).isEqualTo(403);
 		assertThat(call(HttpMethod.PUT, path, team.teamKey(), Map.of("agent", "cursor")).status()).isEqualTo(400);
 

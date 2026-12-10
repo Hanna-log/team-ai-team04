@@ -414,7 +414,7 @@ function CommentItem({ comment, members, candidates, canWrite, busy, onEdit, onD
 interface CardThreadPanelProps {
   cardId: string;
   accessKey: string;
-  /** 기록 키로 들어왔으면 true. 팀 키는 읽기만 한다. */
+  /** 개인 키로 들어왔으면 true. 팀 키는 읽기만 한다. */
   canWrite: boolean;
   /** 나간 팀원까지(지난 댓글의 이름 강조·'나간 팀원' 표시용) */
   members: MemberInfo[];
@@ -518,7 +518,7 @@ export function CardThreadPanel({
               onSubmit={(body) => run(() => api.writeComment(cardId, body, accessKey))}
             />
           ) : (
-            <p className="text-muted-foreground">댓글은 팀원이 자기 기록 키로 들어와서 써요. 팀 키는 읽기만 해요.</p>
+            <p className="text-muted-foreground">댓글은 팀원이 자기 개인 키로 들어와서 써요. 팀 키는 읽기만 해요.</p>
           )}
         </div>
       )}

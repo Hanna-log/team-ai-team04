@@ -25,7 +25,7 @@ k6 기준선([`docs/perf/baseline-2026-11-24.md`](../../perf/baseline-2026-11-24
 - [x] 키별(600/분)·IP별(3,000/분) 요청 수 상한, 넘으면 429와 `Retry-After` (서버 통합 테스트)
 - [x] 같은 IP에서 틀린 키 10번/1분 → 10분 막기, 시간이 지나면 풀림, 기록에 키 값 없음 (서버 통합 테스트)
 - [x] 팀 두 개 교차 점검: 다른 팀 키로 조회·쓰기·카드·댓글·알림 설정·지금 작업 중·인수인계·다이제스트 API가 모두 403/404 (서버 통합 테스트), `docs/agents/testing.md`에 새 API 추가 규칙 한 줄
-- [x] 기록 키·팀 키 재발급 뒤 옛 키 401 (팀 키 재발급 API와 팀·키 관리 화면 버튼 추가)
+- [x] 개인 키·팀 키 재발급 뒤 옛 키 401 (팀 키 재발급 API와 팀·키 관리 화면 버튼 추가)
 - [x] 훅이 429를 받으면 아웃박스에 쌓임 (훅 테스트)
 - [x] `templates/github/` Action `uses:` 커밋 SHA 고정(버전 주석), 최소 `permissions:`, `pull_request_target` 없음 (템플릿 테스트)
 - [x] `.github/dependabot.yml`(gradle·npm·github-actions 주 1회), CodeQL 워크플로(java·javascript-typescript, SHA 고정), 키트 `.gitignore`가 `.teamai/key`·`.teamai/local.json`을 빼는지 테스트

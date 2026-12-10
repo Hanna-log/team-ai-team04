@@ -19,7 +19,7 @@ import dev.teamai.team.MemberInfo;
 import dev.teamai.team.TeamService;
 
 /**
- * 기록 검색(search/01). 같은 팀의 팀 키와 기록 키가 읽는다. 원문은 서버에 저장된 것(= 원문 공유를 켜고 보낸 것)만 찾는다. 쿼리 수는 결과 수와
+ * 기록 검색(search/01). 같은 팀의 팀 키와 개인 키가 읽는다. 원문은 서버에 저장된 것(= 원문 공유를 켜고 보낸 것)만 찾는다. 쿼리 수는 결과 수와
  * 상관없이 세 번(기록·팀원·바뀐 파일)이다.
  */
 @Service
@@ -48,7 +48,7 @@ public class SearchService {
 	public SearchView search(Caller caller, UUID teamId, SearchQuery q) {
 		caller.requireTeam(teamId);
 		if (caller.isIntegration()) {
-			throw ApiException.forbidden("기록 검색은 팀 키나 기록 키로만 할 수 있습니다.");
+			throw ApiException.forbidden("기록 검색은 팀 키나 개인 키로만 할 수 있습니다.");
 		}
 		List<SearchSql.Row> rows = sql.find(teamId, q, q.limit() + 1);
 		boolean more = rows.size() > q.limit();
