@@ -56,10 +56,20 @@ class CardDeleteAndSummaryEditIntegrationTest {
 				null, null, "startup", null, null, null, card.id().toString()));
 		post("/v1/sessions/" + sid + "/summary", jiminKey, Map.of("summary", "로그인 고침"), Map.class);
 
-		// 만든 사람이 아닌 팀원은 못 지운다.
+		// 만든 사람이 아닌 팀원은 못 고치고 못 지운다.
 		MemberInfo seo = member(team, "서연");
 		String seoKey = issueKey(team, seo);
 		assertThat(card.createdBy()).isEqualTo(jimin.id());
+		assertThatThrownBy(() -> patch("/api/cards/" + card.id(), seoKey, Map.of("title", "남이 고침"), CardView.class))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+		assertThatThrownBy(() -> patch("/api/cards/" + card.id(), jiminKey, Map.of("title", "  "), CardView.class))
+			.isInstanceOf(HttpClientErrorException.BadRequest.class);
+		CardView renamed = patch("/api/cards/" + card.id(), jiminKey,
+				Map.of("title", " 고친 제목 ", "description", "고친 설명"), CardView.class);
+		assertThat(renamed.title()).isEqualTo("고친 제목");
+		assertThat(renamed.description()).isEqualTo("고친 설명");
+		CardView cleared = patch("/api/cards/" + card.id(), jiminKey, Map.of("title", "잘못 만든 카드"), CardView.class);
+		assertThat(cleared.description()).isNull();
 		assertThatThrownBy(() -> delete("/api/cards/" + card.id(), seoKey))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
 
@@ -86,6 +96,8 @@ class CardDeleteAndSummaryEditIntegrationTest {
 		CardView byTeam = post("/api/teams/" + team.id() + "/cards", team.teamKey(), Map.of("title", "팀 키 카드"),
 				CardView.class);
 		assertThat(byTeam.createdBy()).isNull();
+		assertThat(patch("/api/cards/" + byTeam.id(), team.teamKey(), Map.of("title", "팀 키로 고침"), CardView.class)
+			.title()).isEqualTo("팀 키로 고침");
 		assertThatThrownBy(() -> delete("/api/cards/" + byTeam.id(), jiminKey))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);
 		delete("/api/cards/" + byTeam.id(), team.teamKey());

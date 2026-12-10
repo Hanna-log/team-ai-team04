@@ -33,7 +33,7 @@ describe('계획판', () => {
     localStorage.clear();
   });
 
-  it('내가 만든 카드만 지우기 단추가 있고, 지우면 한 번 더 묻고, 확인하면 DELETE를 보내 계획판에서 뺀다. 내 세션 요약만 고치기 단추가 보인다', async () => {
+  it('내가 만든 카드만 고치기·지우기 단추가 있고, 지우면 한 번 더 묻고, 확인하면 DELETE를 보내 계획판에서 뺀다. 내 세션 요약만 고치기 단추가 보인다', async () => {
     const session = (id: string, memberId: string, memberName: string) => ({
       id, sessionId: id, memberId, memberName, agent: 'claude-code', active: false, summary: '요약',
       lastEventAt: '2026-12-09T00:00:00Z',
@@ -62,6 +62,7 @@ describe('계획판', () => {
     expect(within(article).getAllByRole('button', { name: /요약 고치기/ })).toHaveLength(1);
     const othersArticle = screen.getByRole('article', { name: '서준이 만든 카드' });
     expect(within(othersArticle).queryByRole('button', { name: /카드 지우기/ })).toBeNull();
+    expect(within(othersArticle).queryByRole('button', { name: '카드 고치기' })).toBeNull();
 
     fireEvent.click(within(article).getByRole('button', { name: /카드 지우기/ }));
     const confirm = within(article).getByRole('group', { name: '카드 지우기 확인' });
@@ -70,6 +71,40 @@ describe('계획판', () => {
 
     await waitFor(() => expect(screen.queryByRole('article', { name: '잘못 만든 카드' })).toBeNull());
     expect(fetchMock.mock.calls.some(([u, i]) => String(u) === '/api/cards/c-9' && i?.method === 'DELETE')).toBe(true);
+  });
+
+  it('내가 만든 카드의 제목·설명을 고치면 PATCH를 보내고 고친 값을 보여 준다', async () => {
+    const card = {
+      id: 'c-3', number: 3, teamId: 'team-1', title: '옛 제목', description: '옛 설명',
+      status: 'TODO', assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '',
+      createdBy: 'm-1',
+    } as WorkCard;
+    let sent: unknown = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
+      if (url === '/api/teams/team-1/members') return json([member]);
+      if (url === '/api/teams/team-1/cards') return json([card]);
+      if (url === '/api/cards/c-3' && init?.method === 'PATCH') {
+        sent = JSON.parse(String(init.body));
+        return json({ ...card, title: '새 제목', description: null });
+      }
+      return json([]);
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
+    const article = await screen.findByRole('article', { name: '옛 제목' });
+    fireEvent.click(within(article).getByRole('button', { name: '카드 고치기' }));
+    const form = within(article).getByRole('form', { name: '카드 고치기' });
+    expect((within(form).getByLabelText('설명') as HTMLTextAreaElement).value).toBe('옛 설명');
+    fireEvent.change(within(form).getByLabelText('카드 제목'), { target: { value: ' 새 제목 ' } });
+    fireEvent.change(within(form).getByLabelText('설명'), { target: { value: '  ' } });
+    fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByRole('article', { name: '새 제목' })).toBeTruthy();
+    expect(sent).toEqual({ title: '새 제목', description: null });
+    expect(screen.queryByText('옛 설명')).toBeNull();
   });
 
   it('GitHub 이슈 URL로 찾은 열린 이슈를 기존 카드에 연결하고 연결을 해제한다', async () => {
