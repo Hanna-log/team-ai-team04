@@ -56,6 +56,13 @@ class CardDeleteAndSummaryEditIntegrationTest {
 				null, null, "startup", null, null, null, card.id().toString()));
 		post("/v1/sessions/" + sid + "/summary", jiminKey, Map.of("summary", "로그인 고침"), Map.class);
 
+		// 만든 사람이 아닌 팀원은 못 지운다.
+		MemberInfo seo = member(team, "서연");
+		String seoKey = issueKey(team, seo);
+		assertThat(card.createdBy()).isEqualTo(jimin.id());
+		assertThatThrownBy(() -> delete("/api/cards/" + card.id(), seoKey))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+
 		delete("/api/cards/" + card.id(), jiminKey);
 
 		assertThatThrownBy(() -> get("/api/cards/" + card.id(), jiminKey, CardView.class))
@@ -75,7 +82,15 @@ class CardDeleteAndSummaryEditIntegrationTest {
 			assertThat(a.get("detail")).isEqualTo("잘못 만든 카드");
 		});
 
-		// 팀 키로도 지울 수 있고, 다른 팀 키로는 못 지운다.
+		// 팀 키로 만든 카드는 만든 팀원이 없어 개인 키로는 못 지운다.
+		CardView byTeam = post("/api/teams/" + team.id() + "/cards", team.teamKey(), Map.of("title", "팀 키 카드"),
+				CardView.class);
+		assertThat(byTeam.createdBy()).isNull();
+		assertThatThrownBy(() -> delete("/api/cards/" + byTeam.id(), jiminKey))
+			.isInstanceOf(HttpClientErrorException.Forbidden.class);
+		delete("/api/cards/" + byTeam.id(), team.teamKey());
+
+		// 팀 키로는 남이 만든 카드도 지울 수 있고, 다른 팀 키로는 못 지운다.
 		TeamInfo.Created outsider = team("남의팀");
 		assertThatThrownBy(() -> delete("/api/cards/" + other.id(), outsider.teamKey()))
 			.isInstanceOf(HttpClientErrorException.Forbidden.class);

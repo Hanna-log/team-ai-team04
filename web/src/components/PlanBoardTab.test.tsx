@@ -33,7 +33,7 @@ describe('계획판', () => {
     localStorage.clear();
   });
 
-  it('카드를 지우면 한 번 더 묻고, 확인하면 DELETE를 보내 계획판에서 뺀다. 내 세션 요약만 고치기 단추가 보인다', async () => {
+  it('내가 만든 카드만 지우기 단추가 있고, 지우면 한 번 더 묻고, 확인하면 DELETE를 보내 계획판에서 뺀다. 내 세션 요약만 고치기 단추가 보인다', async () => {
     const session = (id: string, memberId: string, memberName: string) => ({
       id, sessionId: id, memberId, memberName, agent: 'claude-code', active: false, summary: '요약',
       lastEventAt: '2026-12-09T00:00:00Z',
@@ -43,12 +43,15 @@ describe('계획판', () => {
       id: 'c-9', number: 9, teamId: 'team-1', title: '잘못 만든 카드', description: null,
       status: 'TODO', assignee: null, dueDate: null, fileScope: [],
       sessions: [session('s-mine', 'm-1', '지민'), session('s-other', 'm-2', '서준')], createdAt: '', updatedAt: '',
+      createdBy: 'm-1',
     } as unknown as WorkCard;
+    // 남(서준)이 만든 카드에는 지우기 단추가 없다.
+    const others = { ...card, id: 'c-10', number: 10, title: '서준이 만든 카드', sessions: [], createdBy: 'm-2' } as WorkCard;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === '/api/me') return json({ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member });
       if (url === '/api/teams/team-1/members') return json([member]);
-      if (url === '/api/teams/team-1/cards') return json([card]);
+      if (url === '/api/teams/team-1/cards') return json([card, others]);
       if (url === '/api/cards/c-9' && init?.method === 'DELETE') return new Response(null, { status: 204 });
       return json([]);
     });
@@ -57,6 +60,8 @@ describe('계획판', () => {
     fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
     const article = await screen.findByRole('article', { name: '잘못 만든 카드' });
     expect(within(article).getAllByRole('button', { name: /요약 고치기/ })).toHaveLength(1);
+    const othersArticle = screen.getByRole('article', { name: '서준이 만든 카드' });
+    expect(within(othersArticle).queryByRole('button', { name: /카드 지우기/ })).toBeNull();
 
     fireEvent.click(within(article).getByRole('button', { name: /카드 지우기/ }));
     const confirm = within(article).getByRole('group', { name: '카드 지우기 확인' });

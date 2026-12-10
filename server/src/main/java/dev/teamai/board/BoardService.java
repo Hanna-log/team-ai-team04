@@ -311,9 +311,19 @@ public class BoardService {
 		if (input.assigneeId() != null && activeMemberMap(teamId).get(input.assigneeId()) == null) {
 			throw ApiException.badRequest("담당자는 이 팀의 팀원이어야 합니다.");
 		}
-		WorkCard card = cards.save(new WorkCard(teamId, cards.nextNumber(teamId), title, description, input.assigneeId(), input.dueDate(),
-				String.join("\n", cleanScope(input.fileScope())), clock.instant()));
+		WorkCard card = new WorkCard(teamId, cards.nextNumber(teamId), title, description, input.assigneeId(), input.dueDate(),
+				String.join("\n", cleanScope(input.fileScope())), clock.instant());
+		card.createdBy(caller.isMember() ? caller.memberId() : null);
+		card = cards.save(card);
 		return toViews(caller, teamId, List.of(card)).getFirst();
+	}
+
+	/** 웹에서 GitHub 이슈를 가져와 새 카드를 만든다. 개인 키로 가져왔으면 그 팀원이 만든 사람이다. */
+	private WorkCard newImportedCard(Caller caller, UUID teamId) {
+		WorkCard card = new WorkCard(teamId, cards.nextNumber(teamId), "GitHub 이슈로 가져온 작업", null, null, null, "",
+				clock.instant());
+		card.createdBy(caller.isMember() ? caller.memberId() : null);
+		return cards.save(card);
 	}
 
 	public GitHubIssue requireGitHubCard(Caller caller, UUID cardId) {
@@ -337,10 +347,7 @@ public class BoardService {
 		if (!issue.isOpen()) {
 			throw githubConflict("열린 GitHub 이슈만 연결할 수 있습니다.");
 		}
-		WorkCard card = cardId == null
-				? cards.save(new WorkCard(teamId, cards.nextNumber(teamId), "GitHub 이슈로 가져온 작업", null, null,
-						null, "", clock.instant()))
-				: lockCard(caller, cardId);
+		WorkCard card = cardId == null ? newImportedCard(caller, teamId) : lockCard(caller, cardId);
 		requireLocalCard(card);
 		card.linkGitHubIssue(issue);
 		return toViews(caller, teamId, List.of(card)).getFirst();
@@ -425,6 +432,10 @@ public class BoardService {
 			throw ApiException.forbidden("카드는 팀 키나 팀원 개인 키로만 지울 수 있습니다.");
 		}
 		WorkCard card = lockCard(caller, cardId);
+		// 개인 키는 자기가 만든 카드만 지운다. 팀 키는 팀 관리용이라 모든 카드(만든 사람이 없는 카드 포함)를 지운다.
+		if (caller.isMember() && !caller.memberId().equals(card.getCreatedBy())) {
+			throw ApiException.forbidden("카드는 만든 사람만 지울 수 있어요. 만든 사람에게 부탁하거나 팀 키로 지워 주세요.");
+		}
 		sessions.unlinkCard(card.getTeamId(), cardId);
 		deletion.delete(card.getTeamId(), cardId);
 		audit.record(caller, AuditLog.Action.CARD_DELETED, "#" + card.getNumber(), card.getTitle());
@@ -622,7 +633,7 @@ public class BoardService {
 			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), title, c.getDescription(), status,
 					issue == null ? assignee : null, c.getDueDate(), splitLines(c.getFileScope()), linked,
 					cardOverlaps, cardActivities, handoff, c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked),
-					null, null, issue);
+					null, null, issue, c.getCreatedBy());
 		}).toList();
 	}
 

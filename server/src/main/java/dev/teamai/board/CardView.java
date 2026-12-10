@@ -22,19 +22,20 @@ import dev.teamai.session.StructuredSummary;
  * @param archCheck 연결된 세션들 중 가장 나중에 돌린 아키텍처 검사 결과(카드 배지). 검사한 적 없으면 {@code null}.
  * @param recentComments 개인 키로 카드 하나를 읽을 때만: 그 팀원의 이 카드 마지막(끝난) AI 세션 이후 댓글, 그런 세션이 없으면 최근
  * 댓글(각각 최대 10개, 오래된 것 먼저). 그 밖에는 {@code null}.
+ * @param createdBy 카드를 만든 팀원(개인 키로 만들었을 때). 그 팀원만 개인 키로 지울 수 있다. 없으면 {@code null}(팀 키로만 지움).
  */
 public record CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status, Assignee assignee,
 		LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions, List<Overlap> overlaps, List<Activity> activities,
 		Handoff handoff, Instant createdAt,
 		Instant updatedAt, ArchCheckResult archCheck, List<CardThread.ContextComment> recentComments,
-		List<CardThread.ReviewTodo> reviewTodos, GitHubIssue githubIssue) {
+		List<CardThread.ReviewTodo> reviewTodos, GitHubIssue githubIssue, UUID createdBy) {
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,
 			Assignee assignee, LocalDate dueDate, List<String> fileScope, List<AgentSession> sessions,
 			List<Overlap> overlaps, List<Activity> activities, Handoff handoff, Instant createdAt, Instant updatedAt,
 			ArchCheckResult archCheck) {
 		this(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions, overlaps,
-				activities, handoff, createdAt, updatedAt, archCheck, null, null, null);
+				activities, handoff, createdAt, updatedAt, archCheck, null, null, null, null);
 	}
 
 	/**
@@ -43,7 +44,7 @@ public record CardView(UUID id, UUID teamId, int number, String title, String de
 	 */
 	public CardView withContext(List<CardThread.ContextComment> comments, List<CardThread.ReviewTodo> todos) {
 		return new CardView(id, teamId, number, title, description, status, assignee, dueDate, fileScope, sessions,
-				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments, todos, githubIssue);
+				overlaps, activities, handoff, createdAt, updatedAt, archCheck, comments, todos, githubIssue, createdBy);
 	}
 
 	public CardView(UUID id, UUID teamId, int number, String title, String description, CardStatus status,
