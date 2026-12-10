@@ -180,6 +180,18 @@ class ArchStopTest(unittest.TestCase):
         self.assertIn("시간 초과", out["systemMessage"])
         self.assertEqual(self.outbox()[-1]["archCheck"]["result"], "timeout")
 
+    def test_antigravity_timeout_is_shown_at_next_prompt(self):
+        # Antigravity Stop은 화면 알림 칸이 없어 아무것도 내지 않고, 다음 질문 때 띄울 알림으로 모아 둔다.
+        self.mode("slow")
+        self.edit_java("class OrderService { int a; }\n")
+        with mock.patch.dict(os.environ, {"TEAMAI_AGENT": "antigravity"}):
+            out = arch_stop.handle({"conversationId": self.session}, self.root)
+        self.assertIsNone(out)
+        self.assertEqual(self.outbox()[-1]["archCheck"]["result"], "timeout")
+        notices = lib.agy_notice_take(self.root)
+        self.assertEqual(len(notices), 1)
+        self.assertIn("시간 초과", notices[0])
+
     def test_check_command_from_architecture_block(self):
         self.write(".teamai/standards.md",
                    "```teamai-architecture\ntype: modules\nbasePackage: com.example\n"

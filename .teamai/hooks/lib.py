@@ -171,6 +171,7 @@ INTERNAL_TEAMAI_PREFIXES = (
     ".teamai/overlap-asked/",
     ".teamai/arch-state/",
     ".teamai/agy-prompt/",
+    ".teamai/agy-notice/",
     ".git/",
 )
 
@@ -2904,8 +2905,67 @@ def cmd_card_context(project_root):
     return 0
 
 
-def cmd_overlap_warning():
-    """서버의 겹침 기록을 Claude Code 화면 알림(systemMessage)으로 바꾼다. 막거나 계속시키는 결정은 넣지 않는다."""
+# ---- Antigravity 늦은 알림 ----
+# Antigravity의 Stop 출력에는 화면 알림 칸이 없어서, 답변 끝의 겹침 알림·아키텍처 검사 결과를 여기에 모아 두었다가
+# 다음 질문을 보낼 때(PreInvocation) 화면에만 보이는 errorMessage로 띄운다(AI에게는 보내지 않는다). 하루 지난 알림은 버린다.
+AGY_NOTICE_FILE = os.path.join(".teamai", "agy-notice", "notice.json")
+AGY_NOTICE_KEEP_SEC = 86400
+AGY_NOTICE_MAX = 5
+
+
+def agy_notice_add(project_root, text, now=None):
+    text = (text or "").strip()
+    if not text:
+        return
+    now = time.time() if now is None else now
+    path = os.path.join(project_root, AGY_NOTICE_FILE)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with outbox_lock(path + ".lock"):
+            items = _read_json(path, [])
+            items = [i for i in items if isinstance(i, dict) and now - float(i.get("at") or 0) < AGY_NOTICE_KEEP_SEC] \
+                if isinstance(items, list) else []
+            if not any(i.get("text") == text for i in items):
+                items.append({"at": now, "text": text[:2000]})
+            _write_json_atomic(path, items[-AGY_NOTICE_MAX:])
+    except Exception:
+        pass
+
+
+def agy_notice_take(project_root, now=None):
+    """모아 둔 알림 글을 꺼내고 비운다."""
+    now = time.time() if now is None else now
+    path = os.path.join(project_root, AGY_NOTICE_FILE)
+    if not os.path.isfile(path):
+        return []
+    try:
+        with outbox_lock(path + ".lock"):
+            items = _read_json(path, [])
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    except Exception:
+        return []
+    if not isinstance(items, list):
+        return []
+    return [i["text"] for i in items if isinstance(i, dict) and isinstance(i.get("text"), str)
+            and now - float(i.get("at") or 0) < AGY_NOTICE_KEEP_SEC]
+
+
+def cmd_agy_notice(project_root):
+    """PreInvocation 출력: 모아 둔 알림이 있으면 화면에만 보이는 errorMessage로 낸다(실행은 멈추지 않는다)."""
+    texts = agy_notice_take(project_root)
+    if texts:
+        message = "[team-ai] 지난 답변 끝에 화면에 못 띄운 알림이에요.\n" + "\n".join(texts)
+        print(json.dumps({"injectSteps": [{"errorMessage": {"userMessage": message}}]},
+                         ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+def cmd_overlap_warning(project_root=None):
+    """서버의 겹침 기록을 Claude Code 화면 알림(systemMessage)으로 바꾼다. 막거나 계속시키는 결정은 넣지 않는다.
+    Antigravity는 Stop에 화면 알림 칸이 없어 모아 두었다가 다음 질문 때 띄운다(agy_notice_add)."""
     raw = sys.stdin.read()
     if not raw.strip():
         return 0
@@ -2930,10 +2990,14 @@ def cmd_overlap_warning():
         else:
             target = f"{who}님의 카드 「{card}」" if card else f"{who}님의 작업"
         lines.append(f"- {target}: {shown}")
-    if not lines or single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
-        # Antigravity Stop 출력에는 화면 알림 칸이 없다(겹침은 서버 기록·화면으로만 보인다).
+    if not lines:
         return 0
     message = "[team-ai 겹침] 다른 팀원의 진행 중 작업과 바뀐 파일이 겹쳐요.\n" + "\n".join(lines)
+    if single_line(os.environ.get("TEAMAI_AGENT")) == ANTIGRAVITY_AGENT:
+        # Antigravity Stop 출력에는 화면 알림 칸이 없다 → 다음 질문 때 띄운다.
+        if project_root:
+            agy_notice_add(project_root, message)
+        return 0
     print(json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")))
     return 0
 
@@ -2965,7 +3029,9 @@ def main():
     if sub == "path-cases" and len(sys.argv) >= 3:
         return cmd_path_cases(sys.argv[2])
     if sub == "overlap-warning":
-        return cmd_overlap_warning()
+        return cmd_overlap_warning(sys.argv[2] if len(sys.argv) >= 3 else None)
+    if sub == "agy-notice" and len(sys.argv) >= 3:
+        return cmd_agy_notice(sys.argv[2])
     if sub == "card-context" and len(sys.argv) >= 3:
         return cmd_card_context(sys.argv[2])
     if sub == "deliver-outbox" and len(sys.argv) == 4:

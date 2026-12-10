@@ -77,9 +77,16 @@ check "겹침 → decision ask" "$(printf '%s' "$ASK" | field '1 if d["decision"
 CTX="$(printf '%s' '{"id":"c1","title":"로그인 고치기","fileScope":["src/**"]}' | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" card-context "$ROOT")"
 check "카드 문맥 → injectSteps systemMessage" "$(printf '%s' "$CTX" | field '1 if "로그인 고치기" in d["injectSteps"][0]["systemMessage"]["systemMessage"] else 0')"
 
-# Stop 겹침 알림: Antigravity는 화면 알림 칸이 없어 출력하지 않음
-W="$(printf '%s' '[{"withMemberName":"지민","withCardTitle":"결제","files":["a"]}]' | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" overlap-warning)"
+# Stop 겹침 알림: Antigravity는 Stop에 화면 알림 칸이 없어 출력하지 않고, 모아 두었다가 다음 질문 때 띄운다
+W="$(printf '%s' '[{"withMemberName":"지민","withCardTitle":"결제","files":["a"]}]' | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" overlap-warning "$ROOT")"
 check "Stop 겹침 알림 출력 없음" "$([ -z "$W" ] && echo 1)"
+check "알림은 내부 폴더에 모아 둠(바뀐 파일에서 빠짐)" "$([ -f "$ROOT/.teamai/agy-notice/notice.json" ] && python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/agy-notice/notice.json') else 0)")"
+N="$(python3 "$HOOKS/lib.py" agy-notice "$ROOT")"
+check "다음 질문(PreInvocation) → 화면용 errorMessage로 겹침 알림" "$(printf '%s' "$N" | field '1 if "지민님의 카드 「결제」: a" in d["injectSteps"][0]["errorMessage"]["userMessage"] and "terminationBehavior" not in d else 0')"
+check "한 번 띄운 알림은 다시 안 띄움" "$([ -z "$(python3 "$HOOKS/lib.py" agy-notice "$ROOT")" ] && echo 1)"
+W="$(printf '%s' '[{"withMemberName":"지민","withCardTitle":"결제","files":["a"]}]' | python3 "$HOOKS/lib.py" overlap-warning "$ROOT")"
+check "Claude Code는 그대로 바로 화면 알림" "$(printf '%s' "$W" | field '1 if "겹쳐요" in d["systemMessage"] else 0')"
+check "Claude Code는 모아 두지 않음" "$([ ! -f "$ROOT/.teamai/agy-notice/notice.json" ] && echo 1)"
 
 # 위험 git 명령 차단: run_command CommandLine → decision deny + 종료 코드 2
 OUT="$(printf '%s' '{"conversationId":"ag-1","toolCall":{"name":"run_command","args":{"CommandLine":"git push origin main"}}}' | "$HOOKS/block-dangerous-git.sh" 2>/dev/null)"; RC=$?

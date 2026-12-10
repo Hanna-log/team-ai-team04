@@ -86,7 +86,7 @@ if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
         -H "Authorization: Bearer $KEY" \
         "$SERVER_URL/v1/sessions/$ENCODED_SESSION_ID/overlaps" 2>/dev/null || true)"
       if [ -n "$OVERLAP_JSON" ]; then
-        printf '%s' "$OVERLAP_JSON" | teamai_py "$LIB_PY" overlap-warning 2>/dev/null || true
+        printf '%s' "$OVERLAP_JSON" | teamai_py "$LIB_PY" overlap-warning "$PROJECT_ROOT" 2>/dev/null || true
       fi
     fi
     # 5) SessionStart·UserPromptSubmit이면 작업 전 겹침 검사 목록을 받아 둔다(실패하면 이전 목록을 그대로 쓴다).
@@ -121,6 +121,11 @@ if printf '%s\n' "$PAYLOAD_JSON" | TEAMAI_KEY="$KEY" \
       TEAMAI_SUMMARY=1 TEAMAI_KEY="$KEY" nohup "${TEAMAI_PY[@]}" "$LIB_PY" flush-leftovers "$PROJECT_ROOT" "$SERVER_URL" "$SESSION_ID" \
         </dev/null >/dev/null 2>&1 &
     fi
+fi
+
+# Antigravity의 새 질문(PreInvocation)이면 지난 답변 끝에 못 띄운 알림(겹침·검사 결과)을 화면에 띄운다. 서버가 꺼져 있어도 띄운다.
+if [ "$AGENT" = "antigravity" ] && [ "$EVENT_ARG" = "UserPromptSubmit" ]; then
+  teamai_py "$LIB_PY" agy-notice "$PROJECT_ROOT" 2>/dev/null || true
 fi
 
 exit 0
