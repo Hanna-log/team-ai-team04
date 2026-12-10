@@ -25,7 +25,7 @@ export function SessionCommands({ title = '내 세션 시작 명령' }: { title?
     <section aria-label={title} className="flex flex-col gap-1.5 rounded-md border p-3">
       <strong className="text-sm font-semibold">{title}</strong>
       <p className="text-sm text-muted-foreground">
-        저장소 맨 위에서 실행하면 고른 모델·노력치를 이번 세션 옵션으로 붙여 AI를 열어요. 비운 칸은 옵션을 붙이지 않아요.
+        저장소 맨 위에서 실행하면 내 에이전트로 AI를 열어요. 작업 모델은 내 기본값이나 /model로 고른 값 그대로예요.
       </p>
       <div className="flex flex-col gap-1">
         <span className="text-xs text-muted-foreground">시작</span>
