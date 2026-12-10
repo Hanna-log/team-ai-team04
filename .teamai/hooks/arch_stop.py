@@ -241,7 +241,12 @@ def handle(data, root):
         # Antigravity Stop은 decision "continue"로 이유를 AI에게 돌려주고 이어서 하게 한다(ADR 0010).
         return {"decision": "continue" if agy else "block", "reason": block_reason(summary, blocks + 1)}
     if agy:
-        return None  # Antigravity Stop 출력에는 화면 알림 칸이 없다. 결과는 서버에 기록됐다.
+        # Antigravity Stop 출력에는 화면 알림 칸이 없다 → 실패(막기를 다 씀)·시간 초과는 다음 질문 때 띄운다. 결과는 서버에 기록됐다.
+        if result == "failed":
+            lib.agy_notice_add(root, f"[team-ai 아키텍처 검사] 실패로 기록했어요(막기 {MAX_BLOCKS}번을 다 썼어요). {summary}")
+        elif result == "timeout":
+            lib.agy_notice_add(root, f"[team-ai 아키텍처 검사] 시간 초과로 기록했어요. {summary}")
+        return None
     if result == "failed":
         return {"systemMessage": f"[team-ai 아키텍처 검사] 실패로 기록했어요(막기 {MAX_BLOCKS}번을 다 썼어요). {summary}"}
     if result == "timeout":
