@@ -32,27 +32,29 @@ teamai_find_python "$PROJECT_ROOT" || exit 0
 
 # Codex 세션은 codex exec, Antigravity 세션은 agy -p, 그 밖은 claude -p로 팀원 본인이 요약한다(ADR 0004·0009·0010).
 if [ "$AGENT" = "antigravity" ]; then
-  AGY_BIN="${TEAMAI_AGY_BIN:-$(command -v agy 2>/dev/null || true)}"
-  if [ -z "$AGY_BIN" ]; then
-    exit 0
-  fi
-  SUMMARY_BODY="$(teamai_py "$LIB_PY" summarize-agy "$AGY_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+  AI_BIN="${TEAMAI_AGY_BIN:-$(command -v agy 2>/dev/null || true)}"
+  SUB=summarize-agy
 elif [ "$AGENT" = "codex" ]; then
-  CODEX_BIN="${TEAMAI_CODEX_BIN:-$(command -v codex 2>/dev/null || true)}"
-  if [ -z "$CODEX_BIN" ]; then
-    exit 0
-  fi
-  SUMMARY_BODY="$(teamai_py "$LIB_PY" summarize-codex "$CODEX_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+  AI_BIN="${TEAMAI_CODEX_BIN:-$(command -v codex 2>/dev/null || true)}"
+  SUB=summarize-codex
 else
-  CLAUDE_BIN="$(command -v claude 2>/dev/null || true)"
-  if [ -z "$CLAUDE_BIN" ] && [ -x "${HOME:-}/.local/bin/claude" ]; then
-    CLAUDE_BIN="$HOME/.local/bin/claude"
+  AI_BIN="$(command -v claude 2>/dev/null || true)"
+  if [ -z "$AI_BIN" ] && [ -x "${HOME:-}/.local/bin/claude" ]; then
+    AI_BIN="$HOME/.local/bin/claude"
   fi
-  if [ -z "$CLAUDE_BIN" ]; then
-    exit 0
-  fi
-  SUMMARY_BODY="$(teamai_py "$LIB_PY" summarize "$CLAUDE_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
+  SUB=summarize
 fi
+if [ -z "$AI_BIN" ]; then
+  exit 0
+fi
+
+if [ -n "${TEAMAI_SEG_JOBS:-}" ] && [ "${TEAMAI_SEG_JOBS:-}" != "[]" ]; then
+  TEAMAI_KEY="$KEY" teamai_py "$LIB_PY" summarize-segments "$AGENT" "$AI_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" \
+    "$SERVER_URL" "$SESSION_ID" "$TEAMAI_SEG_JOBS" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+SUMMARY_BODY="$(teamai_py "$LIB_PY" "$SUB" "$AI_BIN" "$TRANSCRIPT_PATH" "$PROJECT_ROOT" 2>/dev/null || true)"
 if [ -z "$SUMMARY_BODY" ]; then
   exit 0
 fi

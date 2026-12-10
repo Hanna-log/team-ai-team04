@@ -132,6 +132,7 @@ IGNORES=".teamai/key
 .teamai/outbox.jsonl.*
 .teamai/.outbox.lock/
 .teamai/git-state/
+.teamai/segments/
 .teamai/summary.log
 .teamai/overlap-watch.json
 .teamai/models.json
