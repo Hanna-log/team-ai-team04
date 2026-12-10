@@ -133,6 +133,40 @@ summ '["feat/auth-165-token"]'
 N=$(ls "$PROMPTS" | wc -l | tr -d ' ')
 check "보내기 실패한 구간은 다음 요약에 다시 들어감" "$(grep -q '테스트 추가' "$PROMPTS/$N.txt" && echo 1)"
 
+# 6) 세션 끝 신호 없이 닫힌 세션(Antigravity·강제 종료): 다음 세션을 시작할 때 남은 구간을 요약한다
+git -C "$R" checkout -q main
+T9="$TMP/t9.jsonl"; : > "$T9"
+parse9() { printf '{"session_id":"%s","transcript_path":"%s"}' "$2" "$3" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
+say9() { python3 - "$T9" "$1" "$2" <<'PY'
+import json, sys
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"type": "user", "message": {"role": "user", "content": sys.argv[2]}}, ensure_ascii=False) + "\n")
+    f.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": sys.argv[3]}]}}, ensure_ascii=False) + "\n")
+PY
+}
+say9 "회원가입 화면" "회원가입 화면을 만들었습니다."
+parse9 SessionStart s9 "$T9" >/dev/null
+OUT="$(parse9 Stop s9 "$T9")"
+check "s9 첫 Stop → 요약" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '["main"]' ] && echo 1)"
+TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" summarize-segments claude-code "$TMP/claude" "$T9" "$R" "$URL" s9 '["main"]'
+say9 "비밀번호 규칙 추가" "비밀번호 규칙을 추가했습니다."
+OUT="$(parse9 Stop s9 "$T9")"
+check "s9 두 번째 Stop은 30분 안이라 요약 안 함(여기서 창을 닫았다고 침)" "$([ "$(printf '%s\n' "$OUT" | line 12)" = '[]' ] && echo 1)"
+OUT="$(parse9 SessionStart s10 "$T")"
+check "새 세션 시작 → 남은 구간 요약하라고 알림" "$([ "$(printf '%s\n' "$OUT" | line 13)" = "1" ] && echo 1)"
+check "Stop에는 남은 구간 요약 알림 없음" "$([ "$(parse9 Stop s10 "$T" | line 13)" = "0" ] && echo 1)"
+check "방금까지 일한 세션은 건드리지 않음" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(0 if any(i['sessionId']=='s9' for i in lib.leftover_summaries('$R', 's10')) else 1)")"
+mkdir -p "$TMP/bin"; cp "$TMP/claude" "$TMP/bin/claude"
+BEFORE=$(ls "$PROMPTS" | wc -l | tr -d ' ')
+PATH="$TMP/bin:$PATH" TEAMAI_LEFTOVER_IDLE=0 TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" flush-leftovers "$R" "$URL" s10
+check "쉬던 s9의 남은 구간을 요약해 s9 세션으로 보냄" "$(grep -q '"sid": "s9"' "$TMP/posts.jsonl" && [ "$(grep -c '"sid": "s9"' "$TMP/posts.jsonl")" = "2" ] && echo 1)"
+N=$(ls "$PROMPTS" | wc -l | tr -d ' ')
+S9P="$(grep -l '비밀번호 규칙' "$PROMPTS"/*.txt | head -1)"
+check "남은 구간 요약은 이전 요약 + 닫기 전 대화만" "$([ -n "$S9P" ] && grep -q '이전 요약' "$S9P" && ! grep -q '회원가입 화면을' "$S9P" && echo 1)"
+PATH="$TMP/bin:$PATH" TEAMAI_LEFTOVER_IDLE=0 TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" flush-leftovers "$R" "$URL" s10
+check "한 번 채운 구간은 다시 요약 안 함" "$([ "$(grep -c '"sid": "s9"' "$TMP/posts.jsonl")" = "2" ] && echo 1)"
+check "Antigravity는 답변 끝 요약 간격 10분, 그 밖은 30분" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.summary_interval('antigravity')==600 and lib.summary_interval('codex')==1800 and lib.summary_interval('claude-code')==1800 else 0)")"
+
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 
 exit $FAIL
