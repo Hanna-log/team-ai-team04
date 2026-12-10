@@ -337,6 +337,7 @@ export function PlanBoardTab({
                     canComment={me.kind === 'MEMBER'}
                     focused={focusCard !== null && card.number === focusCard}
                     myMemberId={me.member?.id ?? null}
+                    canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
                     onDelete={() => handleDelete(card)}
                   />
                 ))}
@@ -472,6 +473,8 @@ interface BoardCardProps {
   focused: boolean;
   /** 개인 키로 들어온 내 팀원 ID(내 세션 요약만 고친다). */
   myMemberId: string | null;
+  /** 카드를 만든 본인(개인 키)이거나 팀 키일 때만 지우기 단추를 보인다(서버도 같은 규칙으로 막는다). */
+  canDelete: boolean;
   onDelete: () => Promise<void>;
 }
 
@@ -503,6 +506,7 @@ function BoardCard({
   canComment,
   focused,
   myMemberId,
+  canDelete,
   onDelete,
 }: BoardCardProps) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -778,7 +782,7 @@ function BoardCard({
           </Button>
         )}
       </div>
-      {confirmDelete ? (
+      {!canDelete ? null : confirmDelete ? (
         <div role="group" aria-label="카드 지우기 확인" className="flex flex-col gap-1 rounded-md border border-destructive/40 p-2 text-xs">
           <p>지우면 이 카드의 댓글·활동·리뷰 기록도 같이 지워지고 되돌릴 수 없어요. AI 세션 기록은 남고 카드 연결만 풀려요.</p>
           {issue && issue.state === 'open' && (

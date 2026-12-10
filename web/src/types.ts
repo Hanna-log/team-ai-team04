@@ -360,6 +360,8 @@ export interface GitHubIssueSettings {
 
 export interface WorkCard {
   githubIssue?: GitHubIssue | null;
+  /** 카드를 만든 팀원(개인 키로 만들었을 때). 그 팀원만 개인 키로 지운다. 없으면 팀 키로만 지운다. 옛 서버는 보내지 않는다. */
+  createdBy?: string | null;
   id: string;
   teamId: string;
   /** 팀마다 1부터 늘어나는 짧은 카드 번호. 브랜치 이름 card-12-login으로 PR과 카드를 잇는다. */

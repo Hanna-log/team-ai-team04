@@ -53,6 +53,10 @@ public class WorkCard {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
+	/** 카드를 만든 팀원. 팀 키·GitHub Action으로 만들었거나 옛 카드면 {@code null}(팀 키로만 지운다). */
+	@Column(name = "created_by")
+	private UUID createdBy;
+
 	@Embedded
 	private GitHubIssueSnapshot githubIssue;
 
@@ -80,6 +84,14 @@ public class WorkCard {
 		this.fileScope = fileScope;
 		this.createdAt = now;
 		this.updatedAt = now;
+	}
+
+	public void createdBy(UUID memberId) {
+		this.createdBy = memberId;
+	}
+
+	public UUID getCreatedBy() {
+		return createdBy;
 	}
 
 	public void moveTo(CardStatus status, Instant now) {
