@@ -1,0 +1,8 @@
+---
+description: team-ai 이 세션 요약 다시 켜기 (all을 붙이면 끈 동안 대화까지 요약)
+argument-hint: "[all]"
+allowed-tools: Bash(bash .teamai/hooks/summary-session.sh:*)
+---
+아래 명령을 Bash로 한 번만 실행하고, 출력 한 줄을 사용자에게 그대로 알려 주세요. 다른 작업은 하지 마세요.
+
+bash .teamai/hooks/summary-session.sh on $ARGUMENTS

@@ -60,7 +60,7 @@ for f in "$KIT"/.teamai/hooks/*.sh "$KIT"/.teamai/hooks/*.py "$KIT"/.teamai/gith
   copy_file "${f#"$KIT"/}"
 done
 
-# 1-1) Claude Code 슬래시 명령(대화 중 요약 모델·횟수 바꾸기: /teamai-summary-model, /teamai-summary-frequency)
+# 1-1) Claude Code 슬래시 명령(대화 중 요약 모델·횟수 바꾸기, 이 세션 요약 끄기·켜기: /teamai-summary-model, /teamai-summary-frequency, /teamai-summary-off, /teamai-summary-on)
 for f in "$KIT"/.claude/commands/teamai-*.md; do
   [ -f "$f" ] || continue
   copy_file "${f#"$KIT"/}"
@@ -188,7 +188,7 @@ if [ -d "$BACKUP_DIR" ]; then
 fi
 echo
 echo "커밋할 것 (스크립트는 커밋하지 않아요):"
-echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .claude/commands/teamai-summary-model.md .claude/commands/teamai-summary-frequency.md .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
+echo "  git add .teamai/hooks .teamai/githooks .teamai/setup.sh .teamai/run.sh .teamai/VERSION .teamai/rules.json .claude/settings.json .claude/commands/teamai-summary-model.md .claude/commands/teamai-summary-frequency.md .claude/commands/teamai-summary-off.md .claude/commands/teamai-summary-on.md .codex/hooks.json .agents/hooks.json .gitignore .gitattributes"
 echo "  git commit -m \"chore: team-ai 키트 넣기\""
 echo
 echo "팀원에게: 웹 팀·키 관리에서 키를 발급하면 나오는 명령을 저장소 맨 위에서 실행하게 하세요."
