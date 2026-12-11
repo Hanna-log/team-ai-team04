@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
-import type { AgentModelCatalog, AgentModels, ModelOption } from '../types';
+import type { AgentModelCatalog, AgentModels, ModelOption, SummaryFrequency } from '../types';
 import { ErrorAlert, Mono, SuccessAlert } from './common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,9 +8,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { AppSelect } from '@/components/ui/app-select';
 
-type Form = Record<keyof AgentModels, string>;
+type Form = Record<Exclude<keyof AgentModels, 'summaryFrequency'>, string> & { summaryFrequency: SummaryFrequency };
 
-const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '' };
+const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '', summaryFrequency: 'every' };
+
+/** 요약 횟수 고르기. every가 원래 방식(기본값)이다. */
+const FREQUENCY_OPTIONS: { value: SummaryFrequency; label: string }[] = [
+  { value: 'every', label: '답변이 끝날 때마다 (기본)' },
+  { value: 'reduced', label: '줄이기: 30분마다·브랜치 바꿀 때·세션 끝 (Antigravity는 10분마다)' },
+  { value: 'minimal', label: '최소: 브랜치 바꿀 때·세션 끝만 (Antigravity는 30분마다)' },
+];
+
+function toFrequency(v: unknown): SummaryFrequency {
+  return v === 'reduced' || v === 'minimal' ? v : 'every';
+}
 
 /** 비운 칸이면 쓰는 가벼운 기본 요약 모델(키트 lib.py SUMMARY_DEFAULTS와 같은 값). */
 const SUMMARY_DEFAULT_LABELS = {
@@ -26,6 +37,7 @@ function toForm(m: Partial<AgentModels>): Form {
     codex: m.codex ?? '',
     codexEffort: m.codexEffort ?? '',
     antigravity: m.antigravity ?? '',
+    summaryFrequency: toFrequency(m.summaryFrequency),
   };
 }
 
@@ -36,6 +48,7 @@ function toBody(f: Form): AgentModels {
     codex: f.codex || null,
     codexEffort: f.codexEffort || null,
     antigravity: f.antigravity || null,
+    summaryFrequency: f.summaryFrequency,
   };
 }
 
@@ -163,6 +176,18 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
             <Picker id="my-summary-agy" label="Antigravity" value={form.antigravity} options={catalog?.antigravityModels ?? []}
               defaultLabel={SUMMARY_DEFAULT_LABELS.antigravity} mine={myAgent === 'antigravity'} disabled={loading || busy}
               onChange={(v) => set('antigravity', v)} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="my-summary-frequency">요약 횟수</Label>
+            <AppSelect id="my-summary-frequency" value={form.summaryFrequency} disabled={loading || busy}
+              onValueChange={(v) => setForm((prev) => ({ ...prev, summaryFrequency: toFrequency(v) }))}
+              options={FREQUENCY_OPTIONS} />
+            <p className="text-xs text-muted-foreground">
+              요약은 내 AI 구독으로 돌아요. 답변마다 요약하면 기록이 바로바로 쌓이고, 줄일수록 사용량이 줄어요(최소는 한 브랜치에서
+              오래 일하면 세션을 끝낼 때까지 요약이 안 올라가요). 세션 끝 신호 없이 닫힌 세션의 남은 부분은 다음 세션을 시작할 때 채워요.
+              대화 중에는 <Mono>/teamai-summary-frequency minimal</Mono>로도 바꿀 수 있어요(Codex·Antigravity는{' '}
+              <Mono>bash .teamai/hooks/summary-frequency.sh minimal</Mono>).
+            </p>
           </div>
           <p className="text-sm text-muted-foreground">
             대화 중에는 <Mono>/teamai-summary-model 모델</Mono>로도 바꿀 수 있어요(Codex·Antigravity는{' '}

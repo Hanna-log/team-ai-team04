@@ -1,3 +1,5 @@
+export type SummaryFrequency = 'every' | 'reduced' | 'minimal';
+
 export type AgentType = 'claude-code' | 'codex' | 'antigravity' | 'none';
 
 /** 승인 대기 중인 공용 규칙 변경 하나 */
@@ -81,6 +83,8 @@ export interface AgentModels {
   codex: string | null;
   codexEffort: string | null;
   antigravity: string | null;
+  /** 요약 횟수: every(답변이 끝날 때마다, 기본) · reduced(줄이기) · minimal(최소). 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
+  summaryFrequency?: SummaryFrequency | null;
 }
 
 export interface ModelOption {

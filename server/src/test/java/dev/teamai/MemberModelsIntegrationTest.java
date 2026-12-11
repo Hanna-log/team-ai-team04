@@ -47,6 +47,8 @@ class MemberModelsIntegrationTest {
 			assertThat(empty.body().containsKey(k)).isTrue();
 			assertThat(empty.body().get(k)).isNull();
 		}
+		// 요약 횟수는 처음에 every(답변이 끝날 때마다, 원래 방식)다.
+		assertThat(empty.body().get("summaryFrequency")).isEqualTo("every");
 
 		Map<String, Object> body = new HashMap<>();
 		body.put("claudeCode", "  sonnet ");
@@ -96,6 +98,22 @@ class MemberModelsIntegrationTest {
 		// 모델은 비우고 노력치만 고를 수도 있다.
 		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("codexEffort", "medium")).status())
 			.isEqualTo(200);
+
+		// 요약 횟수: reduced로 바꾸면 남고, 이 칸을 빼고 모델만 올려도(옛 키트) 그대로다. 목록에 없는 값은 400.
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("summaryFrequency", "reduced")).body()
+			.get("summaryFrequency")).isEqualTo("reduced");
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("claudeCode", "haiku")).body()
+			.get("summaryFrequency")).isEqualTo("reduced");
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("summaryFrequency", "sometimes")).status())
+			.isEqualTo(400);
+		assertThat(call(HttpMethod.GET, "/api/me/models", yejunKey, null).body().get("summaryFrequency"))
+			.isEqualTo("reduced");
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("summaryFrequency", "minimal")).body()
+			.get("summaryFrequency")).isEqualTo("minimal");
+		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("summaryFrequency", "every")).body()
+			.get("summaryFrequency")).isEqualTo("every");
+		assertThat(call(HttpMethod.GET, "/api/me/models", jiminKey, null).body().get("summaryFrequency"))
+			.isEqualTo("every");
 
 		// 나간 팀원의 키는 401.
 		TeamInfo.Created other = createTeam();

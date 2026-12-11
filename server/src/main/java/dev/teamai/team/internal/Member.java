@@ -63,6 +63,10 @@ public class Member {
 	@Column(name = "codex_effort")
 	private String codexEffort;
 
+	/** 요약 횟수(every·reduced). {@code null}이면 every. */
+	@Column(name = "summary_frequency")
+	private String summaryFrequency;
+
 	protected Member() {
 	}
 
@@ -93,6 +97,14 @@ public class Member {
 		this.codexModel = codexModel;
 		this.codexEffort = codexEffort;
 		this.agyModel = agyModel;
+	}
+
+	public String getSummaryFrequency() {
+		return summaryFrequency;
+	}
+
+	public void changeSummaryFrequency(String summaryFrequency) {
+		this.summaryFrequency = summaryFrequency;
 	}
 
 	public String getKitVersion() {

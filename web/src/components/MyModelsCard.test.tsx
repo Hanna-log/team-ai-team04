@@ -63,7 +63,7 @@ describe('내 설정: AI별 요약 모델', () => {
     await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(String(put?.[0])).toBe('/api/me/models');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna', summaryFrequency: 'every' });
   });
 
   it('모두 기본 모델로는 모델 세 칸만 비우고, 서버 오류 문구를 보여 준다', async () => {
@@ -78,10 +78,34 @@ describe('내 설정: AI별 요약 모델', () => {
     fireEvent.click(screen.getByRole('button', { name: '모두 기본 모델로' }));
     await waitFor(() => expect(shown('Claude Code')).toBe('기본: haiku'));
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low', summaryFrequency: 'every' });
 
     await chooseOption(select('Claude Code'), 'opus (최신 Opus)');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(screen.getByText(/목록에 있는 값만/)).toBeInTheDocument());
+  });
+
+  it('요약 횟수는 기본이 답변마다이고, 줄이기로 바꿔 저장하면 reduced를 보낸다(옛 서버처럼 값이 없어도 답변마다)', async () => {
+    const fetchMock = mockApi({ ...none });
+    render(<MyModelsCard memberKey="tai_m_x" />);
+    await waitFor(() => expect(shown('요약 횟수')).toBe('답변이 끝날 때마다 (기본)'));
+
+    await chooseOption(select('요약 횟수'), /줄이기/);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body)).summaryFrequency).toBe('reduced');
+    expect(shown('요약 횟수')).toMatch(/^줄이기/);
+    expect(await optionNames(select('요약 횟수'))).toEqual([
+      '답변이 끝날 때마다 (기본)',
+      '줄이기: 30분마다·브랜치 바꿀 때·세션 끝 (Antigravity는 10분마다)',
+      '최소: 브랜치 바꿀 때·세션 끝만 (Antigravity는 30분마다)',
+    ]);
+  });
+
+  it('서버가 minimal을 주면 최소로 보여 준다', async () => {
+    mockApi({ ...none, summaryFrequency: 'minimal' });
+    render(<MyModelsCard memberKey="tai_m_x" />);
+    await waitFor(() => expect(shown('요약 횟수')).toMatch(/^최소/));
   });
 });

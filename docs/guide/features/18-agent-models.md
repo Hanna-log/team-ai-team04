@@ -11,6 +11,8 @@
 >
 > 두 곳은 서로 맞춰져요. 웹에서 바꾸면 다음 기록 때 내 컴퓨터로 받아 오고, 대화 중에 바꾸면 바로 웹에도 올려요(서버에 못 닿으면 다음 기록 때 올려요). 어디서 바꾸든 **마지막에 바꾼 값**을 써요. 웹 목록에 없는 모델을 명령으로 고르면 내 컴퓨터에만 저장돼요. 값은 `.teamai/local.json`의 `summaryModels`에 저장되고(커밋 안 됨) 다음 요약부터 적용돼요.
 >
+> **요약 횟수:** 같은 카드의 **요약 횟수**에서 **답변이 끝날 때마다**(기본), **줄이기**(30분마다·브랜치를 바꿀 때·세션 끝, Antigravity는 10분마다), **최소**(브랜치를 바꿀 때·세션 끝만, Antigravity는 30분마다) 중에 골라요. 대화 중에는 `/teamai-summary-frequency every|reduced|minimal`(Codex·Antigravity는 `bash .teamai/hooks/summary-frequency.sh 값`)로도 바꿔요. 모델처럼 웹과 명령 중 마지막에 바꾼 값을 쓰고, `.teamai/local.json`의 `summaryFrequency`에 저장돼요. 자세한 표는 [팀 기록](03-team-records.md)에 있어요. `TEAMAI_SUMMARY_INTERVAL`(초) 환경 변수가 있으면 그 값이 먼저예요.
+>
 > 아래 본문은 원래 team-ai의 작업 모델 설명이에요.
 
 ## 무엇을 하나

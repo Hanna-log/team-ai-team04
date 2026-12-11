@@ -16,6 +16,9 @@ mkdir -p "$R"
 git -C "$R" init -q -b main
 git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 printf '{"agent": "claude-code"}\n' > "$TMP/local.json"
+# 아래 시험은 요약 횟수 '줄이기'(reduced) 기준이다. 기본값 every(답변 끝마다)는 맨 끝에서 따로 본다.
+mkdir -p "$R/.teamai"
+printf '{"summaryFrequency": "reduced"}\n' > "$R/.teamai/local.json"
 T="$TMP/t.jsonl"
 : > "$T"
 say() { # 팀원 말 한 줄과 에이전트 답 한 줄을 대화 기록에 붙인다.
@@ -165,7 +168,38 @@ S9P="$(grep -l '비밀번호 규칙' "$PROMPTS"/*.txt | head -1)"
 check "남은 구간 요약은 이전 요약 + 닫기 전 대화만" "$([ -n "$S9P" ] && grep -q '이전 요약' "$S9P" && ! grep -q '회원가입 화면을' "$S9P" && echo 1)"
 PATH="$TMP/bin:$PATH" TEAMAI_LEFTOVER_IDLE=0 TEAMAI_KEY=tai_m_test python3 "$HOOKS/lib.py" flush-leftovers "$R" "$URL" s10
 check "한 번 채운 구간은 다시 요약 안 함" "$([ "$(grep -c '"sid": "s9"' "$TMP/posts.jsonl")" = "2" ] && echo 1)"
-check "Antigravity는 답변 끝 요약 간격 10분, 그 밖은 30분" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.summary_interval('antigravity')==600 and lib.summary_interval('codex')==1800 and lib.summary_interval('claude-code')==1800 else 0)")"
+check "줄이기: Antigravity는 답변 끝 요약 간격 10분, 그 밖은 30분" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; r='$R'; print(1 if lib.summary_interval('antigravity', r)==600 and lib.summary_interval('codex', r)==1800 and lib.summary_interval('claude-code', r)==1800 else 0)")"
+
+# 7) 요약 횟수 기본값 every: 답변 끝(Stop)마다 요약한다(원래 방식). 웹에서 받은 값(summaryFrequency)을 따른다.
+check "기본(값 없음): 모든 AI가 답변 끝마다(간격 0)" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.summary_interval('antigravity', '$TMP/none')==0 and lib.summary_interval('claude-code', '$TMP/none')==0 else 0)")"
+printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
+T="$TMP/every.jsonl"; : > "$T"
+pe() { printf '{"session_id":"s-every","transcript_path":"%s"}' "$T" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
+pe SessionStart >/dev/null
+say "하나" "1"; OUT="$(pe Stop)"
+say "둘" "2"; OUT2="$(pe Stop)"
+check "every: 연달아 두 번째 Stop도 바로 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "1" ] && echo 1)"
+check "최소: Claude·Codex는 답변 끝 요약 없음, Antigravity만 30분" "$(python3 -c "
+import sys, json; sys.path.insert(0, '$HOOKS'); import lib
+json.dump({'summaryFrequency': 'minimal'}, open('$TMP/min-local.json', 'w'))
+import os; os.makedirs('$TMP/minr/.teamai', exist_ok=True); os.replace('$TMP/min-local.json', '$TMP/minr/.teamai/local.json')
+r = '$TMP/minr'
+print(1 if lib.summary_interval('claude-code', r) is None and lib.summary_interval('codex', r) is None and lib.summary_interval('antigravity', r) == 1800 else 0)")"
+printf '{"summaryFrequency": "minimal"}\n' > "$R/.teamai/local.json"
+T="$TMP/minimal.jsonl"; : > "$T"
+pm() { printf '{"session_id":"s-min","transcript_path":"%s"}' "$T" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
+pm SessionStart >/dev/null
+say "하나" "1"; OUT="$(pm Stop)"
+say "둘" "2"; OUT3="$(pm SessionEnd)"
+check "최소: 첫 답변에도 요약 안 하고 세션 끝에 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT3" | sed -n 2p)" = "1" ] && echo 1)"
+printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
+check "웹 값 받기: 서버의 summaryFrequency를 local.json에 적음" "$(python3 -c "
+import sys, json; sys.path.insert(0, '$HOOKS'); import lib
+lib.sync_summary_models('$R', server={'summaryFrequency': 'reduced'}, url='', key='')
+a = json.load(open('$R/.teamai/local.json')).get('summaryFrequency')
+lib.sync_summary_models('$R', server={'claudeCode': None}, url='', key='')
+b = json.load(open('$R/.teamai/local.json')).get('summaryFrequency')
+print(1 if a == 'reduced' and b == 'reduced' else 0)")"
 
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 

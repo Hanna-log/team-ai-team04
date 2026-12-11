@@ -115,6 +115,13 @@ W="$TMP/wrap"; new_repo "$W"; mkdir -p "$W/.teamai"; cp -R "$HOOKS" "$W/.teamai/
 check "summary-model.sh: AI 생략 → Claude" "$(bash "$W/.teamai/hooks/summary-model.sh" opus | grep -q '^team-ai Claude Code 요약 모델: opus' && jq_ 'd["summaryModels"]=={"claude":"opus"}' "$W/.teamai/local.json")"
 check "summary-model.sh: 하위 폴더에서도 저장소 맨 위" "$(mkdir -p "$W/sub" && cd "$W/sub" && bash ../.teamai/hooks/summary-model.sh | grep -q 'opus' && echo 1)"
 
+# ---- 요약 횟수 바꾸기(대화 중 /teamai-summary-frequency) ----
+check "summary-frequency.sh: 기본은 답변마다" "$(bash "$W/.teamai/hooks/summary-frequency.sh" | grep -qx 'team-ai 요약 횟수: 답변마다(기본)' && echo 1)"
+check "summary-frequency.sh: minimal 저장, 모델 칸 보존" "$(cd "$W/sub" && bash ../.teamai/hooks/summary-frequency.sh minimal | grep -q '^team-ai 요약 횟수: 최소' && jq_ 'd["summaryFrequency"]=="minimal" and d["summaryModels"]=={"claude":"opus"}' "$W/.teamai/local.json")"
+check "우리말 줄이기도 받음" "$(bash "$W/.teamai/hooks/summary-frequency.sh" 줄이기 >/dev/null && jq_ 'd["summaryFrequency"]=="reduced"' "$W/.teamai/local.json")"
+OUT="$(bash "$W/.teamai/hooks/summary-frequency.sh" sometimes)"; RC=$?
+check "모르는 값 → 안내, 값 그대로" "$([ "$RC" = 2 ] && printf '%s' "$OUT" | grep -q 'every(답변마다)' && jq_ 'd["summaryFrequency"]=="reduced"' "$W/.teamai/local.json")"
+
 # ---- parse 11번째 줄: 세션 시작·끝에만 모델 받기 ----
 printf '{}' > "$TMP/local.json"
 p11() { printf '%s' "$2" | python3 "$LIB" parse "$1" "$TMP/fresh" "$TMP/local.json" | sed -n 11p; }
@@ -187,6 +194,18 @@ PY
 start
 check "못 올린 명령 값은 다음 기록 때 올림" "$(wait_for 'd["claudeCode"]=="sonnet"' "$TMP/models-resp.json")"
 check "올린 뒤에도 이 컴퓨터 값 유지" "$(jq_ 'd["summaryModels"]=={"claude":"sonnet"}' "$R/.teamai/local.json")"
+
+# 요약 횟수도 마지막에 바꾼 값: 웹 값 받기 → 명령으로 바꾸면 웹에 올림 → 웹에서 다시 바꾸면 받아 옴.
+printf '%s' '{"claudeCode":"sonnet","codex":null,"antigravity":null,"summaryFrequency":"reduced"}' > "$TMP/models-resp.json"
+start
+check "웹 요약 횟수 받아 옴" "$(wait_for 'd["summaryFrequency"]=="reduced"' "$R/.teamai/local.json")"
+OUT="$(python3 "$LIB" summary-frequency "$R" minimal)"
+check "횟수 명령 → 웹에도 반영(모델 칸 그대로)" "$(printf '%s' "$OUT" | grep -q '웹 내 설정에도 반영' && jq_ 'd["summaryFrequency"]=="minimal" and d["claudeCode"]=="sonnet"' "$TMP/models-resp.json")"
+start
+check "올린 뒤 다음 기록에도 minimal 유지" "$(sleep 1; jq_ 'd["summaryFrequency"]=="minimal"' "$R/.teamai/local.json")"
+printf '%s' '{"claudeCode":"sonnet","codex":null,"antigravity":null,"summaryFrequency":"every"}' > "$TMP/models-resp.json"
+start
+check "웹에서 바꾼 횟수 받아 옴" "$(wait_for 'd["summaryFrequency"]=="every"' "$R/.teamai/local.json")"
 
 kill $SERVER_PID 2>/dev/null; wait $SERVER_PID 2>/dev/null
 start
