@@ -116,7 +116,7 @@ check "summary-model.sh: AI 생략 → Claude" "$(bash "$W/.teamai/hooks/summary
 check "summary-model.sh: 하위 폴더에서도 저장소 맨 위" "$(mkdir -p "$W/sub" && cd "$W/sub" && bash ../.teamai/hooks/summary-model.sh | grep -q 'opus' && echo 1)"
 
 # ---- 요약 횟수 바꾸기(대화 중 /teamai-summary-frequency) ----
-check "summary-frequency.sh: 기본은 답변마다" "$(bash "$W/.teamai/hooks/summary-frequency.sh" | grep -qx 'team-ai 요약 횟수: 답변마다(기본)' && echo 1)"
+check "summary-frequency.sh: 기본은 답변마다" "$(bash "$W/.teamai/hooks/summary-frequency.sh" | grep -qx 'team-ai 요약 횟수: 답변마다·세션 끝(기본)' && echo 1)"
 check "summary-frequency.sh: minimal 저장, 모델 칸 보존" "$(cd "$W/sub" && bash ../.teamai/hooks/summary-frequency.sh minimal | grep -q '^team-ai 요약 횟수: 최소' && jq_ 'd["summaryFrequency"]=="minimal" and d["summaryModels"]=={"claude":"opus"}' "$W/.teamai/local.json")"
 check "우리말 줄이기도 받음" "$(bash "$W/.teamai/hooks/summary-frequency.sh" 줄이기 >/dev/null && jq_ 'd["summaryFrequency"]=="reduced"' "$W/.teamai/local.json")"
 OUT="$(bash "$W/.teamai/hooks/summary-frequency.sh" sometimes)"; RC=$?

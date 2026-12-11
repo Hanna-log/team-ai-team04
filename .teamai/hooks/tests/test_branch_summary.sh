@@ -179,19 +179,20 @@ pe SessionStart >/dev/null
 say "하나" "1"; OUT="$(pe Stop)"
 say "둘" "2"; OUT2="$(pe Stop)"
 check "every: 연달아 두 번째 Stop도 바로 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "1" ] && echo 1)"
-check "최소: Claude·Codex는 답변 끝 요약 없음, Antigravity만 30분" "$(python3 -c "
+check "최소: Claude·Codex는 1시간, Antigravity는 30분" "$(python3 -c "
 import sys, json; sys.path.insert(0, '$HOOKS'); import lib
 json.dump({'summaryFrequency': 'minimal'}, open('$TMP/min-local.json', 'w'))
 import os; os.makedirs('$TMP/minr/.teamai', exist_ok=True); os.replace('$TMP/min-local.json', '$TMP/minr/.teamai/local.json')
 r = '$TMP/minr'
-print(1 if lib.summary_interval('claude-code', r) is None and lib.summary_interval('codex', r) is None and lib.summary_interval('antigravity', r) == 1800 else 0)")"
+print(1 if lib.summary_interval('claude-code', r) == 3600 and lib.summary_interval('codex', r) == 3600 and lib.summary_interval('antigravity', r) == 1800 else 0)")"
 printf '{"summaryFrequency": "minimal"}\n' > "$R/.teamai/local.json"
 T="$TMP/minimal.jsonl"; : > "$T"
 pm() { printf '{"session_id":"s-min","transcript_path":"%s"}' "$T" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
 pm SessionStart >/dev/null
 say "하나" "1"; OUT="$(pm Stop)"
-say "둘" "2"; OUT3="$(pm SessionEnd)"
-check "최소: 첫 답변에도 요약 안 하고 세션 끝에 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT3" | sed -n 2p)" = "1" ] && echo 1)"
+say "둘" "2"; OUT2="$(pm Stop)"
+say "셋" "3"; OUT3="$(pm SessionEnd)"
+check "최소: 첫 답변 요약, 1시간 안의 답변은 안 함, 세션 끝은 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT3" | sed -n 2p)" = "1" ] && echo 1)"
 printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
 check "웹 값 받기: 서버의 summaryFrequency를 local.json에 적음" "$(python3 -c "
 import sys, json; sys.path.insert(0, '$HOOKS'); import lib

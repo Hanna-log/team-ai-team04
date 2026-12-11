@@ -88,7 +88,7 @@ describe('내 설정: AI별 요약 모델', () => {
   it('요약 횟수는 기본이 답변마다이고, 줄이기로 바꿔 저장하면 reduced를 보낸다(옛 서버처럼 값이 없어도 답변마다)', async () => {
     const fetchMock = mockApi({ ...none });
     render(<MyModelsCard memberKey="tai_m_x" />);
-    await waitFor(() => expect(shown('요약 횟수')).toBe('답변이 끝날 때마다 (기본)'));
+    await waitFor(() => expect(shown('요약 횟수')).toBe('답변이 끝날 때마다·세션 끝 (기본)'));
 
     await chooseOption(select('요약 횟수'), /줄이기/);
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -97,9 +97,9 @@ describe('내 설정: AI별 요약 모델', () => {
     expect(JSON.parse(String(put?.[1]?.body)).summaryFrequency).toBe('reduced');
     expect(shown('요약 횟수')).toMatch(/^줄이기/);
     expect(await optionNames(select('요약 횟수'))).toEqual([
-      '답변이 끝날 때마다 (기본)',
+      '답변이 끝날 때마다·세션 끝 (기본)',
       '줄이기: 30분마다·브랜치 바꿀 때·세션 끝 (Antigravity는 10분마다)',
-      '최소: 브랜치 바꿀 때·세션 끝만 (Antigravity는 30분마다)',
+      '최소: 1시간마다·브랜치 바꿀 때·세션 끝 (Antigravity는 30분마다)',
     ]);
   });
 

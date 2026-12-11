@@ -938,6 +938,8 @@ def add_kit_fields(payload, project_root, share_prompts):
 SUMMARY_INTERVAL_SEC = 1800
 # 세션 끝 훅이 없는 Antigravity의 답변 끝 요약 간격.
 SUMMARY_INTERVAL_NO_END_SEC = 600
+# 요약 횟수 '최소'의 답변 끝 요약 간격(Antigravity는 SUMMARY_INTERVAL_SEC).
+SUMMARY_INTERVAL_MINIMAL_SEC = 3600
 # 이만큼 아무 이벤트가 없던 지난 세션만 남은 구간을 요약한다(다른 창에서 아직 일하는 세션은 건드리지 않음).
 LEFTOVER_IDLE_SEC = 600
 SEGMENT_ID_MAX = 100
@@ -945,17 +947,18 @@ SEGMENT_KEEP_SEC = 7 * 86400
 
 
 # 요약 횟수(팀원마다, 웹 내 설정 또는 대화 중 /teamai-summary-frequency, 마지막에 바꾼 값):
-#   every   답변이 끝날 때마다(원래 방식, 기본값)
+#   every   답변이 끝날 때마다·세션 끝(원래 방식, 기본값)
 #   reduced 첫 답변·마지막 요약 뒤 30분(Antigravity 10분)·브랜치를 바꿀 때·세션 끝
-#   minimal 브랜치를 바꿀 때·세션 끝에만. 세션 끝 훅이 없는 Antigravity만 30분마다 답변 끝에도 요약한다.
+#   minimal 첫 답변·마지막 요약 뒤 1시간(Antigravity 30분)·브랜치를 바꿀 때·세션 끝
+# 더 줄이고 싶으면 TEAMAI_SUMMARY_INTERVAL(초) 환경 변수로 답변 끝 요약 간격을 직접 정한다(선택지보다 먼저).
 SUMMARY_FREQUENCY_EVERY = "every"
 SUMMARY_FREQUENCY_REDUCED = "reduced"
 SUMMARY_FREQUENCY_MINIMAL = "minimal"
 SUMMARY_FREQUENCIES = (SUMMARY_FREQUENCY_EVERY, SUMMARY_FREQUENCY_REDUCED, SUMMARY_FREQUENCY_MINIMAL)
 SUMMARY_FREQUENCY_LABELS = {
-    SUMMARY_FREQUENCY_EVERY: "답변마다(기본)",
+    SUMMARY_FREQUENCY_EVERY: "답변마다·세션 끝(기본)",
     SUMMARY_FREQUENCY_REDUCED: "줄이기(30분마다·브랜치 바꿀 때·세션 끝, Antigravity는 10분마다)",
-    SUMMARY_FREQUENCY_MINIMAL: "최소(브랜치 바꿀 때·세션 끝만, Antigravity는 30분마다)",
+    SUMMARY_FREQUENCY_MINIMAL: "최소(1시간마다·브랜치 바꿀 때·세션 끝, Antigravity는 30분마다)",
 }
 
 
@@ -968,13 +971,13 @@ def summary_frequency(project_root):
 
 
 def summary_interval(agent=None, project_root=None):
-    """답변 끝 요약 간격(초). None이면 답변 끝에는 요약하지 않는다. TEAMAI_SUMMARY_INTERVAL이 있으면 그 값.
-    every 0(답변 끝마다), reduced Antigravity 10분·그 밖 30분, minimal Antigravity 30분·그 밖 None."""
+    """답변 끝 요약 간격(초). TEAMAI_SUMMARY_INTERVAL이 있으면 그 값.
+    every 0(답변 끝마다), reduced Antigravity 10분·그 밖 30분, minimal Antigravity 30분·그 밖 1시간."""
     frequency = summary_frequency(project_root)
     if frequency == SUMMARY_FREQUENCY_REDUCED:
         default = SUMMARY_INTERVAL_NO_END_SEC if agent == ANTIGRAVITY_AGENT else SUMMARY_INTERVAL_SEC
     elif frequency == SUMMARY_FREQUENCY_MINIMAL:
-        default = SUMMARY_INTERVAL_SEC if agent == ANTIGRAVITY_AGENT else None
+        default = SUMMARY_INTERVAL_SEC if agent == ANTIGRAVITY_AGENT else SUMMARY_INTERVAL_MINIMAL_SEC
     else:
         default = 0
     raw = os.environ.get("TEAMAI_SUMMARY_INTERVAL")
@@ -1115,10 +1118,8 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
         last = seg.get("lastSummaryAt")
         if event_name == "SessionEnd":
             candidates.append(cur)
-        elif event_name == "Stop":
-            interval = summary_interval(agent, project_root)
-            if interval is not None and (last is None or now - float(last) >= interval):
-                candidates.append(cur)
+        elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval(agent, project_root)):
+            candidates.append(cur)
         for key in dict.fromkeys(candidates):
             if _pending_ranges(st, key, size):
                 st["segs"].setdefault(key, _new_segment())["lastSummaryAt"] = now

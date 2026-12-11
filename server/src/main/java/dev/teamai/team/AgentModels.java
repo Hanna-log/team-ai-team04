@@ -16,8 +16,8 @@ import dev.teamai.common.ApiException;
  * </ul>
  * 값은 {@link AgentModelOptions} 허용 목록에 있어야 한다.
  * <p>
- * {@code summaryFrequency}는 요약 횟수다. {@code every}(답변이 끝날 때마다, 기본값·원래 방식), {@code reduced}(줄이기:
- * 30분마다·브랜치를 바꿀 때·세션 끝, Antigravity는 10분마다), {@code minimal}(최소: 브랜치를 바꿀 때·세션 끝만,
+ * {@code summaryFrequency}는 요약 횟수다. {@code every}(답변이 끝날 때마다·세션 끝, 기본값·원래 방식), {@code reduced}(줄이기:
+ * 30분마다·브랜치를 바꿀 때·세션 끝, Antigravity는 10분마다), {@code minimal}(최소: 1시간마다·브랜치를 바꿀 때·세션 끝,
  * Antigravity는 30분마다). 웹 내 설정과 대화 중 명령(키트가 올림) 중 마지막에 바꾼 값을 쓴다. 바꾸기 요청에서 비우면 지금 값을 그대로 둔다(이 칸을 모르는 옛 키트가
  * 요약 모델만 올려도 지워지지 않게).
  */
@@ -30,7 +30,7 @@ public record AgentModels(String claudeCode, String claudeCodeEffort, String cod
 
 	public static final String REDUCED = "reduced";
 
-	/** 요약 횟수: 최소(브랜치를 바꿀 때·세션 끝만, 세션 끝 신호가 없는 Antigravity는 30분마다). */
+	/** 요약 횟수: 최소(1시간마다·브랜치를 바꿀 때·세션 끝, 세션 끝 신호가 없는 Antigravity는 30분마다). */
 	public static final String MINIMAL = "minimal";
 
 	public AgentModels(String claudeCode, String claudeCodeEffort, String codex, String codexEffort,
