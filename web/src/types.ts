@@ -1,5 +1,8 @@
 export type SummaryFrequency = 'every' | 'reduced' | 'minimal';
 
+/** 활동 시각 공개 단위: 다른 팀원·팀 키에 내 세션 시각을 이 단위로 묶어 보여 준다(본인은 항상 분 단위). */
+export type ActivityUnit = 'minute' | '30m' | '1h' | '2h' | '3h';
+
 export type AgentType = 'claude-code' | 'codex' | 'antigravity' | 'none';
 
 /** 승인 대기 중인 공용 규칙 변경 하나 */
@@ -85,6 +88,8 @@ export interface AgentModels {
   antigravity: string | null;
   /** 요약 횟수: every(답변이 끝날 때마다, 기본) · reduced(줄이기) · minimal(최소). 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
   summaryFrequency?: SummaryFrequency | null;
+  /** 활동 시각 공개 단위. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
+  activityUnit?: ActivityUnit | null;
 }
 
 export interface ModelOption {
@@ -258,7 +263,10 @@ export interface SessionDetail {
   owner: boolean;
   files: FileChange[];
   testRuns: TestRun[];
+  /** 본인 세션이면 이벤트 전부, 아니면 원문 공유를 켜고 보낸 프롬프트 이벤트만(이벤트 타임라인은 본인만 본다). */
   events: EventView[];
+  /** 세션 주인이 활동 시각 공개 단위를 골라 묶어 보는 중이면 그 길이(분), 아니면 0. 옛 서버 응답에는 없다. */
+  timeUnitMinutes?: number;
 }
 
 export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';

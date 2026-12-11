@@ -63,7 +63,7 @@ describe('내 설정: AI별 요약 모델', () => {
     await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(String(put?.[0])).toBe('/api/me/models');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna', summaryFrequency: 'every' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna', summaryFrequency: 'every', activityUnit: 'minute' });
   });
 
   it('모두 기본 모델로는 모델 세 칸만 비우고, 서버 오류 문구를 보여 준다', async () => {
@@ -78,7 +78,7 @@ describe('내 설정: AI별 요약 모델', () => {
     fireEvent.click(screen.getByRole('button', { name: '모두 기본 모델로' }));
     await waitFor(() => expect(shown('Claude Code')).toBe('기본: haiku'));
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low', summaryFrequency: 'every' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low', summaryFrequency: 'every', activityUnit: 'minute' });
 
     await chooseOption(select('Claude Code'), 'opus (최신 Opus)');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -107,5 +107,19 @@ describe('내 설정: AI별 요약 모델', () => {
     mockApi({ ...none, summaryFrequency: 'minimal' });
     render(<MyModelsCard memberKey="tai_m_x" />);
     await waitFor(() => expect(shown('요약 횟수')).toMatch(/^최소/));
+  });
+
+  it('활동 시각 공개 단위는 기본이 분 단위이고, 1시간으로 바꿔 저장하면 1h를 보낸다', async () => {
+    const fetchMock = mockApi({ ...none });
+    render(<MyModelsCard memberKey="tai_m_x" />);
+    const label = '다른 팀원에게 보이는 내 활동 시각';
+    await waitFor(() => expect(shown(label)).toBe('분 단위 (기본)'));
+    expect(await optionNames(select(label))).toEqual(['분 단위 (기본)', '30분 단위', '1시간 단위', '2시간 단위', '3시간 단위']);
+
+    await chooseOption(select(label), /^1시간 단위/);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body)).activityUnit).toBe('1h');
   });
 });

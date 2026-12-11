@@ -377,8 +377,23 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     )}
                   </div>
 
+                  {!detail.owner && detail.events.length === 0 ? (
+                    <div className="flex flex-col gap-1.5">
+                      <h3 className="text-base font-semibold">이벤트 타임라인</h3>
+                      <p className="text-sm text-muted-foreground">
+                        이벤트 타임라인은 본인만 볼 수 있어요. 요약·바뀐 파일·테스트 결과로 확인해 주세요.
+                      </p>
+                    </div>
+                  ) : (
                   <div className="flex flex-col gap-1.5">
-                    <h3 className="text-base font-semibold">이벤트 타임라인 ({detail.events.length})</h3>
+                    <h3 className="text-base font-semibold">
+                      {detail.owner ? `이벤트 타임라인 (${detail.events.length})` : `공유한 원문 (${detail.events.length})`}
+                    </h3>
+                    {(detail.timeUnitMinutes ?? 0) > 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {detail.session.memberName} 님이 활동 시각을 {unitLabel(detail.timeUnitMinutes ?? 0)} 단위로 묶어 보여 주도록 골랐어요.
+                      </p>
+                    )}
                     <ol className="flex flex-col border-l pl-3">
                       {detail.events.map((ev) => (
                         <li key={ev.id} className="flex flex-col gap-1.5 py-1.5">
@@ -409,6 +424,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                       ))}
                     </ol>
                   </div>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -417,4 +433,9 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
       )}
     </div>
   );
+}
+
+/** 활동 시각 공개 단위(분)를 읽기 쉬운 말로. */
+function unitLabel(minutes: number): string {
+  return minutes % 60 === 0 ? `${minutes / 60}시간` : `${minutes}분`;
 }
