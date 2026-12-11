@@ -1120,9 +1120,10 @@ def _pending_ranges(st, key, size):
     return _subtract_ranges(out, skips) if skips else out
 
 
-# ---- 세션별 요약 끄기·켜기(대화 중 /teamai-summary-off, /teamai-summary-on) ----
-# 세션을 시작하면 요약은 항상 켜져 있다. 끄면 그 세션은 요약만 멈추고(바뀐 파일·겹침 경고·지금 작업 중은 그대로),
-# 다시 켤 때 고른다: on은 켠 시점부터(끈 동안의 대화는 요약에서 영영 뺀다), on all은 끈 동안의 대화까지 다시 읽어 요약한다.
+# ---- 세션별 기록 끄기·켜기(대화 중 /teamai-summary-off, /teamai-summary-on) ----
+# 세션을 시작하면 기록은 항상 켜져 있다. 끄면 그 세션은 요약도 활동 기록(프롬프트·도구·응답·바뀐 파일)도 서버로 보내지 않는다
+# (그동안 고친 파일은 겹침 경고에서도 빠진다). 다시 켤 때 고른다: on은 켠 시점부터(끈 동안의 대화는 요약에서 영영 뺀다),
+# on all은 끈 동안의 대화까지 다시 읽어 요약한다(끈 동안의 활동 기록은 보내지 않았으므로 되살리지 않는다).
 # 명령 스크립트는 세션 ID를 모르므로, 그 명령을 실행한 도구 호출의 PostToolUse 훅이 세션 ID로 상태를 바꾼다(세 AI 공통).
 SUMMARY_SWITCH_RE = re.compile(
     r"(?:^|[;&|]\s*|\s)(?:bash\s+)?[^\s;&|]*summary-session\.sh\s+(off|on)\b(?:\s+(all|전부|처음부터))?")
@@ -1167,7 +1168,8 @@ def summary_off(project_root, session_id):
 def cmd_summary_session(action):
     """명령 스크립트가 보여 줄 안내. 실제 전환은 훅이 한다(AI 대화 안에서 실행해야 적용)."""
     messages = {
-        "off": "team-ai: 이 세션 요약을 껐어요(바뀐 파일·겹침 경고는 그대로, 새 세션은 다시 켜진 채 시작). "
+        "off": "team-ai: 이 세션 기록을 껐어요(요약·프롬프트·도구·응답·바뀐 파일 모두 안 보내요, 그동안 고친 파일은 겹침 경고에서도 빠져요, "
+               "새 세션은 다시 켜진 채 시작). "
                "다시 켜기: /teamai-summary-on(켠 시점부터) · /teamai-summary-on all(끈 동안 대화까지)",
         "on": "team-ai: 이 세션 요약을 다시 켰어요. 켠 시점부터 요약하고, 끈 동안의 대화는 요약에서 빠져요.",
         "on-all": "team-ai: 이 세션 요약을 다시 켰어요. 끈 동안의 대화까지 다시 읽어 다음 요약에 넣어요.",
@@ -1458,6 +1460,10 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
             action = summary_switch_from_command(tool_command(data.get("tool_input")))
             if action:
                 apply_summary_switch(project_root, session_id, transcript_path, action)
+        # 기록을 끈 세션(/teamai-summary-off)은 프롬프트·도구·응답·바뀐 파일 어떤 이벤트도 서버로 보내지 않는다.
+        # 켜는 명령(/teamai-summary-on)을 실행한 도구 호출부터 다시 보낸다.
+        if summary_off(project_root, session_id):
+            return 2
     seg_id = segment_session_id(session_id, branch, home)
     if switched is not None:
         # 새 브랜치 구간의 바뀐 파일 기준점(이미 있으면 그 브랜치에서 하던 기준점을 그대로 쓴다).
