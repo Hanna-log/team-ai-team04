@@ -216,7 +216,7 @@ class CoreLogicTest {
 	void configReadsKeyAndServerWithoutShowingKey(@TempDir Path dir) throws Exception {
 		assertTrue(TeamAiConfig.load(dir).isEmpty());
 		Files.createDirectories(dir.resolve(".teamai"));
-		Files.writeString(dir.resolve(".teamai/key"), "# 기록 키\n\n  tai_m_secret  \n");
+		Files.writeString(dir.resolve(".teamai/key"), "# 개인 키\n\n  tai_m_secret  \n");
 		Files.writeString(dir.resolve(".teamai/local.json"), "{\"serverUrl\":\"http://team:8080/\"}");
 		TeamAiConfig c = TeamAiConfig.load(dir).orElseThrow();
 		assertEquals("Bearer tai_m_secret", c.authorization());
