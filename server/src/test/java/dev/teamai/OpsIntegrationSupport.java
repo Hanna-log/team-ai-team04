@@ -30,7 +30,7 @@ import dev.teamai.team.TeamInfo;
  */
 @Import({ TestcontainersConfiguration.class, OpsIntegrationSupport.ClockConfig.class })
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "teamai.kit.latest-version=2026.12.11", "teamai.data.cleanup-initial-delay-ms=86400000",
+		properties = { "teamai.kit.latest-version=2026.12.11.1", "teamai.data.cleanup-initial-delay-ms=86400000",
 				"teamai.rate-limit.bad-key-per-minute=10" })
 abstract class OpsIntegrationSupport {
 

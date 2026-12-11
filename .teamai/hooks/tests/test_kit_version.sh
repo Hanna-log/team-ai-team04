@@ -13,7 +13,7 @@ line() { sed -n "${1}p"; }
 mkdir -p "$TMP/repo/.teamai"
 git -C "$TMP/repo" init -q
 git -C "$TMP/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-printf '2026.12.11\n' > "$TMP/repo/.teamai/VERSION"
+printf '2026.12.11.1\n' > "$TMP/repo/.teamai/VERSION"
 printf '{}\n' > "$TMP/off.json"
 printf '{"sharePrompts": true}\n' > "$TMP/on.json"
 
@@ -21,7 +21,7 @@ parse() { printf '%s' "$3" | python3 "$HOOKS/lib.py" parse "$1" "$TMP/repo" "$2"
 PROMPT='{"session_id":"k-1","hook_event_name":"UserPromptSubmit","prompt":"비밀 아닌 질문"}'
 
 OUT="$(parse UserPromptSubmit "$TMP/off.json" "$PROMPT")"
-check "기본: 키트 버전 실림" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11" else 0')"
+check "기본: 키트 버전 실림" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11.1" else 0')"
 check "기본: 원문 공유 끔으로 실림" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("sharePrompts") is False else 0')"
 check "기본: 원문은 안 실림" "$(printf '%s\n' "$OUT" | line 5 | field '1 if "prompt" not in d else 0')"
 
@@ -29,11 +29,11 @@ OUT="$(parse UserPromptSubmit "$TMP/on.json" "$PROMPT")"
 check "켬: 원문 공유 켬과 원문" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("sharePrompts") is True and d.get("prompt")=="비밀 아닌 질문" else 0')"
 
 OUT="$(parse SessionStart "$TMP/off.json" '{"session_id":"k-2","hook_event_name":"SessionStart","source":"startup"}')"
-check "다른 이벤트에도 키트 버전" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11" else 0')"
+check "다른 이벤트에도 키트 버전" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11.1" else 0')"
 
 printf 'x' > "$TMP/repo/a.txt"
 OUT="$(parse HumanWork "$TMP/off.json" '{"git_hook":"post-checkout"}')"
-check "직접 작업(git 훅)에도 키트 버전" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11" and d.get("sharePrompts") is False else 0')"
+check "직접 작업(git 훅)에도 키트 버전" "$(printf '%s\n' "$OUT" | line 5 | field '1 if d.get("kitVersion")=="2026.12.11.1" and d.get("sharePrompts") is False else 0')"
 
 # 옛 키트처럼 VERSION이 없거나 모양이 이상하면 버전 칸을 싣지 않는다(서버가 옛 키트로 본다).
 rm "$TMP/repo/.teamai/VERSION"
