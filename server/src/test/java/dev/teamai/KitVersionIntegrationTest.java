@@ -25,7 +25,7 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 		try (var in = getClass().getResourceAsStream("/application.properties")) {
 			props.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
 		}
-		// ${TEAMAI_KIT_LATEST_VERSION:2026.12.11} 의 기본값이 키트 파일과 같아야 배포한 서버가 최신 키트를 안다.
+		// ${TEAMAI_KIT_LATEST_VERSION:2026.12.11.1} 의 기본값이 키트 파일과 같아야 배포한 서버가 최신 키트를 안다.
 		String latest = props.getProperty("teamai.kit.latest-version").replaceAll("^\\$\\{[^:]+:(.*)}$", "$1");
 		assertThat(latest).isEqualTo(kit);
 	}
@@ -38,12 +38,12 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 		String legacy = memberKey(team, "버전없음");
 		addMember(team, "안보냄");
 
-		send(current, "SessionStart", "s-current", Map.of("kitVersion", "2026.12.11"));
+		send(current, "SessionStart", "s-current", Map.of("kitVersion", "2026.12.11.1"));
 		send(older, "SessionStart", "s-older", Map.of("kitVersion", "2026.11.20"));
 		send(legacy, "SessionStart", "s-legacy", Map.of());
 
 		assertThat(member(team, "최신").kitOutdated()).isFalse();
-		assertThat(member(team, "최신").kitVersion()).isEqualTo("2026.12.11");
+		assertThat(member(team, "최신").kitVersion()).isEqualTo("2026.12.11.1");
 		assertThat(member(team, "옛판").kitOutdated()).isTrue();
 		assertThat(member(team, "옛판").kitVersion()).isEqualTo("2026.11.20");
 		// 버전을 싣지 않는 옛 키트도 갱신이 필요하다.
@@ -53,7 +53,7 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 		assertThat(member(team, "안보냄").kitOutdated()).isFalse();
 
 		Map<?, ?> me = ok(HttpMethod.GET, "/api/me", older, null, Map.class);
-		assertThat(me.get("latestKitVersion")).isEqualTo("2026.12.11");
+		assertThat(me.get("latestKitVersion")).isEqualTo("2026.12.11.1");
 		assertThat(((Map<?, ?>) me.get("member")).get("kitOutdated")).isEqualTo(true);
 
 		// 홈 화면 팀원 칸에도 같은 판정이 실린다.
@@ -65,7 +65,7 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 		assertThat(outdatedByName).containsEntry("최신", false).containsEntry("옛판", true).containsEntry("안보냄", false);
 
 		// 갱신하면 표시가 사라진다. 묶음으로 보내면 마지막(지금) 이벤트가 이긴다.
-		send(older, "Stop", "s-older", Map.of("kitVersion", "2026.12.11"));
+		send(older, "Stop", "s-older", Map.of("kitVersion", "2026.12.11.1"));
 		assertThat(member(team, "옛판").kitOutdated()).isFalse();
 	}
 
@@ -73,10 +73,10 @@ class KitVersionIntegrationTest extends OpsIntegrationSupport {
 	void intellijEventsWithoutAVersionDoNotChangeTheKitVerdict() {
 		TeamInfo.Created team = createTeam("확장팀");
 		String key = memberKey(team, "확장");
-		send(key, "SessionStart", "s-1", Map.of("kitVersion", "2026.12.11"));
+		send(key, "SessionStart", "s-1", Map.of("kitVersion", "2026.12.11.1"));
 		send(key, "HumanWork", "ide-editing", Map.of("agent", "intellij", "changedFiles", List.of("a.txt")));
 		MemberInfo m = member(team, "확장");
-		assertThat(m.kitVersion()).isEqualTo("2026.12.11");
+		assertThat(m.kitVersion()).isEqualTo("2026.12.11.1");
 		assertThat(m.kitOutdated()).isFalse();
 
 		send(key, "HumanWork", "ide-editing",
