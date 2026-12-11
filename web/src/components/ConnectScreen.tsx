@@ -10,6 +10,8 @@ import { ThemeButton } from '@/theme';
 import { cn } from '@/lib/utils';
 
 const GITHUB_URL = 'https://github.com/kim-yejunn/team-ai';
+// 이 서버는 원작 team-ai를 고급 프로젝트 4팀이 팀 상황에 맞게 일부 고쳐 쓰는 포크다. 원작자와 원본 저장소를 첫 화면에 밝힌다.
+const FORK_URL = 'https://github.com/Hanna-log/team-ai-team04';
 
 interface ConnectScreenProps {
   onConnect: (key: string) => Promise<void>;
@@ -299,6 +301,11 @@ export function ConnectScreen({ onConnect, externalError }: ConnectScreenProps) 
                     <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
                   </a>
                 </div>
+                <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
+                  원작 <a className="underline underline-offset-2 hover:text-foreground" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">team-ai</a>
+                  {' '}· 만든 사람 김예준·김어진. 이 서버는 스프린트 고급 프로젝트 4팀이 원작을 바탕으로 팀 상황에 맞게 일부 고쳐 쓰는{' '}
+                  <a className="underline underline-offset-2 hover:text-foreground" href={FORK_URL} target="_blank" rel="noopener noreferrer">포크</a>예요.
+                </p>
               </div>
 
               <dl className="border-t border-border">
