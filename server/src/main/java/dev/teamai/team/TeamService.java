@@ -450,7 +450,7 @@ public class TeamService {
 		boolean outdated = m.getKitSeenAt() != null && KitVersions.isOlder(m.getKitVersion(), latestKitVersion);
 		return new MemberInfo(m.getId(), m.getTeamId(), m.getName(), m.getAgent(), m.getCreatedAt(),
 				key == null ? null : key.getKeyPrefix(), key == null ? null : key.getCreatedAt(), m.getDiscordUserId(),
-				m.getRemovedAt(), m.getKitVersion(), m.getKitSeenAt(), outdated);
+				m.getRemovedAt(), m.getKitVersion(), m.getKitSeenAt(), outdated, m.getGithubLogin());
 	}
 
 	/**
@@ -599,7 +599,7 @@ public class TeamService {
 		String frequency = member.getSummaryFrequency() == null ? AgentModels.EVERY : member.getSummaryFrequency();
 		String unit = member.getActivityUnit() == null ? AgentModels.MINUTE : member.getActivityUnit();
 		return new AgentModels(member.getClaudeModel(), member.getClaudeEffort(), member.getCodexModel(),
-				member.getCodexEffort(), member.getAgyModel(), frequency, unit);
+				member.getCodexEffort(), member.getAgyModel(), frequency, unit, member.getGithubLogin());
 	}
 
 	/** 개인 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
@@ -615,6 +615,9 @@ public class TeamService {
 		}
 		if (models.activityUnit() != null) {
 			member.changeActivityUnit(models.activityUnit());
+		}
+		if (models.githubLogin() != null) {
+			member.changeGithubLogin(models.githubLogin());
 		}
 		return view(member);
 	}

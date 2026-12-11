@@ -24,11 +24,22 @@ import dev.teamai.common.ApiException;
  * {@code activityUnit}은 활동 시각 공개 단위다. 다른 팀원과 팀 키에는 내 세션의 시작·끝·이벤트 시각을 이 단위로 묶어 보여 준다
  * (본인 화면은 항상 분 단위). {@code minute}(분 단위, 기본값·원래 방식), {@code 30m}, {@code 1h}, {@code 2h}, {@code 3h}.
  * 웹 내 설정에서만 바꾸고, 바꾸기 요청에서 비우면 지금 값을 그대로 둔다.
+ * <p>
+ * {@code githubLogin}은 내 GitHub 아이디다. 계획판의 "내 담당 이슈 모두 가져오기"가 이 아이디가 담당자인 열린 이슈를 찾는다. 웹 내
+ * 설정에서만 바꾸고, 바꾸기 요청에서 비우면 지금 값을 그대로 둔다.
  */
 public record AgentModels(String claudeCode, String claudeCodeEffort, String codex, String codexEffort,
-		String antigravity, String summaryFrequency, String activityUnit) {
+		String antigravity, String summaryFrequency, String activityUnit, String githubLogin) {
 
-	public static final AgentModels EMPTY = new AgentModels(null, null, null, null, null, null, null);
+	public static final AgentModels EMPTY = new AgentModels(null, null, null, null, null, null, null, null);
+
+	private static final java.util.regex.Pattern GITHUB_LOGIN = java.util.regex.Pattern
+		.compile("[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?");
+
+	public AgentModels(String claudeCode, String claudeCodeEffort, String codex, String codexEffort,
+			String antigravity, String summaryFrequency, String activityUnit) {
+		this(claudeCode, claudeCodeEffort, codex, codexEffort, antigravity, summaryFrequency, activityUnit, null);
+	}
 
 	/** 활동 시각 공개 단위: 분 단위(기본값). */
 	public static final String MINUTE = "minute";
@@ -79,7 +90,11 @@ public record AgentModels(String claudeCode, String claudeCodeEffort, String cod
 		String am = pick("Antigravity 모델", antigravity, AGY_MODELS);
 		String sf = pick("요약 횟수", summaryFrequency, Set.of(EVERY, REDUCED, MINIMAL));
 		String au = pick("활동 시각 공개 단위", activityUnit, ACTIVITY_UNIT_MINUTES.keySet());
-		return new AgentModels(cm, ce, xm, xe, am, sf, au);
+		String gl = githubLogin == null || githubLogin.isBlank() ? null : githubLogin.strip().replaceFirst("^@", "");
+		if (gl != null && !GITHUB_LOGIN.matcher(gl).matches()) {
+			throw ApiException.badRequest("GitHub 아이디는 영문·숫자·하이픈(-)만 쓸 수 있어요. 예: Hanna-log");
+		}
+		return new AgentModels(cm, ce, xm, xe, am, sf, au, gl);
 	}
 
 	private static String pick(String label, String value, Set<String> allowed) {

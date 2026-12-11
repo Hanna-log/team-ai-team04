@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
-import type { GitHubIssue, GitHubIssueSettings, WorkCard } from '../types';
+import type { GitHubIssue, GitHubIssueSettings, MemberInfo, WorkCard } from '../types';
 import { ErrorAlert } from './common';
 import { AppSelect } from '@/components/ui/app-select';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,32 @@ interface Props {
   accessKey: string;
   cards: WorkCard[];
   onConnected: (card: WorkCard) => void;
+  /** 한꺼번에 가져온 뒤 계획판 카드 목록을 다시 불러온다. */
+  onImported?: () => void | Promise<void>;
+  /** 팀 키로 들어왔으면 "내 담당" 버튼을 숨긴다. */
+  isMember?: boolean;
+  /** 지금 팀원(담당자 한꺼번에 지정 후보). */
+  members?: MemberInfo[];
+  /** 담당자를 한꺼번에 바꾼 카드들. */
+  onAssigned?: (cards: WorkCard[]) => void;
+}
+
+/** 이슈·카드 목록을 한 쪽에 보이는 개수. */
+const PAGE_SIZE = 10;
+
+function Pager({ page, total, onPage, label }: { page: number; total: number; onPage: (page: number) => void; label: string }) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (pages <= 1) return null;
+  return (
+    <nav aria-label={`${label} 쪽`} className="flex flex-wrap items-center gap-1">
+      <Button type="button" size="sm" variant="ghost" disabled={page <= 0} onClick={() => onPage(page - 1)}>이전</Button>
+      {Array.from({ length: pages }, (_, i) => (
+        <Button key={i} type="button" size="sm" variant={i === page ? 'default' : 'ghost'}
+          aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</Button>
+      ))}
+      <Button type="button" size="sm" variant="ghost" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>다음</Button>
+    </nav>
+  );
 }
 
 export function GitHubIssuePicker(props: Props) {
@@ -41,11 +67,12 @@ export function GitHubIssuePicker(props: Props) {
   );
 }
 
-function IssueForm({ teamId, accessKey, cards, onConnected }: Props) {
+function IssueForm({ teamId, accessKey, cards, onConnected, onImported, isMember = true, members = [], onAssigned }: Props) {
   const [settings, setSettings] = useState<GitHubIssueSettings | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GitHubIssue[] | null>(null);
-  const [selected, setSelected] = useState<GitHubIssue | null>(null);
+  const [page, setPage] = useState(0);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
   const [cardId, setCardId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,42 +87,80 @@ function IssueForm({ teamId, accessKey, cards, onConnected }: Props) {
     return () => { active = false; };
   }, [teamId, accessKey]);
 
-  async function search(event: FormEvent) {
-    event.preventDefault();
+  /** 이미 카드가 있는 이슈 번호. */
+  const carded = new Set(cards.filter((card) => card.githubIssue).map((card) => card.githubIssue!.number));
+
+  async function run(task: () => Promise<void>, fallback: string) {
     setBusy(true);
     setError(null);
     setNotice(null);
-    setSelected(null);
-    setResults(null);
     try {
-      const found = await api.searchGitHubIssues(teamId, query, accessKey);
-      setResults(found);
-      if (found.length === 1) setSelected(found[0]);
+      await task();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'GitHub 이슈를 검색하지 못했습니다.');
+      setError(err instanceof ApiError ? err.message : fallback);
     } finally {
       setBusy(false);
     }
   }
 
-  async function connect() {
-    if (!selected) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const card = await api.connectGitHubIssue(teamId, selected, cardId || null, accessKey);
-      onConnected(card);
-      setNotice(`GitHub 이슈 #${selected.number}를 작업 카드 #${card.number}에 연결했습니다.`);
-      setSelected(null);
-      setCardId('');
+  function search(event: FormEvent) {
+    event.preventDefault();
+    void run(async () => {
       setResults(null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'GitHub 이슈를 작업 카드에 연결하지 못했습니다.');
-    } finally {
-      setBusy(false);
-    }
+      setChecked(new Set());
+      setCardId('');
+      const found = await api.searchGitHubIssues(teamId, query, accessKey);
+      setResults(found);
+      setPage(0);
+      // 하나만 찾았으면(이슈 URL 검색 등) 바로 고른다.
+      if (found.length === 1 && !carded.has(found[0].number)) setChecked(new Set([found[0].number]));
+    }, 'GitHub 이슈를 검색하지 못했습니다.');
   }
+
+  function importAll(scope: 'mine' | 'all') {
+    void run(async () => {
+      const result = await api.importGitHubIssues(teamId, scope, accessKey);
+      await onImported?.();
+      const what = scope === 'mine' ? '내 담당 열린 이슈' : '열린 이슈';
+      setNotice(result.created + result.existing === 0
+        ? `가져올 ${what}가 없습니다.`
+        : `${what} ${result.created}개를 새 카드로 가져왔습니다.`
+          + (result.existing > 0 ? ` 이미 카드가 있는 ${result.existing}개는 건너뛰었습니다.` : ''));
+    }, 'GitHub 이슈를 한꺼번에 가져오지 못했습니다.');
+  }
+
+  function importChecked() {
+    const numbers = [...checked];
+    if (numbers.length === 0) return;
+    void run(async () => {
+      if (numbers.length === 1 && cardId) {
+        const issue = results?.find((i) => i.number === numbers[0]);
+        if (!issue) return;
+        const card = await api.connectGitHubIssue(teamId, issue, cardId, accessKey);
+        onConnected(card);
+        setNotice(`GitHub 이슈 #${issue.number}를 작업 카드 #${card.number}에 연결했습니다.`);
+      } else {
+        const result = await api.importGitHubIssues(teamId, 'selected', accessKey, numbers);
+        await onImported?.();
+        setNotice(`고른 이슈 ${result.created}개를 새 카드로 가져왔습니다.`
+          + (result.existing > 0 ? ` 이미 카드가 있는 ${result.existing}개는 건너뛰었습니다.` : ''));
+      }
+      setChecked(new Set());
+      setCardId('');
+    }, 'GitHub 이슈를 작업 카드로 가져오지 못했습니다.');
+  }
+
+  function toggle(number: number) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(number)) next.delete(number); else next.add(number);
+      return next;
+    });
+  }
+
+  const shown = results?.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) ?? [];
+  const selectable = shown.filter((issue) => !carded.has(issue.number));
+  const pageAllChecked = selectable.length > 0 && selectable.every((issue) => checked.has(issue.number));
 
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -115,8 +180,22 @@ function IssueForm({ teamId, accessKey, cards, onConnected }: Props) {
       )}
       {settings?.repository && !settings.ready && <p>이슈를 가져오려면 서버에 GitHub 이슈 읽기 권한을 설정해 주세요.</p>}
       {settings?.ready && (
+        <div className="flex flex-col gap-2">
+          <span className="font-medium">한꺼번에 가져오기</span>
+          <div className="flex flex-wrap gap-2">
+            {isMember && (
+              <Button type="button" disabled={busy} onClick={() => importAll('mine')}>내 담당 이슈 모두 가져오기</Button>
+            )}
+            <Button type="button" variant="outline" disabled={busy} onClick={() => importAll('all')}>열린 이슈 모두 가져오기</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            이미 카드가 있는 이슈는 건너뛰어서 여러 번 눌러도 겹치지 않아요. 내 담당은 설정의 내 GitHub 아이디로 찾아요.
+          </p>
+        </div>
+      )}
+      {settings?.ready && (
         <form onSubmit={search} className="flex flex-col gap-2">
-          <Label htmlFor="github-issue-query">이슈 제목 검색 또는 GitHub 이슈 URL</Label>
+          <Label htmlFor="github-issue-query">이슈 제목 검색 또는 GitHub 이슈 URL (비우고 검색하면 열린 이슈 전체)</Label>
           <div className="flex gap-2">
             <Input id="github-issue-query" value={query} disabled={busy} maxLength={240}
               onChange={(event) => setQuery(event.target.value)} />
@@ -128,25 +207,132 @@ function IssueForm({ teamId, accessKey, cards, onConnected }: Props) {
       {results?.length === 0 && <p role="status">일치하는 열린 이슈가 없습니다.</p>}
       {results && results.length > 0 && (
         <fieldset className="flex flex-col gap-2" disabled={busy}>
-          <legend className="font-medium">열린 이슈</legend>
-          {results.map((issue) => (
+          <legend className="font-medium">열린 이슈 {results.length}개</legend>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" checked={pageAllChecked} disabled={selectable.length === 0}
+              onChange={() => setChecked((prev) => {
+                const next = new Set(prev);
+                selectable.forEach((issue) => (pageAllChecked ? next.delete(issue.number) : next.add(issue.number)));
+                return next;
+              })} />
+            이 쪽 모두 고르기
+          </label>
+          {shown.map((issue) => (
             <label key={issue.id} className="flex items-start gap-2">
-              <input type="radio" name="github-issue" className="mt-1" checked={selected?.id === issue.id}
-                onChange={() => setSelected(issue)} />
-              <span>#{issue.number} {issue.title}</span>
+              <input type="checkbox" className="mt-1" checked={checked.has(issue.number)}
+                disabled={carded.has(issue.number)} onChange={() => toggle(issue.number)} />
+              <span>
+                #{issue.number} {issue.title}
+                <span className="text-xs text-muted-foreground">
+                  {' '}· {issue.assignees.length > 0 ? issue.assignees.join(', ') : '담당자 없음'}
+                  {carded.has(issue.number) && ' · 카드 있음'}
+                </span>
+              </span>
             </label>
           ))}
-          <Label htmlFor="github-issue-card">연결할 작업 카드</Label>
-          <AppSelect id="github-issue-card" value={cardId} onValueChange={setCardId}
-            options={[
-              { value: '', label: '새 작업 카드로 가져오기' },
-              ...cards.filter((card) => !card.githubIssue).map((card) => ({ value: card.id, label: `#${card.number} ${card.title}` })),
-            ]} />
-          <Button type="button" className="self-start" disabled={!selected || busy} onClick={() => void connect()}>
-            {cardId ? '기존 카드에 연결' : '작업 카드로 가져오기'}
+          <Pager page={page} total={results.length} onPage={setPage} label="열린 이슈" />
+          {checked.size === 1 && (
+            <>
+              <Label htmlFor="github-issue-card">연결할 작업 카드</Label>
+              <AppSelect id="github-issue-card" value={cardId} onValueChange={setCardId}
+                options={[
+                  { value: '', label: '새 작업 카드로 가져오기' },
+                  ...cards.filter((card) => !card.githubIssue).map((card) => ({ value: card.id, label: `#${card.number} ${card.title}` })),
+                ]} />
+            </>
+          )}
+          <Button type="button" className="self-start" disabled={checked.size === 0 || busy} onClick={importChecked}>
+            {checked.size === 1 && cardId ? '기존 카드에 연결' : `고른 이슈 ${checked.size}개 카드로 가져오기`}
           </Button>
         </fieldset>
       )}
+      {settings?.ready && (
+        <BulkAssign teamId={teamId} accessKey={accessKey} cards={cards} members={members} busy={busy} run={run}
+          onAssigned={(updated, name) => {
+            onAssigned?.(updated);
+            setNotice(`카드 ${updated.length}장의 담당자를 ${name ?? '없음'}(으)로 바꿨습니다. GitHub 이슈에도 반영했어요.`);
+          }} />
+      )}
     </div>
+  );
+}
+
+/** 담당자 없는 GitHub 이슈 카드를 여러 장 골라 담당자를 한꺼번에 지정한다(GitHub 이슈 담당자도 같이 바뀐다). */
+function BulkAssign({ teamId, accessKey, cards, members, busy, run, onAssigned }: {
+  teamId: string;
+  accessKey: string;
+  cards: WorkCard[];
+  members: MemberInfo[];
+  busy: boolean;
+  run: (task: () => Promise<void>, fallback: string) => Promise<void>;
+  onAssigned: (cards: WorkCard[], name: string | null) => void;
+}) {
+  const [page, setPage] = useState(0);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [memberId, setMemberId] = useState('');
+  const open = cards
+    .filter((card) => card.githubIssue && card.githubIssue.state === 'open' && card.githubIssue.assignees.length === 0)
+    .sort((a, b) => a.githubIssue!.number - b.githubIssue!.number);
+  if (open.length === 0) return null;
+  const shown = open.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const pageAllChecked = shown.every((card) => checked.has(card.id));
+  const withLogin = members.filter((m) => m.githubLogin);
+
+  function assign() {
+    const ids = open.filter((card) => checked.has(card.id)).map((card) => card.id);
+    if (ids.length === 0 || !memberId) return;
+    void run(async () => {
+      const updated = await api.assignGitHubCards(teamId, ids, memberId, accessKey);
+      setChecked(new Set());
+      setPage(0);
+      onAssigned(updated, members.find((m) => m.id === memberId)?.name ?? null);
+    }, '담당자를 한꺼번에 바꾸지 못했습니다.');
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-2 border-t pt-3" disabled={busy}>
+      <legend className="font-medium">담당자 없는 이슈 카드 {open.length}장 · 담당자 한꺼번에 지정</legend>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <input type="checkbox" checked={pageAllChecked}
+          onChange={() => setChecked((prev) => {
+            const next = new Set(prev);
+            shown.forEach((card) => (pageAllChecked ? next.delete(card.id) : next.add(card.id)));
+            return next;
+          })} />
+        이 쪽 모두 고르기
+      </label>
+      {shown.map((card) => (
+        <label key={card.id} className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={checked.has(card.id)}
+            onChange={() => setChecked((prev) => {
+              const next = new Set(prev);
+              if (next.has(card.id)) next.delete(card.id); else next.add(card.id);
+              return next;
+            })} />
+          <span>#{card.githubIssue!.number} {card.title}</span>
+        </label>
+      ))}
+      <Pager page={page} total={open.length} onPage={setPage} label="담당자 없는 카드" />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-48 flex-col gap-1.5">
+          <Label htmlFor="github-bulk-assignee">담당자</Label>
+          <AppSelect id="github-bulk-assignee" value={memberId} onValueChange={setMemberId}
+            options={[
+              { value: '', label: '팀원 고르기' },
+              ...members.map((m) => ({
+                value: m.id,
+                label: m.githubLogin ? `${m.name} (${m.githubLogin})` : `${m.name} (GitHub 아이디 없음)`,
+                disabled: !m.githubLogin,
+              })),
+            ]} />
+        </div>
+        <Button type="button" disabled={checked.size === 0 || !memberId || busy} onClick={assign}>
+          고른 {checked.size}장 담당자 지정
+        </Button>
+      </div>
+      {withLogin.length < members.length && (
+        <p className="text-xs text-muted-foreground">GitHub 아이디가 없는 팀원은 설정 → AI별 요약 모델 카드에서 아이디를 넣으면 고를 수 있어요.</p>
+      )}
+    </fieldset>
   );
 }

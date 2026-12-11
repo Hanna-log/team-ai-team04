@@ -34,6 +34,11 @@ public class GitHubIssues {
 	private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9-]{1,39}(?:\\[bot\\])?");
 	private static final Pattern QUERY = Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
 
+	/** 한꺼번에 가져오기에서 읽는 최대 쪽 수(쪽당 100개, 최대 500개). */
+	private static final int MAX_IMPORT_PAGES = 5;
+
+	private static final int PAGE_SIZE = 100;
+
 	private final RestClient http;
 	private final Map<UUID, Link> links;
 
@@ -151,6 +156,10 @@ public class GitHubIssues {
 			GitHubIssue issue = fetch(caller, teamId, number);
 			return issue.isOpen() ? List.of(issue) : List.of();
 		}
+		if (query.isEmpty()) {
+			// 검색어 없이 검색하면 열린 이슈 전부(검색 API의 30개 제한 없이)를 돌려준다. 웹이 10개씩 쪽으로 나눠 보여 준다.
+			return listOpen(caller, teamId, null);
+		}
 		String terms = QUERY.matcher(query).results().map(match -> match.group()).collect(Collectors.joining(" "));
 		String filter = "repo:" + link.repository() + " is:issue is:open in:title " + terms;
 		verifyRepository(link);
@@ -165,6 +174,66 @@ public class GitHubIssues {
 					&& belongsToRepository(link, item))
 			.map(item -> parseIssue(link, item))
 			.toList();
+	}
+
+	/**
+	 * 저장소의 열린 이슈(PR 제외)를 모두 읽는다. {@code assignee}(GitHub 아이디)가 있으면 그 사람이 담당자인 이슈만 읽는다. 계획판의
+	 * "내 담당 이슈 모두 가져오기"·"열린 이슈 모두 가져오기"가 쓴다. 최대 {@value #MAX_IMPORT_PAGES}쪽까지만 읽는다.
+	 */
+	public List<GitHubIssue> listOpen(Caller caller, UUID teamId, String assignee) {
+		Link link = requireConfigured(caller, teamId);
+		verifyRepository(link);
+		List<GitHubIssue> found = new java.util.ArrayList<>();
+		String path = repoPath(link) + "/issues?state=open&per_page=" + PAGE_SIZE + "&page={page}";
+		for (int page = 1; page <= MAX_IMPORT_PAGES; page++) {
+			JsonNode items = assignee == null ? readNode(link, path, false, true, page)
+					: readNode(link, path + "&assignee={assignee}", false, true, page, assignee);
+			StreamSupport.stream(items.spliterator(), false)
+				.filter(item -> !item.has("pull_request") && "open".equals(item.path("state").asString())
+						&& belongsToRepository(link, item))
+				.map(item -> parseIssue(link, item))
+				.forEach(found::add);
+			if (items.size() < PAGE_SIZE) {
+				break;
+			}
+		}
+		verifyRepository(link);
+		return found;
+	}
+
+	/**
+	 * GitHub 이슈의 담당자를 {@code logins}로 바꾼다(빈 목록이면 담당자 없음). 서버 토큰에 Issues 쓰기 권한이 있어야 한다. 바뀐 이슈를
+	 * 돌려준다.
+	 */
+	public GitHubIssue setAssignees(Caller caller, UUID teamId, int number, List<String> logins) {
+		Link link = requireConfigured(caller, teamId);
+		verifyRepository(link);
+		JsonNode response;
+		try {
+			response = http.patch().uri(repoPath(link) + "/issues/{number}", number)
+				.headers(headers -> headers.setBearerAuth(link.token()))
+				.body(Map.of("assignees", logins))
+				.retrieve()
+				.body(JsonNode.class);
+		}
+		catch (RestClientResponseException e) {
+			int status = e.getStatusCode().value();
+			if (status == 401 || status == 403 || status == 404) {
+				throw unavailable("GitHub 담당자를 바꾸지 못했습니다. 서버 토큰에 Issues 쓰기(Read and write) 권한이 있는지 확인해 주세요.");
+			}
+			if (status == 422) {
+				throw ApiException.badRequest("GitHub가 담당자를 받지 않았습니다. 그 GitHub 아이디가 저장소에 접근할 수 있는지 확인해 주세요.");
+			}
+			throw unavailable("GitHub 담당자를 바꾸지 못했습니다.");
+		}
+		catch (RestClientException e) {
+			throw unavailable("GitHub에 연결하거나 응답을 읽지 못했습니다.");
+		}
+		if (response == null || !response.isObject() || response.has("pull_request")
+				|| !belongsToRepository(link, response) || response.path("number").asInt() != number) {
+			throw unavailable("GitHub 이슈 응답을 확인할 수 없습니다.");
+		}
+		return parseIssue(link, response);
 	}
 
 	public GitHubIssue fetch(Caller caller, UUID teamId, int number) {
@@ -231,6 +300,11 @@ public class GitHubIssues {
 	}
 
 	private JsonNode read(Link link, String path, boolean issue, Object... variables) {
+		return readNode(link, path, issue, false, variables);
+	}
+
+	/** GitHub API를 읽는다. {@code array}면 목록 응답(배열)을, 아니면 객체 응답을 기대한다. */
+	private JsonNode readNode(Link link, String path, boolean issue, boolean array, Object... variables) {
 		try {
 			JsonNode body = http.get().uri(path, variables)
 				.headers(headers -> headers.setBearerAuth(link.token()))
@@ -239,7 +313,7 @@ public class GitHubIssues {
 					throw unavailable("GitHub 저장소 주소가 바뀌었습니다. 등록 설정을 확인해 주세요.");
 				})
 				.body(JsonNode.class);
-			if (body == null || !body.isObject()) {
+			if (body == null || (array ? !body.isArray() : !body.isObject())) {
 				throw unavailable("GitHub 응답을 확인할 수 없습니다.");
 			}
 			return body;

@@ -63,7 +63,7 @@ describe('내 설정: AI별 요약 모델', () => {
     await waitFor(() => expect(screen.getByText(/저장했습니다/)).toBeInTheDocument());
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(String(put?.[0])).toBe('/api/me/models');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna', summaryFrequency: 'every', activityUnit: 'minute' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCode: 'opus', claudeCodeEffort: 'high', codex: 'gpt-6-luna', summaryFrequency: 'every', activityUnit: 'minute', githubLogin: null });
   });
 
   it('모두 기본 모델로는 모델 세 칸만 비우고, 서버 오류 문구를 보여 준다', async () => {
@@ -78,7 +78,7 @@ describe('내 설정: AI별 요약 모델', () => {
     fireEvent.click(screen.getByRole('button', { name: '모두 기본 모델로' }));
     await waitFor(() => expect(shown('Claude Code')).toBe('기본: haiku'));
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low', summaryFrequency: 'every', activityUnit: 'minute' });
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ ...none, claudeCodeEffort: 'low', summaryFrequency: 'every', activityUnit: 'minute', githubLogin: null });
 
     await chooseOption(select('Claude Code'), 'opus (최신 Opus)');
     fireEvent.click(screen.getByRole('button', { name: '저장' }));

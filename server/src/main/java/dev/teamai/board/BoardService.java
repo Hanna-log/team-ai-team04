@@ -353,6 +353,35 @@ public class BoardService {
 		return toViews(caller, teamId, List.of(card)).getFirst();
 	}
 
+	/** 한꺼번에 가져오기 결과. {@code created}는 새로 만든 카드 수, {@code existing}은 이미 카드가 있어 건너뛴 이슈 수. */
+	public record ImportResult(int created, int existing) {
+	}
+
+	/**
+	 * 열린 GitHub 이슈 여러 개를 한 번에 새 카드로 가져온다. 이미 카드가 있는 이슈는 건너뛰므로 여러 번 눌러도 카드가 겹치지 않는다. 개인
+	 * 키로 가져왔으면 그 팀원이 만든 사람이다.
+	 */
+	@Transactional
+	public ImportResult importGitHubIssues(Caller caller, UUID teamId, List<GitHubIssue> issues) {
+		caller.requireTeam(teamId);
+		cards.lockGitHubLinks(teamId);
+		int created = 0;
+		int existing = 0;
+		for (GitHubIssue issue : issues) {
+			if (!issue.isOpen()) {
+				continue;
+			}
+			if (cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(teamId, issue.repositoryId(),
+					issue.number()).isPresent()) {
+				existing++;
+				continue;
+			}
+			newImportedCard(caller, teamId).linkGitHubIssue(issue);
+			created++;
+		}
+		return new ImportResult(created, existing);
+	}
+
 	/**
 	 * GitHub Action이 이슈 열림·수정·닫힘 때 부른다(연동 키). 이슈의 카드가 있으면 최신 이슈로 맞추고, 없으면 열린 이슈일 때만 새 카드를
 	 * 만든다. 카드가 없는 닫힌 이슈는 아무것도 하지 않고 빈 값을 돌려준다.
@@ -622,6 +651,18 @@ public class BoardService {
 		return teams.activeMembers(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
 
+	/** GitHub 이슈의 담당자 중 GitHub 아이디를 등록한 지금 팀원(대소문자 무시). 담당자 순서대로 처음 맞는 사람, 없으면 {@code null}. */
+	private static MemberInfo githubAssignee(Map<UUID, MemberInfo> members, GitHubIssue issue) {
+		for (String login : issue.assignees()) {
+			for (MemberInfo m : members.values()) {
+				if (!m.removed() && m.githubLogin() != null && m.githubLogin().equalsIgnoreCase(login)) {
+					return m;
+				}
+			}
+		}
+		return null;
+	}
+
 	private Map<UUID, MemberInfo> memberMap(UUID teamId) {
 		return teams.members(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
@@ -654,10 +695,15 @@ public class BoardService {
 			CardView.Handoff handoff = handoff(c, byCard.getOrDefault(c.getId(), List.of()), cardOverlaps,
 					cardActivities);
 			GitHubIssue issue = c.getGitHubIssue();
+			if (issue != null) {
+				// GitHub 이슈 카드의 담당자는 GitHub 담당자를 따른다: 웹 내 설정의 GitHub 아이디가 첫 담당자와 같은 팀원.
+				MemberInfo gm = githubAssignee(members, issue);
+				assignee = gm == null ? null : new CardView.Assignee(gm.id(), gm.name(), gm.agent(), representative);
+			}
 			String title = issue == null ? c.getTitle() : issue.title();
 			CardStatus status = issue == null ? c.getStatus() : issue.cardStatus();
 			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), title, c.getDescription(), status,
-					issue == null ? assignee : null, c.getDueDate(), splitLines(c.getFileScope()), linked,
+					assignee, c.getDueDate(), splitLines(c.getFileScope()), linked,
 					cardOverlaps, cardActivities, handoff, c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked),
 					null, null, issue, c.getCreatedBy());
 		}).toList();
