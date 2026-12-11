@@ -62,7 +62,7 @@ class EventController {
 	List<EventService.RecordStatus> recordStatus(@PathVariable UUID teamId,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		Caller caller = teams.resolve(auth).requireTeam(teamId);
-		return events.recordStatus(caller, teams.activeMembers(teamId));
+		return events.recordStatus(caller, teams.activeMembers(teamId), teams.activityUnitMinutes(teamId));
 	}
 
 	/** 기록 연결 확인: 내 키로 보낸 최근 이벤트. */

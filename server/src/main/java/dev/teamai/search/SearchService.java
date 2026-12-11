@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.common.ActivityTime;
 import dev.teamai.common.ApiException;
 import dev.teamai.search.internal.SearchSql;
 import dev.teamai.team.Caller;
@@ -68,7 +69,25 @@ public class SearchService {
 			List<String> sessionFiles = r.sessionPk() == null ? List.of() : files.getOrDefault(r.sessionPk(), List.of());
 			hits.add(hit(r, q, members, sessionFiles));
 		}
-		return new SearchView(hits, more ? SearchQuery.next(hits.getLast()) : null);
+		String next = more ? SearchQuery.next(hits.getLast()) : null;
+		return new SearchView(coarsen(caller, teamId, hits), next);
+	}
+
+	/** AI 세션·원문 결과의 시각은 그 팀원이 고른 활동 시각 공개 단위로 묶는다(본인 결과는 그대로, 세션 화면과 같은 규칙). */
+	private List<SearchView.Hit> coarsen(Caller caller, UUID teamId, List<SearchView.Hit> hits) {
+		Map<UUID, Integer> units = teams.activityUnitMinutes(teamId);
+		if (units.isEmpty()) {
+			return hits;
+		}
+		return hits.stream().map(h -> {
+			int unit = h.memberId() == null || caller.isMember(h.memberId()) ? 0 : units.getOrDefault(h.memberId(), 0);
+			if (unit <= 0 || !(SearchView.SESSION.equals(h.kind()) || SearchView.PROMPT.equals(h.kind()))) {
+				return h;
+			}
+			return new SearchView.Hit(h.kind(), h.id(), ActivityTime.floor(h.at(), unit), h.memberId(), h.memberName(),
+					h.memberLeft(), h.actor(), h.title(), h.field(), h.snippet(), h.highlights(), h.files(), h.fileCount(),
+					h.target());
+		}).toList();
 	}
 
 	record Field(String name, String text) {

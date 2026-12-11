@@ -1,5 +1,5 @@
 ---
-description: team-ai 이 세션 요약 다시 켜기 (all을 붙이면 끈 동안 대화까지 요약)
+description: team-ai 이 세션 기록 다시 켜기 (all을 붙이면 끈 동안 대화까지 요약)
 argument-hint: "[all]"
 allowed-tools: Bash(bash .teamai/hooks/summary-session.sh:*)
 ---

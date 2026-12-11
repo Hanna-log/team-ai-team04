@@ -20,11 +20,32 @@ import dev.teamai.common.ApiException;
  * 30분마다·브랜치를 바꿀 때·세션 끝, Antigravity는 10분마다), {@code minimal}(최소: 1시간마다·브랜치를 바꿀 때·세션 끝,
  * Antigravity는 30분마다). 웹 내 설정과 대화 중 명령(키트가 올림) 중 마지막에 바꾼 값을 쓴다. 바꾸기 요청에서 비우면 지금 값을 그대로 둔다(이 칸을 모르는 옛 키트가
  * 요약 모델만 올려도 지워지지 않게).
+ * <p>
+ * {@code activityUnit}은 활동 시각 공개 단위다. 다른 팀원과 팀 키에는 내 세션의 시작·끝·이벤트 시각을 이 단위로 묶어 보여 준다
+ * (본인 화면은 항상 분 단위). {@code minute}(분 단위, 기본값·원래 방식), {@code 30m}, {@code 1h}, {@code 2h}, {@code 3h}.
+ * 웹 내 설정에서만 바꾸고, 바꾸기 요청에서 비우면 지금 값을 그대로 둔다.
  */
 public record AgentModels(String claudeCode, String claudeCodeEffort, String codex, String codexEffort,
-		String antigravity, String summaryFrequency) {
+		String antigravity, String summaryFrequency, String activityUnit) {
 
-	public static final AgentModels EMPTY = new AgentModels(null, null, null, null, null, null);
+	public static final AgentModels EMPTY = new AgentModels(null, null, null, null, null, null, null);
+
+	/** 활동 시각 공개 단위: 분 단위(기본값). */
+	public static final String MINUTE = "minute";
+
+	/** 활동 시각 공개 단위별 묶는 길이(분). 분 단위는 0(묶지 않음). */
+	public static final java.util.Map<String, Integer> ACTIVITY_UNIT_MINUTES = java.util.Map.of(MINUTE, 0, "30m", 30,
+			"1h", 60, "2h", 120, "3h", 180);
+
+	public AgentModels(String claudeCode, String claudeCodeEffort, String codex, String codexEffort,
+			String antigravity, String summaryFrequency) {
+		this(claudeCode, claudeCodeEffort, codex, codexEffort, antigravity, summaryFrequency, null);
+	}
+
+	/** 공개 단위 값을 묶는 길이(분)로. 모르는 값·{@code null}은 0(분 단위). */
+	public static int activityUnitMinutes(String unit) {
+		return unit == null ? 0 : ACTIVITY_UNIT_MINUTES.getOrDefault(unit, 0);
+	}
 
 	public static final String EVERY = "every";
 
@@ -57,7 +78,8 @@ public record AgentModels(String claudeCode, String claudeCodeEffort, String cod
 		}
 		String am = pick("Antigravity 모델", antigravity, AGY_MODELS);
 		String sf = pick("요약 횟수", summaryFrequency, Set.of(EVERY, REDUCED, MINIMAL));
-		return new AgentModels(cm, ce, xm, xe, am, sf);
+		String au = pick("활동 시각 공개 단위", activityUnit, ACTIVITY_UNIT_MINUTES.keySet());
+		return new AgentModels(cm, ce, xm, xe, am, sf, au);
 	}
 
 	private static String pick(String label, String value, Set<String> allowed) {

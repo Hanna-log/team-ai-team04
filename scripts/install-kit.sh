@@ -60,7 +60,7 @@ for f in "$KIT"/.teamai/hooks/*.sh "$KIT"/.teamai/hooks/*.py "$KIT"/.teamai/gith
   copy_file "${f#"$KIT"/}"
 done
 
-# 1-1) Claude Code 슬래시 명령(대화 중 요약 모델·횟수 바꾸기, 이 세션 요약 끄기·켜기: /teamai-summary-model, /teamai-summary-frequency, /teamai-summary-off, /teamai-summary-on)
+# 1-1) Claude Code 슬래시 명령(대화 중 요약 모델·횟수 바꾸기, 이 세션 기록 끄기·켜기: /teamai-summary-model, /teamai-summary-frequency, /teamai-summary-off, /teamai-summary-on)
 for f in "$KIT"/.claude/commands/teamai-*.md; do
   [ -f "$f" ] || continue
   copy_file "${f#"$KIT"/}"

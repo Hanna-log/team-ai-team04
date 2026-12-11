@@ -17,6 +17,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.common.ActivityTime;
 import dev.teamai.common.SecretMasker;
 import dev.teamai.ingest.internal.AgentEvent;
 import dev.teamai.ingest.internal.AgentEventRepository;
@@ -135,6 +136,14 @@ public class EventService {
 
 	/** 수신 시각만 조회하며, 팀원 요청에는 본인 행만 포함한다. */
 	public List<RecordStatus> recordStatus(Caller caller, List<MemberInfo> members) {
+		return recordStatus(caller, members, Map.of());
+	}
+
+	/**
+	 * {@code units}: 팀원별 활동 시각 공개 단위(분). 팀 키로 볼 때 그 단위를 고른 팀원의 수신 시각은 단위의 시작 시각으로 묶는다
+	 * (팀원 요청은 본인 행만이라 그대로).
+	 */
+	public List<RecordStatus> recordStatus(Caller caller, List<MemberInfo> members, Map<UUID, Integer> units) {
 		List<UUID> memberIds = members.stream()
 			.filter(member -> !caller.isMember() || caller.isMember(member.id()))
 			.map(MemberInfo::id)
@@ -149,8 +158,10 @@ public class EventService {
 		return memberIds.stream()
 			.map(memberId -> {
 				var times = receipts.getOrDefault(memberId, Map.of());
-				return new RecordStatus(memberId, times.get("diagnostic"), times.get("git"),
-						times.get("intellij"), times.get("ai"), times.get("unknown"));
+				int unit = caller.isMember(memberId) ? 0 : units.getOrDefault(memberId, 0);
+				return new RecordStatus(memberId, ActivityTime.floor(times.get("diagnostic"), unit),
+						ActivityTime.floor(times.get("git"), unit), ActivityTime.floor(times.get("intellij"), unit),
+						ActivityTime.floor(times.get("ai"), unit), ActivityTime.floor(times.get("unknown"), unit));
 			})
 			.toList();
 	}

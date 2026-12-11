@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import dev.teamai.common.ActivityTime;
 import dev.teamai.common.ApiException;
 import dev.teamai.common.SecretMasker;
 import dev.teamai.ingest.EventService;
@@ -87,7 +88,7 @@ public class SessionService {
 		Limit max = Limit.of(Math.clamp(limit, 1, 200));
 		List<AgentSession> found = memberId == null ? sessions.findByTeamIdOrderByLastEventAtDesc(teamId, max)
 				: sessions.findByTeamIdAndMemberIdOrderByLastEventAtDesc(teamId, memberId, max);
-		return toItems(teamId, found);
+		return toItems(caller, teamId, found);
 	}
 
 	public SessionViews.Detail detail(Caller caller, UUID sessionPk) {
@@ -105,9 +106,49 @@ public class SessionService {
 			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
 			.toList();
 		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId());
-		SessionViews.Item item = toItems(session.getTeamId(), List.of(session), sessionFiles, sessionTestRuns)
-			.getFirst();
-		return new SessionViews.Detail(item, owner, files, testRuns, timeline);
+		if (!owner) {
+			// 이벤트 타임라인(프롬프트 제출·도구 실행·응답 완료와 그 시각)은 세션 주인만 본다. 협업에 필요한 것은 요약·바뀐 파일·테스트
+			// 결과로 충분하고, 분 단위 활동 목록은 감시로 느껴지기 때문이다. 팀원이 원문 공유를 켜고 보낸 프롬프트만 다른 팀원·팀 키에도 보인다.
+			timeline = timeline.stream().filter(EventView::hasPrompt).toList();
+		}
+		TeamService.MemberDirectory directory = teams.memberDirectory(session.getTeamId());
+		SessionViews.Item item = toItems(null, directory, List.of(session), sessionFiles, sessionTestRuns).getFirst();
+		int unit = owner ? 0 : directory.activityUnits().getOrDefault(session.getMemberId(), 0);
+		if (unit <= 0) {
+			return new SessionViews.Detail(item, owner, files, testRuns, timeline);
+		}
+		// 세션 주인이 활동 시각 공개 단위를 골랐다: 다른 팀원·팀 키에는 시각을 그 단위로 묶는다(공유한 원문의 시각도).
+		return new SessionViews.Detail(coarsen(item, unit), owner,
+				files.stream()
+					.map(f -> new SessionViews.FileChange(f.path(), f.changeCount(),
+							ActivityTime.floor(f.lastChangedAt(), unit)))
+					.toList(),
+				testRuns.stream()
+					.map(t -> new SessionViews.TestRun(t.command(), t.result(), ActivityTime.floor(t.occurredAt(), unit)))
+					.toList(),
+				timeline.stream()
+					.map(ev -> new EventView(ev.id(), ev.memberId(), ev.sessionId(), ev.event(), ev.agent(),
+							ActivityTime.floor(ev.occurredAt(), unit), ActivityTime.floor(ev.receivedAt(), unit),
+							ev.toolName(), ev.filePath(), ev.testCommand(), ev.testResult(), ev.detail(), ev.prompt()))
+					.toList(),
+				unit);
+	}
+
+	private static SessionViews.Item coarsen(SessionViews.Item i, int unit) {
+		if (unit <= 0) {
+			return i;
+		}
+		Instant started = ActivityTime.floor(i.startedAt(), unit);
+		Instant last = ActivityTime.floor(i.lastEventAt(), unit);
+		ArchCheckResult arch = i.archCheck() == null ? null
+				: new ArchCheckResult(i.archCheck().result(), i.archCheck().summary(), i.archCheck().durationMs(),
+						ActivityTime.floor(i.archCheck().checkedAt(), unit), i.archCheck().kind());
+		long duration = started == null || last == null ? 0 : Math.max(0, Duration.between(started, last).toSeconds());
+		return new SessionViews.Item(i.id(), i.sessionId(), i.memberId(), i.memberName(), i.agent(), started,
+				ActivityTime.floor(i.endedAt(), unit), i.closed(), last, i.promptCount(), i.toolCount(),
+				i.testsPassed(), i.testsFailed(), i.lastTestResult(), i.summary(),
+				ActivityTime.floor(i.summaryAt(), unit), i.changedFiles(), i.structured(), i.cardId(), duration, arch,
+				i.commit());
 	}
 
 	/** 내 세션의 지금 요약(팀원이 고친 내용 포함). 훅이 새 구간을 이전 요약과 합칠 때 읽는다. 세션 주인의 개인 키로만. */
@@ -251,7 +292,7 @@ public class SessionService {
 		}
 		Map<UUID, UUID> cardBySessionPk = found.stream()
 			.collect(Collectors.toMap(AgentSession::getId, AgentSession::getCardId));
-		return toItems(teamId, found).stream()
+		return toItems(caller, teamId, found).stream()
 			.collect(Collectors.groupingBy(item -> cardBySessionPk.get(item.id()), LinkedHashMap::new,
 					Collectors.toList()));
 	}
@@ -369,21 +410,39 @@ public class SessionService {
 	}
 
 	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found) {
+		return toItems(null, teamId, found);
+	}
+
+	/**
+	 * {@code viewer}가 있으면 그 사람이 보는 목록이다: 활동 시각 공개 단위를 고른 다른 팀원의 세션 시각을 그 단위로 묶는다(본인 세션은
+	 * 그대로, 팀 키는 모두 묶음).
+	 */
+	private List<SessionViews.Item> toItems(Caller viewer, UUID teamId, List<AgentSession> found) {
 		if (found.isEmpty()) {
 			return List.of();
 		}
 		List<UUID> pks = found.stream().map(AgentSession::getId).toList();
-		return toItems(teamId, found, sessions.findFiles(pks), sessions.findTestRuns(pks));
+		return toItems(viewer, teams.memberDirectory(teamId), found, sessions.findFiles(pks),
+				sessions.findTestRuns(pks));
 	}
 
-	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found, List<SessionFile> sessionFiles,
-			List<SessionTestRun> sessionTestRuns) {
+	private List<SessionViews.Item> toItems(Caller viewer, TeamService.MemberDirectory directory,
+			List<AgentSession> found, List<SessionFile> sessionFiles, List<SessionTestRun> sessionTestRuns) {
+		List<SessionViews.Item> items = toItems(directory.names(), found, sessionFiles, sessionTestRuns);
+		if (viewer == null || directory.activityUnits().isEmpty()) {
+			return items;
+		}
+		return items.stream()
+			.map(i -> viewer.isMember(i.memberId()) ? i
+					: coarsen(i, directory.activityUnits().getOrDefault(i.memberId(), 0)))
+			.toList();
+	}
+
+	private List<SessionViews.Item> toItems(Map<UUID, String> names, List<AgentSession> found,
+			List<SessionFile> sessionFiles, List<SessionTestRun> sessionTestRuns) {
 		if (found.isEmpty()) {
 			return List.of();
 		}
-		Map<UUID, String> names = teams.members(teamId)
-			.stream()
-			.collect(Collectors.toMap(MemberInfo::id, MemberInfo::name));
 		Map<UUID, List<String>> files = sessionFiles.stream()
 			.collect(Collectors.groupingBy(SessionFile::getSessionPk,
 					Collectors.mapping(SessionFile::getPath, Collectors.toList())));

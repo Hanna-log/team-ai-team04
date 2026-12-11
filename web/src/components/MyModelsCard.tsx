@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
-import type { AgentModelCatalog, AgentModels, ModelOption, SummaryFrequency } from '../types';
+import type { ActivityUnit, AgentModelCatalog, AgentModels, ModelOption, SummaryFrequency } from '../types';
 import { ErrorAlert, Mono, SuccessAlert } from './common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,9 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { AppSelect } from '@/components/ui/app-select';
 
-type Form = Record<Exclude<keyof AgentModels, 'summaryFrequency'>, string> & { summaryFrequency: SummaryFrequency };
+type Form = Record<Exclude<keyof AgentModels, 'summaryFrequency' | 'activityUnit'>, string> & {
+  summaryFrequency: SummaryFrequency;
+  activityUnit: ActivityUnit;
+};
 
-const EMPTY: Form = { claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '', summaryFrequency: 'every' };
+const EMPTY: Form = {
+  claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '', summaryFrequency: 'every', activityUnit: 'minute',
+};
 
 /** 요약 횟수 고르기. every가 원래 방식(기본값)이다. */
 const FREQUENCY_OPTIONS: { value: SummaryFrequency; label: string }[] = [
@@ -21,6 +26,19 @@ const FREQUENCY_OPTIONS: { value: SummaryFrequency; label: string }[] = [
 
 function toFrequency(v: unknown): SummaryFrequency {
   return v === 'reduced' || v === 'minimal' ? v : 'every';
+}
+
+/** 활동 시각 공개 단위 고르기. 분 단위가 원래 방식(기본값)이다. */
+const UNIT_OPTIONS: { value: ActivityUnit; label: string }[] = [
+  { value: 'minute', label: '분 단위 (기본)' },
+  { value: '30m', label: '30분 단위' },
+  { value: '1h', label: '1시간 단위' },
+  { value: '2h', label: '2시간 단위' },
+  { value: '3h', label: '3시간 단위' },
+];
+
+function toUnit(v: unknown): ActivityUnit {
+  return v === '30m' || v === '1h' || v === '2h' || v === '3h' ? v : 'minute';
 }
 
 /** 비운 칸이면 쓰는 가벼운 기본 요약 모델(키트 lib.py SUMMARY_DEFAULTS와 같은 값). */
@@ -38,6 +56,7 @@ function toForm(m: Partial<AgentModels>): Form {
     codexEffort: m.codexEffort ?? '',
     antigravity: m.antigravity ?? '',
     summaryFrequency: toFrequency(m.summaryFrequency),
+    activityUnit: toUnit(m.activityUnit),
   };
 }
 
@@ -49,6 +68,7 @@ function toBody(f: Form): AgentModels {
     codexEffort: f.codexEffort || null,
     antigravity: f.antigravity || null,
     summaryFrequency: f.summaryFrequency,
+    activityUnit: f.activityUnit,
   };
 }
 
@@ -187,6 +207,16 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
               환경 변수 <Mono>TEAMAI_SUMMARY_INTERVAL</Mono>에 초 단위 간격을 직접 넣어요). 세션 끝 신호 없이 닫힌 세션의 남은 부분은 다음 세션을 시작할 때 채워요.
               대화 중에는 <Mono>/teamai-summary-frequency minimal</Mono>로도 바꿀 수 있어요(Codex·Antigravity는{' '}
               <Mono>bash .teamai/hooks/summary-frequency.sh minimal</Mono>).
+            </p>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="my-activity-unit">다른 팀원에게 보이는 내 활동 시각</Label>
+            <AppSelect id="my-activity-unit" value={form.activityUnit} disabled={loading || busy}
+              onValueChange={(v) => setForm((prev) => ({ ...prev, activityUnit: toUnit(v) }))}
+              options={UNIT_OPTIONS} />
+            <p className="text-xs text-muted-foreground">
+              고르면 다른 팀원과 팀 키에는 내 세션의 시작·끝·바뀐 파일·테스트 시각과 검색 결과 시각이 그 단위로 묶여 보여요(예: 15:07 → 15:00).
+              내 화면은 항상 분 단위예요. 이벤트 타임라인은 단위와 상관없이 본인만 보고, 겹침 경고는 그대로 와요.
             </p>
           </div>
           <p className="text-sm text-muted-foreground">

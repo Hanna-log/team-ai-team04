@@ -341,7 +341,9 @@ class TeamAiIntegrationTest {
 		assertThat(storedUnsharedCount).isZero();
 
 		UUID unsharedSessionPk = listSessions(bobKey, team.id(), bob.id()).getFirst().id();
-		assertThat(sessionDetail(aliceKey, unsharedSessionPk).events().getFirst().prompt()).isNull();
+		// 원문을 공유하지 않은 세션의 이벤트 타임라인은 주인만 본다(다른 팀원에게는 빈 목록, 주인에게는 원문 없이).
+		assertThat(sessionDetail(aliceKey, unsharedSessionPk).events()).isEmpty();
+		assertThat(sessionDetail(bobKey, unsharedSessionPk).events().getFirst().prompt()).isNull();
 	}
 
 	@Test

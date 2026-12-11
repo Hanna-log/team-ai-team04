@@ -194,7 +194,7 @@ say "둘" "2"; OUT2="$(pm Stop)"
 say "셋" "3"; OUT3="$(pm SessionEnd)"
 check "최소: 첫 답변 요약, 1시간 안의 답변은 안 함, 세션 끝은 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT3" | sed -n 2p)" = "1" ] && echo 1)"
 printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
-# 8) 이 세션 요약 끄기·켜기(/teamai-summary-off, /teamai-summary-on [all]). 명령을 실행한 도구 호출의 PostToolUse가 전환한다.
+# 8) 이 세션 기록 끄기·켜기(/teamai-summary-off, /teamai-summary-on [all]). 명령을 실행한 도구 호출의 PostToolUse가 전환한다.
 T="$TMP/off.jsonl"; : > "$T"
 po() { printf '{"session_id":"s-off","transcript_path":"%s"%s}' "$T" "${2:-}" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
 tool() { po PostToolUse ",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}" >/dev/null; }
@@ -204,16 +204,17 @@ up, text, last, home = lib.segment_excerpt('$R', 's-off', '$T', 'main')
 print(text)"; }
 po SessionStart >/dev/null
 say "앞부분 작업" "A"
-tool "bash .teamai/hooks/summary-session.sh off"
-say "비밀 잡담" "B"; OUT="$(po Stop)"; OUT2="$(po SessionEnd)"
-check "끔: 새 세션 시작은 켜짐, 끈 뒤 Stop·세션 끝에 요약 안 함" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "0" ] && echo 1)"
+OFF_SELF="$(po PostToolUse ',"tool_name":"Bash","tool_input":{"command":"bash .teamai/hooks/summary-session.sh off"}')"
+say "비밀 잡담" "B"; OUT1="$(po UserPromptSubmit)"; OUT3="$(po PostToolUse ',"tool_name":"Edit","tool_input":{"file_path":"src/A.java"}')"; OUT="$(po Stop)"; OUT2="$(po SessionEnd)"
+check "끔: 끄는 명령부터 프롬프트·도구·Stop·세션 끝까지 어떤 이벤트도 안 보냄(요약도 안 함)" "$([ -z "$OFF_SELF" ] && [ -z "$OUT1" ] && [ -z "$OUT3" ] && [ -z "$OUT" ] && [ -z "$OUT2" ] && echo 1)"
 check "끔: 남은 구간 채우기에서도 뺌" "$(python3 -c "
 import sys; sys.path.insert(0, '$HOOKS'); import lib
 print(1 if all(i['sessionId'] != 's-off' for i in lib.leftover_summaries('$R', 'other', now=9e12)) else 0)")"
 check "관계없는 명령(grep)은 전환 안 함" "$(python3 -c "
 import sys; sys.path.insert(0, '$HOOKS'); import lib
 print(1 if lib.summary_switch_from_command('grep -n x summary-session.sh') is None and lib.summary_switch_from_command('cd sub && bash ../.teamai/hooks/summary-session.sh on all') == 'on-all' else 0)")"
-tool "bash .teamai/hooks/summary-session.sh on"
+ON_SELF="$(po PostToolUse ',"tool_name":"Bash","tool_input":{"command":"bash .teamai/hooks/summary-session.sh on"}')"
+check "켬: 켜는 명령을 실행한 도구 호출부터 다시 보냄" "$([ -n "$(printf '%s\n' "$ON_SELF" | sed -n 5p)" ] && echo 1)"
 say "다시 켠 뒤 작업" "C"; OUT="$(po Stop)"
 P="$(pending)"
 check "켬(켠 시점부터): 바로 요약, 끈 동안 대화는 빠지고 앞뒤는 남음" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && printf '%s' "$P" | grep -q '앞부분 작업' && printf '%s' "$P" | grep -q '다시 켠 뒤 작업' && ! printf '%s' "$P" | grep -q '비밀 잡담' && echo 1)"
@@ -232,6 +233,12 @@ a = json.load(open('$R/.teamai/local.json')).get('summaryFrequency')
 lib.sync_summary_models('$R', server={'claudeCode': None}, url='', key='')
 b = json.load(open('$R/.teamai/local.json')).get('summaryFrequency')
 print(1 if a == 'reduced' and b == 'reduced' else 0)")"
+
+# 9) 에이전트 표시 이름(local.json "agentLabel"). 요약용 에이전트(10번째 줄)는 실제 에이전트 그대로.
+printf '{"agentLabel": "claude-code"}\n' > "$TMP/local-as.json"
+AS="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=codex python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local-as.json")"
+NO="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=codex python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local.json")"
+check "에이전트 표시 이름: 설정하면 서버엔 그 이름, 요약용은 실제 에이전트, 설정 없으면 그대로" "$(printf '%s\n' "$AS" | sed -n 5p | grep -q '"agent":"claude-code"' && [ "$(printf '%s\n' "$AS" | sed -n 10p)" = "codex" ] && printf '%s\n' "$NO" | sed -n 5p | grep -q '"agent":"codex"' && echo 1)"
 
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 
