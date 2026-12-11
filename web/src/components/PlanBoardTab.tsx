@@ -201,7 +201,9 @@ export function PlanBoardTab({
   async function handleAssign(card: WorkCard, assigneeId: string | null) {
     setBusyCardId(card.id);
     try {
-      const updated = await api.assignCard(card.id, assigneeId, accessKey);
+      const updated = card.githubIssue
+        ? (await api.assignGitHubCards(me.team.id, [card.id], assigneeId, accessKey))[0]
+        : await api.assignCard(card.id, assigneeId, accessKey);
       setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       setError(null);
     } catch (err) {
@@ -308,7 +310,8 @@ export function PlanBoardTab({
       </Card>
 
       <GitHubIssuePicker key={me.team.id} teamId={me.team.id} accessKey={accessKey} cards={cards}
-        onConnected={upsertCard} />
+        onConnected={upsertCard} onImported={load} isMember={Boolean(me.member)} members={current}
+        onAssigned={(updated) => updated.forEach(upsertCard)} />
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {focusMissing && (
@@ -623,7 +626,7 @@ function BoardCard({
           <a className="font-medium underline" href={issue.url} target="_blank" rel="noreferrer">
             GitHub 이슈 #{issue.number} · {issue.state === 'open' ? '열림' : '닫힘'}
           </a>
-          <span>상태와 담당자는 GitHub에서 바꾼 뒤 새로고침하세요.</span>
+          <span>상태는 GitHub에서 바꾼 뒤 새로고침하세요. 담당자는 여기서 바꾸면 GitHub 이슈에도 반영돼요.</span>
           <div className="flex flex-wrap gap-1">
             <Button type="button" size="xs" variant="outline" disabled={busy}
               onClick={() => void onGitHubChange('refresh')}>이슈 새로고침</Button>
@@ -702,18 +705,25 @@ function BoardCard({
           <User aria-hidden="true" className="size-3" />
           <dt className="sr-only">담당자</dt>
           <dd className="min-w-0 flex-1">
-            {issue ? (issue.assignees.join(', ') || 'GitHub 담당자 없음') : <AppSelect
+            <AppSelect
               aria-label={`${card.title} 담당자`}
               size="sm"
               className="text-xs"
               value={card.assignee?.memberId ?? ''}
               disabled={busy}
               onValueChange={(v) => onAssign(v || null)}
-              options={[
+              options={issue ? [
+                { value: '', label: !card.assignee && issue.assignees.length > 0 ? `GitHub: ${issue.assignees.join(', ')}` : '담당자 없음' },
+                ...currentMembers.map((m) => ({
+                  value: m.id,
+                  label: m.githubLogin ? m.name : `${m.name} (GitHub 아이디 없음)`,
+                  disabled: !m.githubLogin,
+                })),
+              ] : [
                 { value: '', label: '담당자 없음', disabled: card.status === 'IN_PROGRESS' },
                 ...currentMembers.map((m) => ({ value: m.id, label: m.name })),
               ]}
-            />}
+            />
           </dd>
         </div>
         {card.dueDate && (

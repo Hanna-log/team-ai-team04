@@ -90,6 +90,14 @@ export interface AgentModels {
   summaryFrequency?: SummaryFrequency | null;
   /** 활동 시각 공개 단위. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
   activityUnit?: ActivityUnit | null;
+  /** 내 GitHub 아이디. 계획판의 "내 담당 이슈 모두 가져오기"가 쓴다. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
+  githubLogin?: string | null;
+}
+
+/** GitHub 이슈 한꺼번에 가져오기 결과: 새로 만든 카드 수와 이미 카드가 있어 건너뛴 이슈 수. */
+export interface GitHubImportResult {
+  created: number;
+  existing: number;
 }
 
 export interface ModelOption {
@@ -123,6 +131,8 @@ export interface MemberInfo {
   kitSeenAt?: string | null;
   /** 서버가 아는 최신 키트보다 낮으면 true('키트 갱신 필요'). */
   kitOutdated?: boolean;
+  /** 웹 내 설정에 넣은 GitHub 아이디. GitHub 이슈 카드의 담당자를 팀원과 잇는다. 옛 서버는 보내지 않는다. */
+  githubLogin?: string | null;
 }
 
 /** 감사 기록 종류(서버 `AuditLog.Action`과 같은 이름). */

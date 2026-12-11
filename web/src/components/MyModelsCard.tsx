@@ -5,6 +5,7 @@ import { ErrorAlert, Mono, SuccessAlert } from './common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AppSelect } from '@/components/ui/app-select';
 
@@ -15,6 +16,7 @@ type Form = Record<Exclude<keyof AgentModels, 'summaryFrequency' | 'activityUnit
 
 const EMPTY: Form = {
   claudeCode: '', claudeCodeEffort: '', codex: '', codexEffort: '', antigravity: '', summaryFrequency: 'every', activityUnit: 'minute',
+  githubLogin: '',
 };
 
 /** 요약 횟수 고르기. every가 원래 방식(기본값)이다. */
@@ -57,6 +59,7 @@ function toForm(m: Partial<AgentModels>): Form {
     antigravity: m.antigravity ?? '',
     summaryFrequency: toFrequency(m.summaryFrequency),
     activityUnit: toUnit(m.activityUnit),
+    githubLogin: m.githubLogin ?? '',
   };
 }
 
@@ -69,6 +72,7 @@ function toBody(f: Form): AgentModels {
     antigravity: f.antigravity || null,
     summaryFrequency: f.summaryFrequency,
     activityUnit: f.activityUnit,
+    githubLogin: f.githubLogin.trim() || null,
   };
 }
 
@@ -217,6 +221,15 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
             <p className="text-xs text-muted-foreground">
               고르면 다른 팀원과 팀 키에는 내 세션의 시작·끝·바뀐 파일·테스트 시각과 검색 결과 시각이 그 단위로 묶여 보여요(예: 15:07 → 15:00).
               내 화면은 항상 분 단위예요. 이벤트 타임라인은 단위와 상관없이 본인만 보고, 겹침 경고는 그대로 와요.
+            </p>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="my-github-login">내 GitHub 아이디</Label>
+            <Input id="my-github-login" value={form.githubLogin} disabled={loading || busy} maxLength={39}
+              placeholder="예: Hanna-log" autoComplete="off"
+              onChange={(e) => setForm((prev) => ({ ...prev, githubLogin: e.target.value }))} />
+            <p className="text-xs text-muted-foreground">
+              계획판의 <strong>내 담당 이슈 모두 가져오기</strong>가 이 아이디가 담당자인 열린 이슈를 카드로 가져와요.
             </p>
           </div>
           <p className="text-sm text-muted-foreground">

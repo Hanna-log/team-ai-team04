@@ -136,14 +136,14 @@ describe('계획판', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'GitHub 이슈 가져오기' }));
     expect((await screen.findByRole('link', { name: 'GitHub에서 새 이슈 만들기' })).getAttribute('href'))
       .toBe('https://github.com/example/project/issues/new');
-    fireEvent.change(screen.getByLabelText('이슈 제목 검색 또는 GitHub 이슈 URL'), { target: { value: issue.url } });
+    fireEvent.change(screen.getByLabelText(/이슈 제목 검색 또는 GitHub 이슈 URL/), { target: { value: issue.url } });
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
     await chooseOption(await screen.findByRole('combobox', { name: '연결할 작업 카드' }), new RegExp(local.title));
     fireEvent.click(screen.getByRole('button', { name: '기존 카드에 연결' }));
 
     const linked = await screen.findByRole('article', { name: 'GitHub 작업' });
-    expect(within(linked).getByText('octocat')).toBeTruthy();
-    expect(within(linked).queryByRole('combobox')).toBeNull();
+    // 팀원과 이어지지 않은 GitHub 담당자는 담당자 칸에 GitHub 아이디로 보인다.
+    expect(within(linked).getByRole('combobox', { name: 'GitHub 작업 담당자' }).textContent).toContain('GitHub: octocat');
     expect(within(linked).getByText('보존할 댓글과 작업 맥락')).toBeTruthy();
     const connect = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues'));
     expect(JSON.parse(String(connect?.[1]?.body))).toEqual({ repositoryId: 501, id: 91, number: 12, cardId: 'c-1' });

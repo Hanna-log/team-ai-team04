@@ -19,6 +19,7 @@ import type {
   EventView,
   IssuedKey,
   IntegrationKey,
+  GitHubImportResult,
   GitHubIssue,
   GitHubIssueSettings,
   HomeView,
@@ -291,6 +292,21 @@ export const api = {
     return request(`/api/teams/${teamId}/github/issues/search`, {
       method: 'POST',
       body: JSON.stringify({ query }),
+    }, key);
+  },
+
+  importGitHubIssues(teamId: string, scope: 'mine' | 'all' | 'selected', key: string, numbers?: number[]): Promise<GitHubImportResult> {
+    return request(`/api/teams/${teamId}/github/issues/import`, {
+      method: 'POST',
+      body: JSON.stringify({ scope, numbers }),
+    }, key);
+  },
+
+  /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음. */
+  assignGitHubCards(teamId: string, cardIds: string[], memberId: string | null, key: string): Promise<WorkCard[]> {
+    return request(`/api/teams/${teamId}/github/issues/assignees`, {
+      method: 'POST',
+      body: JSON.stringify({ cardIds, memberId }),
     }, key);
   },
 
