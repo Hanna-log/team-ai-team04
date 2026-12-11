@@ -944,9 +944,39 @@ SEGMENT_ID_MAX = 100
 SEGMENT_KEEP_SEC = 7 * 86400
 
 
-def summary_interval(agent=None):
-    """답변 끝 요약 간격(초). TEAMAI_SUMMARY_INTERVAL이 있으면 그 값, Antigravity는 10분, 그 밖은 30분."""
-    default = SUMMARY_INTERVAL_NO_END_SEC if agent == ANTIGRAVITY_AGENT else SUMMARY_INTERVAL_SEC
+# 요약 횟수(팀원마다, 웹 내 설정 또는 대화 중 /teamai-summary-frequency, 마지막에 바꾼 값):
+#   every   답변이 끝날 때마다(원래 방식, 기본값)
+#   reduced 첫 답변·마지막 요약 뒤 30분(Antigravity 10분)·브랜치를 바꿀 때·세션 끝
+#   minimal 브랜치를 바꿀 때·세션 끝에만. 세션 끝 훅이 없는 Antigravity만 30분마다 답변 끝에도 요약한다.
+SUMMARY_FREQUENCY_EVERY = "every"
+SUMMARY_FREQUENCY_REDUCED = "reduced"
+SUMMARY_FREQUENCY_MINIMAL = "minimal"
+SUMMARY_FREQUENCIES = (SUMMARY_FREQUENCY_EVERY, SUMMARY_FREQUENCY_REDUCED, SUMMARY_FREQUENCY_MINIMAL)
+SUMMARY_FREQUENCY_LABELS = {
+    SUMMARY_FREQUENCY_EVERY: "답변마다(기본)",
+    SUMMARY_FREQUENCY_REDUCED: "줄이기(30분마다·브랜치 바꿀 때·세션 끝, Antigravity는 10분마다)",
+    SUMMARY_FREQUENCY_MINIMAL: "최소(브랜치 바꿀 때·세션 끝만, Antigravity는 30분마다)",
+}
+
+
+def summary_frequency(project_root):
+    """local.json의 summaryFrequency. 모르는 값이거나 없으면 every."""
+    if not project_root:
+        return SUMMARY_FREQUENCY_EVERY
+    value = _local_cfg(project_root).get("summaryFrequency")
+    return value if value in SUMMARY_FREQUENCIES else SUMMARY_FREQUENCY_EVERY
+
+
+def summary_interval(agent=None, project_root=None):
+    """답변 끝 요약 간격(초). None이면 답변 끝에는 요약하지 않는다. TEAMAI_SUMMARY_INTERVAL이 있으면 그 값.
+    every 0(답변 끝마다), reduced Antigravity 10분·그 밖 30분, minimal Antigravity 30분·그 밖 None."""
+    frequency = summary_frequency(project_root)
+    if frequency == SUMMARY_FREQUENCY_REDUCED:
+        default = SUMMARY_INTERVAL_NO_END_SEC if agent == ANTIGRAVITY_AGENT else SUMMARY_INTERVAL_SEC
+    elif frequency == SUMMARY_FREQUENCY_MINIMAL:
+        default = SUMMARY_INTERVAL_SEC if agent == ANTIGRAVITY_AGENT else None
+    else:
+        default = 0
     raw = os.environ.get("TEAMAI_SUMMARY_INTERVAL")
     try:
         return max(0, int(raw)) if raw not in (None, "") else default
@@ -1085,8 +1115,10 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
         last = seg.get("lastSummaryAt")
         if event_name == "SessionEnd":
             candidates.append(cur)
-        elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval(agent)):
-            candidates.append(cur)
+        elif event_name == "Stop":
+            interval = summary_interval(agent, project_root)
+            if interval is not None and (last is None or now - float(last) >= interval):
+                candidates.append(cur)
         for key in dict.fromkeys(candidates):
             if _pending_ranges(st, key, size):
                 st["segs"].setdefault(key, _new_segment())["lastSummaryAt"] = now
@@ -1935,7 +1967,7 @@ def summary_model(project_root, agent):
 # 어디서 바꾸든 마지막에 바꾼 값이 남는다: local.json에 마지막으로 본 서버 값(summaryServerSeen)을 적어 두고,
 # 서버 값이 그때와 달라졌으면 웹에서 바꾼 것으로 보고 받아 오고, 같으면 이 컴퓨터 값을 서버에 올린다.
 SUMMARY_SERVER_FIELDS = {"claude": "claudeCode", "codex": "codex", "antigravity": "antigravity"}
-SERVER_MODEL_FIELDS = ("claudeCode", "claudeCodeEffort", "codex", "codexEffort", "antigravity")
+SERVER_MODEL_FIELDS = ("claudeCode", "claudeCodeEffort", "codex", "codexEffort", "antigravity", "summaryFrequency")
 
 
 def _server_and_key(project_root):
@@ -1987,6 +2019,16 @@ def sync_summary_models(project_root, server=None, url=None, key=None):
     if not isinstance(server, dict):
         return None
     cfg = _local_cfg(project_root)
+    # 요약 횟수도 모델과 같은 방식: 웹 값이 지난번 받은 값과 다르면 받아 오고, 같은데 이 컴퓨터 값이 다르면(명령으로 바꿈) 올린다.
+    # 이 칸이 없는 옛 서버면 건드리지 않는다.
+    server_freq = server.get("summaryFrequency")
+    push_freq = False
+    if server_freq in SUMMARY_FREQUENCIES:
+        if server_freq != cfg.get("summaryFrequencySeen"):
+            cfg["summaryFrequency"] = server_freq
+            cfg["summaryFrequencySeen"] = server_freq
+        elif summary_frequency(project_root) != server_freq and cfg.get("summaryFrequency") in SUMMARY_FREQUENCIES:
+            push_freq = True
     models = cfg.get("summaryModels") if isinstance(cfg.get("summaryModels"), dict) else {}
     seen = cfg.get("summaryServerSeen") if isinstance(cfg.get("summaryServerSeen"), dict) else {}
     push = False
@@ -2002,15 +2044,19 @@ def sync_summary_models(project_root, server=None, url=None, key=None):
         elif clean_model(models.get(agent)) != now:
             push = True
     result = None
-    if push and url and key:
+    if (push or push_freq) and url and key:
         body = {f: server.get(f) for f in SERVER_MODEL_FIELDS}
         for agent, field in SUMMARY_SERVER_FIELDS.items():
             body[field] = clean_model(models.get(agent)) or None
+        if push_freq:
+            body["summaryFrequency"] = cfg["summaryFrequency"]
         code, saved = _models_request(url, key, "PUT", body)
         result = code
         if code.startswith("2"):
             for agent, field in SUMMARY_SERVER_FIELDS.items():
                 seen[agent] = clean_model((saved or body).get(field))
+            if push_freq:
+                cfg["summaryFrequencySeen"] = (saved or body).get("summaryFrequency")
     if models:
         cfg["summaryModels"] = models
     else:
@@ -2066,6 +2112,39 @@ def cmd_summary_model(project_root, agent, value):
     current = summary_model(project_root, agent)
     print(f"team-ai {label} 요약 모델: {current or '내 기본값'}"
           + (" (다음 요약부터 적용, 작업 모델은 그대로)" if value else "") + note)
+    return 0
+
+
+def cmd_summary_frequency(project_root, value):
+    """요약 횟수 보기·바꾸기(every·reduced·minimal, 우리말 답변마다·줄이기·최소도 받음). 비우면 지금 값만 보여 준다."""
+    aliases = {"every": SUMMARY_FREQUENCY_EVERY, "답변마다": SUMMARY_FREQUENCY_EVERY, "default": SUMMARY_FREQUENCY_EVERY,
+               "기본": SUMMARY_FREQUENCY_EVERY, "기본값": SUMMARY_FREQUENCY_EVERY,
+               "reduced": SUMMARY_FREQUENCY_REDUCED, "줄이기": SUMMARY_FREQUENCY_REDUCED,
+               "minimal": SUMMARY_FREQUENCY_MINIMAL, "최소": SUMMARY_FREQUENCY_MINIMAL}
+    value = single_line(value)
+    note = ""
+    if value:
+        chosen = aliases.get(value.lower())
+        if not chosen:
+            print("✗ 요약 횟수는 every(답변마다)·reduced(줄이기)·minimal(최소) 중 하나예요.")
+            return 2
+        cfg = _local_cfg(project_root)
+        cfg["summaryFrequency"] = chosen
+        try:
+            _write_json_atomic(os.path.join(project_root, ".teamai", "local.json"), cfg)
+        except Exception:
+            print("✗ .teamai/local.json에 쓰지 못했어요.")
+            return 1
+        code = sync_summary_models(project_root)
+        if code is None:
+            note = " · 서버에 못 닿아 이 컴퓨터에만 저장했어요(다음 기록 때 웹에도 올려요)"
+        elif code.startswith("2"):
+            note = " · 웹 내 설정에도 반영했어요"
+        else:
+            note = " · 웹에 올리지 못해 이 컴퓨터에만 저장했어요(다음 기록 때 다시 올려요)"
+    current = summary_frequency(project_root)
+    print(f"team-ai 요약 횟수: {SUMMARY_FREQUENCY_LABELS[current]}"
+          + (" (다음 답변부터 적용)" if value else "") + note)
     return 0
 
 
@@ -3020,6 +3099,8 @@ def main():
         return cmd_models_report(sys.argv[2])
     if sub == "summary-model" and len(sys.argv) >= 4:
         return cmd_summary_model(sys.argv[2], sys.argv[3], " ".join(sys.argv[4:]))
+    if sub == "summary-frequency" and len(sys.argv) >= 3:
+        return cmd_summary_frequency(sys.argv[2], " ".join(sys.argv[3:]))
     if sub == "save-models" and len(sys.argv) >= 3:
         return cmd_save_models(sys.argv[2])
     if sub == "flush-leftovers" and len(sys.argv) >= 5:
