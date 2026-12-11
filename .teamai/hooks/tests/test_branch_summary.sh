@@ -194,6 +194,37 @@ say "둘" "2"; OUT2="$(pm Stop)"
 say "셋" "3"; OUT3="$(pm SessionEnd)"
 check "최소: 첫 답변 요약, 1시간 안의 답변은 안 함, 세션 끝은 요약" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT3" | sed -n 2p)" = "1" ] && echo 1)"
 printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
+# 8) 이 세션 요약 끄기·켜기(/teamai-summary-off, /teamai-summary-on [all]). 명령을 실행한 도구 호출의 PostToolUse가 전환한다.
+T="$TMP/off.jsonl"; : > "$T"
+po() { printf '{"session_id":"s-off","transcript_path":"%s"%s}' "$T" "${2:-}" | python3 "$HOOKS/lib.py" parse "$1" "$R" "$TMP/local.json"; }
+tool() { po PostToolUse ",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}" >/dev/null; }
+pending() { python3 -c "
+import sys; sys.path.insert(0, '$HOOKS'); import lib
+up, text, last, home = lib.segment_excerpt('$R', 's-off', '$T', 'main')
+print(text)"; }
+po SessionStart >/dev/null
+say "앞부분 작업" "A"
+tool "bash .teamai/hooks/summary-session.sh off"
+say "비밀 잡담" "B"; OUT="$(po Stop)"; OUT2="$(po SessionEnd)"
+check "끔: 새 세션 시작은 켜짐, 끈 뒤 Stop·세션 끝에 요약 안 함" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "0" ] && [ "$(printf '%s\n' "$OUT2" | sed -n 2p)" = "0" ] && echo 1)"
+check "끔: 남은 구간 채우기에서도 뺌" "$(python3 -c "
+import sys; sys.path.insert(0, '$HOOKS'); import lib
+print(1 if all(i['sessionId'] != 's-off' for i in lib.leftover_summaries('$R', 'other', now=9e12)) else 0)")"
+check "관계없는 명령(grep)은 전환 안 함" "$(python3 -c "
+import sys; sys.path.insert(0, '$HOOKS'); import lib
+print(1 if lib.summary_switch_from_command('grep -n x summary-session.sh') is None and lib.summary_switch_from_command('cd sub && bash ../.teamai/hooks/summary-session.sh on all') == 'on-all' else 0)")"
+tool "bash .teamai/hooks/summary-session.sh on"
+say "다시 켠 뒤 작업" "C"; OUT="$(po Stop)"
+P="$(pending)"
+check "켬(켠 시점부터): 바로 요약, 끈 동안 대화는 빠지고 앞뒤는 남음" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && printf '%s' "$P" | grep -q '앞부분 작업' && printf '%s' "$P" | grep -q '다시 켠 뒤 작업' && ! printf '%s' "$P" | grep -q '비밀 잡담' && echo 1)"
+tool "bash .teamai/hooks/summary-session.sh off"
+say "깜빡한 작업" "D"
+printf '{"summaryFrequency": "reduced"}\n' > "$R/.teamai/local.json"
+tool "bash .teamai/hooks/summary-session.sh on all"
+say "켠 뒤" "E"; OUT="$(po Stop)"
+P="$(pending)"
+check "켬(all): 끈 동안 대화까지 요약, 줄이기여도 다음 답변에 바로" "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = "1" ] && printf '%s' "$P" | grep -q '깜빡한 작업' && ! printf '%s' "$P" | grep -q '비밀 잡담' && echo 1)"
+printf '{"summaryFrequency": "every"}\n' > "$R/.teamai/local.json"
 check "웹 값 받기: 서버의 summaryFrequency를 local.json에 적음" "$(python3 -c "
 import sys, json; sys.path.insert(0, '$HOOKS'); import lib
 lib.sync_summary_models('$R', server={'summaryFrequency': 'reduced'}, url='', key='')

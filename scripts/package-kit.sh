@@ -31,6 +31,8 @@ git -C "$REPO" ls-files -z -- \
   .claude/settings.json \
   .claude/commands/teamai-summary-model.md \
   .claude/commands/teamai-summary-frequency.md \
+  .claude/commands/teamai-summary-off.md \
+  .claude/commands/teamai-summary-on.md \
   .codex/hooks.json \
   .agents/hooks.json \
   scripts/install-kit.sh \

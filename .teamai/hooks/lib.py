@@ -1086,6 +1086,26 @@ def update_segments(project_root, session_id, transcript_path, branch, now=None,
     return switched, st.get("home", "")
 
 
+def _subtract_ranges(ranges, skips):
+    """ranges([[시작, 끝]])에서 skips 구간을 뺀다(요약을 끈 동안의 대화를 빼는 데 쓴다)."""
+    out = []
+    for a, b in ranges:
+        parts = [[a, b]]
+        for s, e in skips:
+            next_parts = []
+            for x, y in parts:
+                if e <= x or s >= y:
+                    next_parts.append([x, y])
+                    continue
+                if x < s:
+                    next_parts.append([x, s])
+                if e < y:
+                    next_parts.append([e, y])
+            parts = next_parts
+        out.extend(p for p in parts if p[1] > p[0])
+    return out
+
+
 def _pending_ranges(st, key, size):
     seg = st["segs"].get(key)
     if not isinstance(seg, dict):
@@ -1096,7 +1116,67 @@ def _pending_ranges(st, key, size):
         start = max(int(st.get("start") or 0), up)
         if size > start:
             out.append([start, size])
-    return out
+    skips = [[int(a), int(b)] for a, b in st.get("skip") or []]
+    return _subtract_ranges(out, skips) if skips else out
+
+
+# ---- 세션별 요약 끄기·켜기(대화 중 /teamai-summary-off, /teamai-summary-on) ----
+# 세션을 시작하면 요약은 항상 켜져 있다. 끄면 그 세션은 요약만 멈추고(바뀐 파일·겹침 경고·지금 작업 중은 그대로),
+# 다시 켤 때 고른다: on은 켠 시점부터(끈 동안의 대화는 요약에서 영영 뺀다), on all은 끈 동안의 대화까지 다시 읽어 요약한다.
+# 명령 스크립트는 세션 ID를 모르므로, 그 명령을 실행한 도구 호출의 PostToolUse 훅이 세션 ID로 상태를 바꾼다(세 AI 공통).
+SUMMARY_SWITCH_RE = re.compile(
+    r"(?:^|[;&|]\s*|\s)(?:bash\s+)?[^\s;&|]*summary-session\.sh\s+(off|on)\b(?:\s+(all|전부|처음부터))?")
+
+
+def summary_switch_from_command(command):
+    """명령에서 요약 끄기·켜기를 찾는다. ('off'|'on'|'on-all') 또는 None."""
+    m = SUMMARY_SWITCH_RE.search(command or "")
+    if not m:
+        return None
+    if m.group(1) == "off":
+        return "off"
+    return "on-all" if m.group(2) else "on"
+
+
+def apply_summary_switch(project_root, session_id, transcript_path, action):
+    path = segments_path(project_root, session_id)
+    size = _file_size(transcript_path)
+    with outbox_lock(path + ".lock"):
+        st = _read_segments(path)
+        if st is None:
+            return
+        off = st.get("off")
+        if action == "off":
+            if not isinstance(off, dict):
+                st["off"] = {"at": size}
+        elif isinstance(off, dict):
+            st.pop("off", None)
+            if action == "on":
+                st.setdefault("skip", []).append([int(off.get("at") or 0), size])
+            else:
+                # 끈 동안 쌓인 대화를 다음 답변 끝에 바로 요약하도록 마지막 요약 시각을 비운다.
+                st["segs"].setdefault(st["branch"], _new_segment())["lastSummaryAt"] = None
+        _write_segments(path, st)
+
+
+def summary_off(project_root, session_id):
+    st = _read_segments(segments_path(project_root, session_id)) or {}
+    return isinstance(st.get("off"), dict)
+
+
+def cmd_summary_session(action):
+    """명령 스크립트가 보여 줄 안내. 실제 전환은 훅이 한다(AI 대화 안에서 실행해야 적용)."""
+    messages = {
+        "off": "team-ai: 이 세션 요약을 껐어요(바뀐 파일·겹침 경고는 그대로, 새 세션은 다시 켜진 채 시작). "
+               "다시 켜기: /teamai-summary-on(켠 시점부터) · /teamai-summary-on all(끈 동안 대화까지)",
+        "on": "team-ai: 이 세션 요약을 다시 켰어요. 켠 시점부터 요약하고, 끈 동안의 대화는 요약에서 빠져요.",
+        "on-all": "team-ai: 이 세션 요약을 다시 켰어요. 끈 동안의 대화까지 다시 읽어 다음 요약에 넣어요.",
+    }
+    if action not in messages:
+        print("✗ off · on · on all 중 하나예요. (예: bash .teamai/hooks/summary-session.sh off)")
+        return 2
+    print(messages[action] + " (AI 대화 안에서 실행해야 적용돼요)")
+    return 0
 
 
 def due_summaries(project_root, session_id, transcript_path, event_name, switched, now=None, agent=None):
@@ -1116,6 +1196,9 @@ def due_summaries(project_root, session_id, transcript_path, event_name, switche
         cur = st["branch"]
         seg = st["segs"].get(cur) or {}
         last = seg.get("lastSummaryAt")
+        if isinstance(st.get("off"), dict):
+            # 이 세션은 요약을 꺼 두었다(/teamai-summary-off). 브랜치 이동·세션 끝에도 요약하지 않는다.
+            return []
         if event_name == "SessionEnd":
             candidates.append(cur)
         elif event_name == "Stop" and (last is None or now - float(last) >= summary_interval(agent, project_root)):
@@ -1155,6 +1238,9 @@ def leftover_summaries(project_root, current_session_id, now=None):
             if not isinstance(transcript, str) or not os.path.isfile(transcript):
                 continue
             if not isinstance(last_event, (int, float)) or now - float(last_event) < leftover_idle():
+                continue
+            # 요약을 끈 채로 닫힌 세션은 채우지 않는다(팀원이 기록을 원하지 않은 대화).
+            if isinstance(st.get("off"), dict):
                 continue
             size = _file_size(transcript)
             jobs = [key for key in st["segs"] if _pending_ranges(st, key, size)]
@@ -1368,6 +1454,10 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     seg_agent = ANTIGRAVITY_AGENT if agy else (CODEX_AGENT if codex else agent)
     if transcript_path and os.path.isfile(transcript_path):
         switched, home = update_segments(project_root, session_id, transcript_path, branch, agent=seg_agent)
+        if event_name == "PostToolUse":
+            action = summary_switch_from_command(tool_command(data.get("tool_input")))
+            if action:
+                apply_summary_switch(project_root, session_id, transcript_path, action)
     seg_id = segment_session_id(session_id, branch, home)
     if switched is not None:
         # 새 브랜치 구간의 바뀐 파일 기준점(이미 있으면 그 브랜치에서 하던 기준점을 그대로 쓴다).
@@ -3100,6 +3190,8 @@ def main():
         return cmd_models_report(sys.argv[2])
     if sub == "summary-model" and len(sys.argv) >= 4:
         return cmd_summary_model(sys.argv[2], sys.argv[3], " ".join(sys.argv[4:]))
+    if sub == "summary-session":
+        return cmd_summary_session(summary_switch_from_command("summary-session.sh " + " ".join(sys.argv[2:])))
     if sub == "summary-frequency" and len(sys.argv) >= 3:
         return cmd_summary_frequency(sys.argv[2], " ".join(sys.argv[3:]))
     if sub == "save-models" and len(sys.argv) >= 3:
