@@ -40,6 +40,18 @@ class GitHubIssueController {
 	record Search(@Size(max = 240) String query) {
 	}
 
+	/**
+	 * {@code mine}이면 내 GitHub 아이디가 담당자인 이슈만, {@code all}이면 열린 이슈 전부, {@code selected}면 {@code numbers}의
+	 * 열린 이슈만.
+	 */
+	record Import(@jakarta.validation.constraints.Pattern(regexp = "mine|all|selected") String scope,
+			@Size(max = 500) List<@Positive Integer> numbers) {
+	}
+
+	/** 카드 여러 장의 GitHub 담당자를 한 팀원으로(비우면 담당자 없음). */
+	record Assign(@jakarta.validation.constraints.NotEmpty @Size(max = 100) List<UUID> cardIds, UUID memberId) {
+	}
+
 	record Connect(@Positive long repositoryId, @Positive long id, @Positive int number, UUID cardId) {
 	}
 
@@ -67,6 +79,61 @@ class GitHubIssueController {
 			throw ApiException.notFound("검색 결과와 GitHub 이슈가 일치하지 않습니다. 다시 검색해 주세요.");
 		}
 		return board.connectGitHubIssue(caller, teamId, input.cardId(), issue);
+	}
+
+	/** 열린 GitHub 이슈를 한꺼번에 새 카드로 가져온다. 내 담당만 가져오려면 웹 내 설정에 GitHub 아이디가 있어야 한다(개인 키 전용). */
+	@PostMapping("/api/teams/{teamId}/github/issues/import")
+	BoardService.ImportResult importIssues(@PathVariable UUID teamId, @Valid @RequestBody Import input,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		var caller = teams.resolve(auth).requireTeam(teamId);
+		String assignee = null;
+		if ("selected".equals(input.scope())) {
+			java.util.Set<Integer> wanted = new java.util.HashSet<>(input.numbers() == null ? List.of() : input.numbers());
+			if (wanted.isEmpty()) {
+				throw ApiException.badRequest("가져올 이슈를 골라 주세요.");
+			}
+			return board.importGitHubIssues(caller, teamId, github.listOpen(caller, teamId, null).stream()
+				.filter(issue -> wanted.contains(issue.number())).toList());
+		}
+		if (!"all".equals(input.scope())) {
+			if (!caller.isMember()) {
+				throw ApiException.badRequest("내 담당 이슈는 개인 키로 들어왔을 때만 가져올 수 있어요.");
+			}
+			assignee = teams.ownModels(caller).githubLogin();
+			if (assignee == null) {
+				throw ApiException.badRequest("설정 → AI별 요약 모델 카드에서 내 GitHub 아이디를 먼저 넣어 주세요.");
+			}
+		}
+		return board.importGitHubIssues(caller, teamId, github.listOpen(caller, teamId, assignee));
+	}
+
+	/**
+	 * GitHub 이슈 카드 여러 장의 담당자를 한 번에 바꾼다. GitHub 이슈의 담당자를 그 팀원의 GitHub 아이디로 바꾸고(서버 토큰에 Issues
+	 * 쓰기 권한 필요), 카드도 바뀐 이슈로 맞춘다. {@code memberId}가 없으면 담당자를 비운다.
+	 */
+	@PostMapping("/api/teams/{teamId}/github/issues/assignees")
+	List<CardView> assign(@PathVariable UUID teamId, @Valid @RequestBody Assign input,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		var caller = teams.resolve(auth).requireTeam(teamId);
+		List<String> logins = List.of();
+		if (input.memberId() != null) {
+			var member = teams.activeMembers(teamId).stream().filter(m -> m.id().equals(input.memberId())).findFirst()
+				.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
+			if (member.githubLogin() == null) {
+				throw ApiException.badRequest(member.name() + " 님의 GitHub 아이디가 없어요. 설정에서 먼저 넣어 주세요.");
+			}
+			logins = List.of(member.githubLogin());
+		}
+		List<CardView> changed = new java.util.ArrayList<>();
+		for (UUID cardId : new java.util.LinkedHashSet<>(input.cardIds())) {
+			var current = board.requireGitHubCard(caller, cardId);
+			if (current == null) {
+				throw ApiException.badRequest("GitHub 이슈와 연결된 카드만 여기서 담당자를 바꿀 수 있어요.");
+			}
+			var updated = github.setAssignees(caller, teamId, current.number(), logins);
+			changed.add(board.refreshGitHubIssue(caller, cardId, current, updated));
+		}
+		return changed;
 	}
 
 	/**

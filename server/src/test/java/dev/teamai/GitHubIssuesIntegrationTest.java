@@ -35,7 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Sql(statements = """
 		insert into team (id, name, team_key_hash, created_at)
 		values ('6a83656a-e58b-4033-b367-a9d8afcb0f37', 'GitHub fixture',
-			'fe5f81bdf390ce1c596d8c55be45ff5622bf35470ce06402496ffd8387c9878e', now());
+			'fe5f81bdf390ce1c596d8c55be45ff5622bf35470ce06402496ffd8387c9878e', now())
+		on conflict do nothing;
 		""")
 class GitHubIssuesIntegrationTest {
 
@@ -47,6 +48,8 @@ class GitHubIssuesIntegrationTest {
 		 "updated_at":"2026-10-01T00:00:00Z","assignees":[{"login":"octocat"}]}
 		""";
 	private static final AtomicReference<String> current = new AtomicReference<>(ISSUE);
+	private static final AtomicReference<String> lastListQuery = new AtomicReference<>();
+	private static final AtomicReference<String> lastPatch = new AtomicReference<>();
 	private static final HttpServer github = github();
 
 	@LocalServerPort
@@ -78,6 +81,7 @@ class GitHubIssuesIntegrationTest {
 			.defaultHeaders(headers -> headers.setBearerAuth(KEY)).build();
 		String team = "/api/teams/" + TEAM;
 		String issues = team + "/github/issues";
+		int before = http.get().uri(team + "/cards").retrieve().body(List.class).size();
 		assertThat(http.get().uri(team + "/github").retrieve().body(Map.class))
 			.containsEntry("newIssueUrl", "https://github.com/example/project/issues/new");
 		List<?> results = http.post().uri(issues + "/search").body(Map.of("query", "작업"))
@@ -106,7 +110,7 @@ class GitHubIssuesIntegrationTest {
 		var one = CompletableFuture.supplyAsync(() -> connect(http, issues, 13, null));
 		var two = CompletableFuture.supplyAsync(() -> connect(http, issues, 13, null));
 		assertThat(one.join().id()).isEqualTo(two.join().id());
-		assertThat(http.get().uri(team + "/cards").retrieve().body(List.class)).hasSize(2);
+		assertThat(http.get().uri(team + "/cards").retrieve().body(List.class)).hasSize(before + 2);
 
 		current.set("");
 		assertThatThrownBy(() -> http.post().uri(card + "/github/refresh").retrieve().body(CardView.class))
@@ -124,6 +128,110 @@ class GitHubIssuesIntegrationTest {
 		assertThat(detached.githubIssue()).isNull();
 	}
 
+	@Test
+	void importsOpenIssuesAtOnceSkippingExistingCardsAndPullRequests() {
+		RestClient teamKey = RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(KEY)).build();
+		String team = "/api/teams/" + TEAM;
+		int before = teamKey.get().uri(team + "/cards").retrieve().body(List.class).size();
+
+		// 쪽 1(100개 꽉 참: 이슈 99 + PR 1) → 쪽 2(이슈 1)까지 읽는다.
+		Map<String, Object> first = teamKey.post().uri(team + "/github/issues/import").body(Map.of("scope", "all"))
+			.retrieve().body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {});
+		assertThat(first).containsEntry("created", 100).containsEntry("existing", 0);
+		assertThat(teamKey.get().uri(team + "/cards").retrieve().body(List.class)).hasSize(before + 100);
+
+		// 다시 눌러도 카드가 겹치지 않는다.
+		Map<String, Object> again = teamKey.post().uri(team + "/github/issues/import").body(Map.of("scope", "all"))
+			.retrieve().body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {});
+		assertThat(again).containsEntry("created", 0).containsEntry("existing", 100);
+
+		// 팀 키는 "내 담당"을 쓸 수 없다(개인 키 전용).
+		assertThatThrownBy(() -> teamKey.post().uri(team + "/github/issues/import").body(Map.of("scope", "mine"))
+			.retrieve().body(Map.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+		assertThatThrownBy(() -> teamKey.post().uri(team + "/github/issues/import").body(Map.of("scope", "other"))
+			.retrieve().body(Map.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+
+		// 개인 키: GitHub 아이디가 없으면 400, 넣으면 그 아이디를 담당자로 걸러 읽는다.
+		Map<?, ?> member = teamKey.post().uri(team + "/members").body(Map.of("name", "김예준", "agent", "claude-code"))
+			.retrieve().body(Map.class);
+		String memberKey = (String) teamKey.post().uri(team + "/members/" + member.get("id") + "/keys")
+			.retrieve().body(Map.class).get("key");
+		RestClient mine = RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(memberKey)).build();
+		assertThatThrownBy(() -> mine.post().uri(team + "/github/issues/import").body(Map.of("scope", "mine"))
+			.retrieve().body(Map.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+		assertThatThrownBy(() -> mine.put().uri("/api/me/models").body(Map.of("githubLogin", "bad login!"))
+			.retrieve().body(Map.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+		assertThat(mine.put().uri("/api/me/models").body(Map.of("githubLogin", "@Octo-cat"))
+			.retrieve().body(Map.class)).containsEntry("githubLogin", "Octo-cat");
+		// 다른 설정만 바꿔도(빈 값) 아이디는 그대로다.
+		assertThat(mine.put().uri("/api/me/models").body(Map.of("summaryFrequency", "reduced"))
+			.retrieve().body(Map.class)).containsEntry("githubLogin", "Octo-cat");
+		Map<String, Object> own = mine.post().uri(team + "/github/issues/import").body(Map.of("scope", "mine"))
+			.retrieve().body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {});
+		assertThat(own).containsEntry("created", 0).containsEntry("existing", 100);
+		assertThat(lastListQuery.get()).contains("assignee=Octo-cat");
+
+		// 골라서 가져오기: 고른 번호만(이미 카드가 있으면 건너뜀).
+		Map<String, Object> picked = mine.post().uri(team + "/github/issues/import")
+			.body(Map.of("scope", "selected", "numbers", List.of(1000, 1001)))
+			.retrieve().body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {});
+		assertThat(picked).containsEntry("created", 0).containsEntry("existing", 2);
+		assertThatThrownBy(() -> mine.post().uri(team + "/github/issues/import").body(Map.of("scope", "selected"))
+			.retrieve().body(Map.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+
+		// 검색어 없이 검색하면 열린 이슈 전부(PR 제외 100개).
+		assertThat(mine.post().uri(team + "/github/issues/search").body(Map.of("query", ""))
+			.retrieve().body(List.class)).hasSize(100);
+
+		// 카드 담당자 지정: GitHub 이슈 담당자를 그 팀원의 GitHub 아이디로 바꾸고, 카드 담당자는 GitHub 담당자를 따라간다.
+		List<CardView> board = List.of(mine.get().uri(team + "/cards").retrieve().body(CardView[].class));
+		CardView target = board.stream().filter(c -> c.githubIssue() != null && c.githubIssue().number() == 1000)
+			.findFirst().orElseThrow();
+		CardView other = board.stream().filter(c -> c.githubIssue() != null && c.githubIssue().number() == 1001)
+			.findFirst().orElseThrow();
+		assertThat(target.assignee()).isNull();
+		List<CardView> assigned = List.of(mine.post().uri(team + "/github/issues/assignees")
+			.body(Map.of("cardIds", List.of(target.id(), other.id()), "memberId", member.get("id")))
+			.retrieve().body(CardView[].class));
+		assertThat(assigned).hasSize(2).allSatisfy(c -> {
+			assertThat(c.githubIssue().assignees()).containsExactly("Octo-cat");
+			assertThat(c.assignee().memberId().toString()).isEqualTo(member.get("id"));
+		});
+		assertThat(lastPatch.get()).contains("Octo-cat");
+		// 비우면 담당자 없음.
+		List<CardView> cleared = List.of(mine.post().uri(team + "/github/issues/assignees")
+			.body(Map.of("cardIds", List.of(target.id()))).retrieve().body(CardView[].class));
+		assertThat(cleared.getFirst().githubIssue().assignees()).isEmpty();
+		assertThat(cleared.getFirst().assignee()).isNull();
+		// GitHub 아이디가 없는 팀원은 지정할 수 없다.
+		Map<?, ?> noLogin = teamKey.post().uri(team + "/members").body(Map.of("name", "박지민", "agent", "codex"))
+			.retrieve().body(Map.class);
+		assertThatThrownBy(() -> mine.post().uri(team + "/github/issues/assignees")
+			.body(Map.of("cardIds", List.of(target.id()), "memberId", noLogin.get("id")))
+			.retrieve().body(List.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+	}
+
+	/** 목록 쪽 응답. 1쪽은 이슈 99개(번호 1000~1098)와 PR 1개, 2쪽은 이슈 1개(번호 1099). */
+	private static String listPage(String query) {
+		boolean second = query != null && query.contains("page=2");
+		StringBuilder out = new StringBuilder("[");
+		int from = second ? 1099 : 1000;
+		int to = second ? 1099 : 1098;
+		for (int n = from; n <= to; n++) {
+			if (out.length() > 1) {
+				out.append(',');
+			}
+			out.append(ISSUE.replace("\"id\":91", "\"id\":" + (n + 5000)).replace("\"number\":12", "\"number\":" + n));
+		}
+		if (!second) {
+			out.append(',').append(ISSUE.replace("\"id\":91", "\"pull_request\":{},\"id\":9999")
+				.replace("\"number\":12", "\"number\":2000"));
+		}
+		return out.append(']').toString();
+	}
+
 	private CardView connect(RestClient http, String path, int number, UUID cardId) {
 		Map<String, Object> body = new java.util.HashMap<>(Map.of("number", number, "id", number + 79,
 				"repositoryId", 501));
@@ -138,11 +246,31 @@ class GitHubIssuesIntegrationTest {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 			server.createContext("/", exchange -> {
 				String response = "";
-				if ("GET".equals(exchange.getRequestMethod())
+				var patch = java.util.regex.Pattern.compile("/repos/example/project/issues/(\\d+)")
+					.matcher(exchange.getRequestURI().getPath());
+				if ("PATCH".equals(exchange.getRequestMethod()) && patch.matches()
+						&& "Bearer fixture-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+					// 담당자 바꾸기: 보낸 담당자로 바뀐 이슈를 돌려준다.
+					String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+					lastPatch.set(body);
+					var logins = java.util.regex.Pattern.compile("\"([A-Za-z0-9-]+)\"").matcher(
+							body.substring(body.indexOf('[') + 1, body.lastIndexOf(']'))).results()
+						.map(m -> "{\"login\":\"" + m.group(1) + "\"}").collect(java.util.stream.Collectors.joining(","));
+					int n = Integer.parseInt(patch.group(1));
+					response = ISSUE.replace("\"id\":91", "\"id\":" + (n + 5000))
+						.replace("\"number\":12", "\"number\":" + n)
+						.replace("2026-10-01", "2026-11-01")
+						.replace("[{\"login\":\"octocat\"}]", "[" + logins + "]");
+				}
+				else if ("GET".equals(exchange.getRequestMethod())
 						&& "Bearer fixture-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
 					response = switch (exchange.getRequestURI().getPath()) {
 						case "/repos/example/project" -> "{\"id\":501,\"has_issues\":true}";
 						case "/repos/example/project/issues/12" -> current.get();
+						case "/repos/example/project/issues" -> {
+							lastListQuery.set(exchange.getRequestURI().getQuery());
+							yield listPage(exchange.getRequestURI().getQuery());
+						}
 						case "/repos/example/project/issues/13" -> ISSUE.replace("\"id\":91", "\"id\":92")
 							.replace("\"number\":12", "\"number\":13");
 						case "/search/issues" -> "{\"items\":[" + ISSUE + "," + ISSUE.replace("\"id\":91",

@@ -71,6 +71,10 @@ public class Member {
 	@Column(name = "activity_unit")
 	private String activityUnit;
 
+	/** 내 GitHub 아이디. 계획판에서 "내 담당 이슈 모두 가져오기"가 GitHub 담당자로 이 아이디를 찾는다. {@code null}이면 미등록. */
+	@Column(name = "github_login")
+	private String githubLogin;
+
 	protected Member() {
 	}
 
@@ -117,6 +121,14 @@ public class Member {
 
 	public void changeActivityUnit(String activityUnit) {
 		this.activityUnit = activityUnit;
+	}
+
+	public String getGithubLogin() {
+		return githubLogin;
+	}
+
+	public void changeGithubLogin(String githubLogin) {
+		this.githubLogin = githubLogin;
 	}
 
 	public String getKitVersion() {
