@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * 프로젝트의 {@code .teamai/key}(기록 키)와 {@code .teamai/local.json}(서버 주소)을 훅과 같은 규칙으로 읽는다. 키는 어디에도 출력하지
+ * 프로젝트의 {@code .teamai/key}(개인 키)와 {@code .teamai/local.json}(서버 주소)을 훅과 같은 규칙으로 읽는다. 키는 어디에도 출력하지
  * 않으며 {@link #toString()}에도 넣지 않는다.
  */
 public final class TeamAiConfig {

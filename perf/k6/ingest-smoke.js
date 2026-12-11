@@ -56,7 +56,7 @@ export function setup() {
       { headers: teamAuthHeaders, tags: { endpoint: 'setup' } }
     );
     if (keyRes.status !== 200 && keyRes.status !== 201) {
-      fail(`기록 키 발급 실패 (status=${keyRes.status}): ${keyRes.body}`);
+      fail(`개인 키 발급 실패 (status=${keyRes.status}): ${keyRes.body}`);
     }
     const issued = keyRes.json();
     members.push({ id: member.id, name: member.name, key: issued.key });

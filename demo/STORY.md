@@ -44,7 +44,7 @@ python3 demo/live.py set-agent 최하린 none --server https://team-ai.duckdns.o
 
 화면 공유 중 키 파일(`~/.config/teamai/demo-02.json`)을 열지 않도록 터미널에서 바로 복사합니다.
 
-- **김예준 기록 키 복사 (창 A 로그인용)**:
+- **김예준 개인 키 복사 (창 A 로그인용)**:
 
 ```bash
 python3 -c 'import json, os; d = json.load(open(os.path.expanduser("~/.config/teamai/demo-02.json"))); print(d["servers"]["https://team-ai.duckdns.org"]["members"]["김예준"]["key"], end="")' | pbcopy
@@ -68,7 +68,7 @@ python3 demo/live.py keep --server https://team-ai.duckdns.org
 ### 4) 브라우저 창 3개 구성 (밝은 화면 권장)
 
 - **창 0 (시크릿 창)**: `https://team-ai.duckdns.org` — 비로그인 새 첫 화면(랜딩) 오프닝용 (장면 0)
-- **창 A (일반 창)**: 김예준 기록 키로 로그인 — **장면 1~8** 진행
+- **창 A (일반 창)**: 김예준 개인 키로 로그인 — **장면 1~8** 진행
 - **창 B (다른 프로필/창)**: 팀 키로 로그인 — **장면 0 후반(한 줄 설치) 및 장면 9**(설정·감사 기록·기록 연결 확인·데이터 보관과 삭제) 진행
 
 ### 5) 정상 상태 확인 기준

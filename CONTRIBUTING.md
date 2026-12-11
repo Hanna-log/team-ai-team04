@@ -41,5 +41,5 @@ bash scripts/tests/test_install.sh
 
 ## 4. 보안·개인정보 주의
 
-- 실제 서버 IP, API 키, 기록 키(`tai_m_...`), 팀 키(`tai_t_...`), 개인정보가 포함된 파일이나 문자열을 커밋하지 않습니다.
+- 실제 서버 IP, API 키, 개인 키(`tai_m_...`), 팀 키(`tai_t_...`), 개인정보가 포함된 파일이나 문자열을 커밋하지 않습니다.
 - 로컬 설정 및 런타임 파일(`.teamai/key`, `.teamai/local.json`, `.teamai/outbox.jsonl`, `.env`, `deploy/.env`)은 [`.gitignore`](.gitignore)에 등록되어 있으므로 강제로 스테이징하지 않도록 주의합니다.
