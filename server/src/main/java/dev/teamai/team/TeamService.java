@@ -597,8 +597,9 @@ public class TeamService {
 
 	private static AgentModels view(Member member) {
 		String frequency = member.getSummaryFrequency() == null ? AgentModels.EVERY : member.getSummaryFrequency();
+		String unit = member.getActivityUnit() == null ? AgentModels.MINUTE : member.getActivityUnit();
 		return new AgentModels(member.getClaudeModel(), member.getClaudeEffort(), member.getCodexModel(),
-				member.getCodexEffort(), member.getAgyModel(), frequency);
+				member.getCodexEffort(), member.getAgyModel(), frequency, unit);
 	}
 
 	/** 개인 키 주인이 자기 AI별 작업 모델을 바꾼다. 빈 값은 '내 기본값 따름'({@code null})으로 저장한다. */
@@ -612,7 +613,35 @@ public class TeamService {
 		if (models.summaryFrequency() != null) {
 			member.changeSummaryFrequency(models.summaryFrequency());
 		}
+		if (models.activityUnit() != null) {
+			member.changeActivityUnit(models.activityUnit());
+		}
 		return view(member);
+	}
+
+	/** 팀원별 활동 시각 공개 단위(분). 분 단위(0)인 팀원은 빠진다. 세션·기록 화면이 다른 팀원에게 시각을 묶어 보여 줄 때 쓴다. */
+	public Map<UUID, Integer> activityUnitMinutes(UUID teamId) {
+		return memberDirectory(teamId).activityUnits();
+	}
+
+	/**
+	 * 세션 목록용 팀원 이름(나간 팀원 포함)과 활동 시각 공개 단위(분, 분 단위인 팀원은 빠짐)를 한 번의 조회로. 세션 목록·상세의
+	 * 쿼리 수가 팀원 수에 따라 늘지 않게 한다.
+	 */
+	public MemberDirectory memberDirectory(UUID teamId) {
+		Map<UUID, String> names = new java.util.HashMap<>();
+		Map<UUID, Integer> units = new java.util.HashMap<>();
+		for (Member m : members.findByTeamIdOrderByCreatedAtAsc(teamId)) {
+			names.put(m.getId(), m.getName());
+			int minutes = AgentModels.activityUnitMinutes(m.getActivityUnit());
+			if (minutes > 0) {
+				units.put(m.getId(), minutes);
+			}
+		}
+		return new MemberDirectory(names, units);
+	}
+
+	public record MemberDirectory(Map<UUID, String> names, Map<UUID, Integer> activityUnits) {
 	}
 
 }

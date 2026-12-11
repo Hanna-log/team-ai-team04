@@ -61,7 +61,13 @@ public final class SessionViews {
 	 * @param owner 요청한 키가 이 세션의 주인인지 여부.
 	 */
 	public record Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
-			List<EventView> events) {
+			List<EventView> events, int timeUnitMinutes) {
+
+		public Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
+				List<EventView> events) {
+			this(session, owner, files, testRuns, events, 0);
+		}
+
 	}
 
 	/** 요약 한 벌(자유 문장과 정해진 칸). */

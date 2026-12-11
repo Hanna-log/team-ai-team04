@@ -67,6 +67,10 @@ public class Member {
 	@Column(name = "summary_frequency")
 	private String summaryFrequency;
 
+	/** 활동 시각 공개 단위(minute·30m·1h·2h·3h). {@code null}이면 minute. */
+	@Column(name = "activity_unit")
+	private String activityUnit;
+
 	protected Member() {
 	}
 
@@ -105,6 +109,14 @@ public class Member {
 
 	public void changeSummaryFrequency(String summaryFrequency) {
 		this.summaryFrequency = summaryFrequency;
+	}
+
+	public String getActivityUnit() {
+		return activityUnit;
+	}
+
+	public void changeActivityUnit(String activityUnit) {
+		this.activityUnit = activityUnit;
 	}
 
 	public String getKitVersion() {
