@@ -14,7 +14,7 @@ import uuid
 TEAM_NAME = "캡스톤 · 스터디룸 예약 (시연)"
 KEY_FILE = os.path.expanduser("~/.config/teamai/demo-02.json")
 DEFAULT_SERVER = "http://localhost:8080"
-KIT_VERSION = "2026.12.08"
+KIT_VERSION = "2026.12.11"
 
 # 저장소 안 경로(겹침·검색에 그대로 보인다)
 J = "src/main/java/com/studyroom"

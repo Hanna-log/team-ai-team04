@@ -46,7 +46,9 @@ while IFS= read -r -d '' rel; do
   cp -p "$src" "$STAGE/$rel"
 done < "$TMP/tracked"
 
-tar -czf "$OUT_DIR/teamai-kit.tar.gz" -C "$STAGE" .
+# macOS에서 묶으면 확장 속성이 ._파일과 LIBARCHIVE.xattr 머리말로 함께 들어간다(GNU tar가 경고를 낸다) → 빼고 묶는다.
+COPYFILE_DISABLE=1 tar -czf "$OUT_DIR/teamai-kit.tar.gz" --no-xattrs -C "$STAGE" . 2>/dev/null \
+  || COPYFILE_DISABLE=1 tar -czf "$OUT_DIR/teamai-kit.tar.gz" -C "$STAGE" .
 
 (
   cd "$OUT_DIR"

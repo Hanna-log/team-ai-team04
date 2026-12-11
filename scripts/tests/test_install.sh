@@ -135,7 +135,7 @@ class H(http.server.BaseHTTPRequestHandler):
         good = self.path == "/api/me" and self.headers.get("Authorization") == "Bearer tai_m_ANOTHERKEY000000000000000000QRST"
         self.send_response(200 if good else 401)
         self.end_headers()
-        self.wfile.write(b'{"latestKitVersion":"2026.12.08"}' if good else b"{}")
+        self.wfile.write(b'{"latestKitVersion":"2026.12.11"}' if good else b"{}")
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         event = json.loads(body)
@@ -229,13 +229,13 @@ check "--check 키 끝 4글자만" 'printf "%s" "$OUT" | grep -q "개인 키: �
 check "--check 훅·파이썬·curl·주소" 'printf "%s" "$OUT" | grep -q "git 훅 경로: .teamai/githooks" && printf "%s" "$OUT" | grep -q "파이썬: " && printf "%s" "$OUT" | grep -q "curl: /" && printf "%s" "$OUT" | grep -q "서버 http://127.0.0.1:$PORT"'
 check "--check 서버 연결·outbox·AI" 'printf "%s" "$OUT" | grep -q "서버 연결: 성공" && printf "%s" "$OUT" | grep -q "outbox 쌓인 이벤트: 2개" && printf "%s" "$OUT" | grep -q "AI 안에서 실행 중: 예"'
 check "--check 시험 이벤트" 'printf "%s" "$OUT" | grep -q "시험 이벤트: 보냄(HTTP 202)"'
-check "--check 키트 최신" 'printf "%s" "$OUT" | grep -q "키트: 최신이에요(2026.12.08)"'
+check "--check 키트 최신" 'printf "%s" "$OUT" | grep -q "키트: 최신이에요(2026.12.11)"'
 # 키트 버전(ops/01): 이 저장소 키트가 서버가 아는 최신보다 낮으면 갱신 방법을 보여 준다.
 check "VERSION 복사" '[ "$(cat "$R1/.teamai/VERSION")" = "$(cat "$KIT/.teamai/VERSION")" ]'
 cp "$R1/.teamai/VERSION" "$WORK/version.bak"
 printf '2026.11.01\n' > "$R1/.teamai/VERSION"
 OUT="$(cd "$R1" && bash .teamai/setup.sh --check 2>&1)"
-check "--check 옛 키트 안내" 'printf "%s" "$OUT" | grep -q "키트가 옛 버전이에요(이 저장소 2026.11.01, 최신 2026.12.08)" && printf "%s" "$OUT" | grep -q "갱신 방법: 팀 저장소 맨 위에서 git pull 뒤 bash .teamai/setup.sh"'
+check "--check 옛 키트 안내" 'printf "%s" "$OUT" | grep -q "키트가 옛 버전이에요(이 저장소 2026.11.01, 최신 2026.12.11)" && printf "%s" "$OUT" | grep -q "갱신 방법: 팀 저장소 맨 위에서 git pull 뒤 bash .teamai/setup.sh"'
 rm "$R1/.teamai/VERSION"
 OUT="$(cd "$R1" && bash .teamai/setup.sh --check 2>&1)"
 check "--check VERSION 없음도 옛 키트" 'printf "%s" "$OUT" | grep -q "키트가 옛 버전이에요(이 저장소 버전 없음"'
