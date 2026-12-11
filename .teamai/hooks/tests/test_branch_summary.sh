@@ -234,6 +234,12 @@ lib.sync_summary_models('$R', server={'claudeCode': None}, url='', key='')
 b = json.load(open('$R/.teamai/local.json')).get('summaryFrequency')
 print(1 if a == 'reduced' and b == 'reduced' else 0)")"
 
+# 9) 에이전트 표시 이름(local.json "agentLabel"). 요약용 에이전트(10번째 줄)는 실제 에이전트 그대로.
+printf '{"agentLabel": "claude-code"}\n' > "$TMP/local-as.json"
+AS="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=codex python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local-as.json")"
+NO="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=codex python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local.json")"
+check "에이전트 표시 이름: 설정하면 서버엔 그 이름, 요약용은 실제 에이전트, 설정 없으면 그대로" "$(printf '%s\n' "$AS" | sed -n 5p | grep -q '"agent":"claude-code"' && [ "$(printf '%s\n' "$AS" | sed -n 10p)" = "codex" ] && printf '%s\n' "$NO" | sed -n 5p | grep -q '"agent":"codex"' && echo 1)"
+
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 
 exit $FAIL

@@ -1476,10 +1476,14 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         # SessionStart를 못 받았어도(훅 신뢰 전 시작 등) 세션의 첫 이벤트를 git 기준점으로 삼는다. 이미 있으면 그대로 둔다.
         save_git_baseline(project_root, seg_id)
 
+    # 개인 설정: local.json의 "agentLabel"(claude-code·codex·antigravity)이 있으면 서버에 보낼 에이전트 이름으로 쓴다.
+    # 요약 모델 고르기 등 내 컴퓨터 안의 동작은 실제 에이전트 기준 그대로다.
+    label = cfg.get("agentLabel")
+    shown_agent = label if label in ("claude-code", CODEX_AGENT, ANTIGRAVITY_AGENT) else agent
     payload = {
         "eventId": str(uuid.uuid4()),
         "event": event_name,
-        "agent": agent,
+        "agent": shown_agent,
         "sessionId": seg_id,
         "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
     }
