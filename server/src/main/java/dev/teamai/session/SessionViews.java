@@ -61,13 +61,29 @@ public final class SessionViews {
 	 * @param owner 요청한 키가 이 세션의 주인인지 여부.
 	 */
 	public record Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
-			List<EventView> events, int timeUnitMinutes) {
+			List<EventView> events, int timeUnitMinutes, WorkFlow workFlow) {
 
 		public Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
 				List<EventView> events) {
-			this(session, owner, files, testRuns, events, 0);
+			this(session, owner, files, testRuns, events, 0, null);
 		}
 
+		public Detail(Item session, boolean owner, List<FileChange> files, List<TestRun> testRuns,
+				List<EventView> events, int timeUnitMinutes) {
+			this(session, owner, files, testRuns, events, timeUnitMinutes, null);
+		}
+
+	}
+
+	/**
+	 * 다른 팀원·팀 키에 보이는 작업 흐름. 이벤트 타임라인 대신 대화(질문 하나와 그 답) 단위로 무엇을 했는지만 순서대로 보여 준다.
+	 * 시각·질문 내용·도구 이름은 담지 않는다: 언제·몇 시간 작업했는지가 드러나면 감시로 느껴지기 때문이다.
+	 */
+	public record WorkFlow(List<Turn> turns) {
+	}
+
+	/** 대화 한 번: 고친 파일 수(같은 파일은 한 번), 돌린 테스트 수와 그중 실패 수. 모두 0이면 질문만 한 대화다. */
+	public record Turn(int filesChanged, int testRuns, int testsFailed) {
 	}
 
 	/** 요약 한 벌(자유 문장과 정해진 칸). */

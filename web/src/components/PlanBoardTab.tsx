@@ -124,6 +124,19 @@ export function PlanBoardTab({
     void load();
   }, [load]);
 
+  // GitHub 이슈 카드의 "브랜치 이름 복사"에 저장소가 실제로 만든 브랜치 이름을 쓰려고 한 번 읽는다. 못 읽으면 예시 이름을 쓴다.
+  const [issueBranches, setIssueBranches] = useState<Record<string, string[]>>({});
+  const hasIssueCards = cards.some((c) => c.githubIssue);
+  useEffect(() => {
+    if (!hasIssueCards) return;
+    let alive = true;
+    api.githubBranches(me.team.id, accessKey).then(
+      (found) => { if (alive && found && typeof found === 'object') setIssueBranches(found); },
+      () => { /* 브랜치 이름은 없어도 계획판은 그대로 쓴다 */ },
+    );
+    return () => { alive = false; };
+  }, [hasIssueCards, me.team.id, accessKey]);
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
@@ -359,6 +372,7 @@ export function PlanBoardTab({
                     canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
                     onEdit={(title, description) => handleEdit(card, title, description)}
                     onDelete={() => handleDelete(card)}
+                    issueBranch={card.githubIssue ? issueBranches[String(card.githubIssue.number)]?.[0] : undefined}
                   />
                 ))}
               </section>
@@ -498,6 +512,8 @@ interface BoardCardProps {
   /** 제목·설명 고치기. 성공하면 true. GitHub 이슈와 연결된 카드는 제목이 이슈를 따라 고치지 않는다. */
   onEdit: (title: string, description: string | null) => Promise<boolean>;
   onDelete: () => Promise<void>;
+  /** GitHub 이슈 카드면 저장소에 실제로 있는 그 이슈의 브랜치 이름(없으면 예시 이름을 만든다). */
+  issueBranch?: string;
 }
 
 /** PR과 카드를 잇는 브랜치 이름 예시. 제목의 영문·숫자로 짧은 설명을 만들고, 없으면 work를 쓴다. */
@@ -509,6 +525,26 @@ export function branchName(number: number, title: string): string {
     .slice(0, 30)
     .replace(/-+$/g, '');
   return `card-${number}-${slug || 'work'}`;
+}
+
+const ISSUE_BRANCH_TYPES = ['feat', 'fix', 'refactor', 'docs', 'chore', 'test', 'deploy'];
+
+/**
+ * GitHub 이슈 카드의 브랜치 이름 예시: {타입}/{이슈 번호}-{키워드}. 서버가 브랜치 이름의 이슈 번호로 카드를 찾으므로 card-번호가
+ * 아니어도 이어진다. 타입은 이슈 제목 앞의 [Feat]·[Chore] 같은 말머리에서 읽고(없으면 feat), 키워드는 말머리를 뺀 제목의 영문·숫자로
+ * 만든다(없으면 work, 40자까지).
+ */
+export function issueBranchName(issueNumber: number, title: string): string {
+  const head = title.match(/^\s*\[([A-Za-z]+)\]/);
+  const type = head && ISSUE_BRANCH_TYPES.includes(head[1].toLowerCase()) ? head[1].toLowerCase() : 'feat';
+  const slug = title
+    .replace(/^\s*\[[^\]]*\]\s*:?/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return `${type}/${issueNumber}-${slug || 'work'}`;
 }
 
 function BoardCard({
@@ -531,6 +567,7 @@ function BoardCard({
   canDelete,
   onEdit,
   onDelete,
+  issueBranch,
 }: BoardCardProps) {
   // 제목·설명 고치기 폼. 열 때 지금 값으로 채운다.
   const [editing, setEditing] = useState(false);
@@ -546,7 +583,8 @@ function BoardCard({
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
   const startCommand = `bash .teamai/run.sh --card ${card.id}`;
   const copied = copiedKey === card.id;
-  const branch = card.number ? branchName(card.number, card.title) : null;
+  const branch = card.githubIssue ? (issueBranch ?? issueBranchName(card.githubIssue.number, card.title))
+    : card.number ? branchName(card.number, card.title) : null;
   const branchKey = `${card.id}:branch`;
   const overlaps = card.overlaps ?? [];
   const activities = card.activities ?? [];

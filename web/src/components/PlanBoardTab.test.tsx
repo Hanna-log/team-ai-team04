@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption, optionDisabled, selectedText } from '../test/select';
 import { App } from '../App';
-import { branchName } from './PlanBoardTab';
+import { branchName, issueBranchName } from './PlanBoardTab';
 import type { WorkCard } from '../types';
 
 function json(body: unknown, status = 200): Response {
@@ -18,6 +18,15 @@ const member = {
   keyPrefix: 'tai_m_ab',
   keyIssuedAt: '2026-11-24T00:00:00Z',
 };
+
+describe('issueBranchName', () => {
+  it('GitHub 이슈 카드는 팀 규칙대로 {타입}/{이슈 번호}-{키워드}', () => {
+    expect(issueBranchName(94, '[Chore] : ‼️test → 메인 모플 레포로 옮길 때 할 일 정리‼️')).toBe('chore/94-test');
+    expect(issueBranchName(165, '[Feat] : Create API 만들기')).toBe('feat/165-create-api');
+    expect(issueBranchName(7, '로그인 고치기')).toBe('feat/7-work');
+    expect(issueBranchName(8, '[Meeting] 회의')).toBe('feat/8-work');
+  });
+});
 
 describe('branchName', () => {
   it('제목의 영문·숫자로 짧은 설명을 만들고 없으면 work를 쓴다', () => {
@@ -125,6 +134,7 @@ describe('계획판', () => {
         return json({ repository: 'example/project', newIssueUrl: 'https://github.com/example/project/issues/new', ready: true });
       }
       if (url.endsWith('/github/issues/search')) return json([issue]);
+      if (url.endsWith('/github/branches')) return json({ 12: ['feat/playlist-12-login'] });
       if (url.endsWith('/github/issues')) return json({ ...local, title: issue.title, githubIssue: issue });
       if (url.endsWith('/github/refresh')) return json({ error: 'GitHub 접근이 거부되었습니다.' }, 502);
       if (url === '/api/cards/c-1/github') return json(local);
@@ -145,6 +155,8 @@ describe('계획판', () => {
     // 팀원과 이어지지 않은 GitHub 담당자는 담당자 칸에 GitHub 아이디로 보인다.
     expect(within(linked).getByRole('combobox', { name: 'GitHub 작업 담당자' }).textContent).toContain('GitHub: octocat');
     expect(within(linked).getByText('보존할 댓글과 작업 맥락')).toBeTruthy();
+    // 브랜치 이름 복사는 저장소에 실제로 있는 그 이슈의 브랜치(도메인 포함)를 쓴다.
+    expect(await within(linked).findByText('feat/playlist-12-login')).toBeTruthy();
     const connect = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues'));
     expect(JSON.parse(String(connect?.[1]?.body))).toEqual({ repositoryId: 501, id: 91, number: 12, cardId: 'c-1' });
 

@@ -59,6 +59,15 @@ class ActivityUnitIntegrationTest {
 		assertThat((List<?>) call(HttpMethod.GET, "/api/sessions/" + pk, team.teamKey(), null).body().get("events")).isEmpty();
 		assertThat((List<?>) call(HttpMethod.GET, "/api/sessions/" + pk, yejunKey, null).body().get("events")).hasSize(4);
 
+		// 대신 다른 팀원·팀 키는 시각 없는 작업 흐름을 본다: 대화 1번(질문만, Bash는 고친 파일 아님).
+		for (String viewer : List.of(jiminKey, team.teamKey())) {
+			Map<?, ?> flow = (Map<?, ?>) call(HttpMethod.GET, "/api/sessions/" + pk, viewer, null).body().get("workFlow");
+			assertThat((List<?>) flow.get("turns")).hasSize(1);
+			assertThat(flow.toString()).doesNotContain("2026-12-10");
+		}
+		// 세션 주인은 작업 흐름 없이 자세한 타임라인을 본다.
+		assertThat(call(HttpMethod.GET, "/api/sessions/" + pk, yejunKey, null).body().get("workFlow")).isNull();
+
 		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "1h")).body()
 			.get("activityUnit")).isEqualTo("1h");
 		// 이 칸을 빼고 다른 값만 바꿔도 그대로다. 목록에 없는 값은 400.

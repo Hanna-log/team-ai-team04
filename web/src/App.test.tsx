@@ -576,6 +576,13 @@ describe('team-ai 웹 화면', () => {
           owner: false,
           files: [],
           testRuns: [],
+          workFlow: {
+            turns: [
+              { filesChanged: 2, testRuns: 0, testsFailed: 0 },
+              { filesChanged: 0, testRuns: 0, testsFailed: 0 },
+              { filesChanged: 1, testRuns: 3, testsFailed: 1 },
+            ],
+          },
           events: [
             {
               id: 'ev-shared-1',
@@ -611,6 +618,14 @@ describe('team-ai 웹 화면', () => {
       expect(screen.getByText('김민수 님이 공유한 원문')).toBeInTheDocument();
       expect(screen.getByText('팀과 공유하기로 고른 프롬프트입니다.')).toBeInTheDocument();
     });
+    // 다른 팀원 세션: 이벤트 타임라인 대신 시각 없는 작업 흐름(대화마다 한 줄)만 보인다.
+    expect(screen.getByText('작업 흐름 (대화 3번)')).toBeInTheDocument();
+    const flow = screen.getByRole('list', { name: '작업 흐름' });
+    expect(within(flow).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '1. 대화 · 파일 2개 수정',
+      '2. 대화 · 질문만',
+      '3. 대화 · 파일 1개 수정 · 테스트 3번 (실패 1)',
+    ]);
   });
 
   it('원문 공유를 켰지만 아직 프롬프트가 없는 세션에서는 원문 미공유 배너를 표시하지 않는다', async () => {

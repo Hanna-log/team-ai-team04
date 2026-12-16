@@ -201,6 +201,56 @@ public class GitHubIssues {
 		return found;
 	}
 
+	/** 브랜치 목록을 다시 읽기 전까지 쓰는 시간. 계획판을 열 때마다 GitHub를 부르지 않게 한다. */
+	private static final java.time.Duration BRANCH_CACHE = java.time.Duration.ofMinutes(1);
+
+	/** 브랜치 목록에서 읽는 최대 쪽 수(쪽당 100개). */
+	private static final int MAX_BRANCH_PAGES = 10;
+
+	private record CachedBranches(Instant at, Map<Integer, List<String>> byIssue) {
+	}
+
+	private final Map<UUID, CachedBranches> branchCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * 저장소 브랜치 중 팀 브랜치 규칙으로 이슈 번호를 읽을 수 있는 것을 이슈 번호별로 모은다. 계획판의 "브랜치 이름 복사"가 이슈를 열 때
+	 * 저장소가 자동으로 만든 실제 브랜치 이름(예: feat/playlist-165-create-api)을 보여 주는 데 쓴다. 서버 토큰에 Contents 읽기 권한이
+	 * 없거나 팀 브랜치 규칙이 없으면 빈 값(웹이 예시 이름을 대신 보여 준다).
+	 */
+	public Map<Integer, List<String>> branchesByIssue(Caller caller, UUID teamId) {
+		Link link = requireConfigured(caller, teamId);
+		if (link.branch() == null) {
+			return Map.of();
+		}
+		CachedBranches cached = branchCache.get(teamId);
+		Instant now = Instant.now();
+		if (cached != null && cached.at().plus(BRANCH_CACHE).isAfter(now)) {
+			return cached.byIssue();
+		}
+		Map<Integer, List<String>> byIssue = new java.util.TreeMap<>();
+		try {
+			for (int page = 1; page <= MAX_BRANCH_PAGES; page++) {
+				JsonNode items = readNode(link, repoPath(link) + "/branches?per_page=" + PAGE_SIZE + "&page={page}", false,
+						true, page);
+				for (JsonNode item : items) {
+					String name = item.path("name").asString();
+					issueOfBranch(teamId, name).ifPresent(ref -> byIssue
+						.computeIfAbsent(ref.number(), k -> new java.util.ArrayList<>()).add(name));
+				}
+				if (items.size() < PAGE_SIZE) {
+					break;
+				}
+			}
+		}
+		catch (ApiException e) {
+			// 브랜치 이름은 있으면 좋은 정보라, 읽지 못해도 계획판은 그대로 쓰게 빈 값으로 둔다.
+			return Map.of();
+		}
+		Map<Integer, List<String>> result = Map.copyOf(byIssue);
+		branchCache.put(teamId, new CachedBranches(now, result));
+		return result;
+	}
+
 	/**
 	 * GitHub 이슈의 담당자를 {@code logins}로 바꾼다(빈 목록이면 담당자 없음). 서버 토큰에 Issues 쓰기 권한이 있어야 한다. 바뀐 이슈를
 	 * 돌려준다.
