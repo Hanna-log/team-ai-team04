@@ -106,16 +106,18 @@ public class SessionService {
 			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
 			.toList();
 		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId());
+		TeamService.MemberDirectory directory = teams.memberDirectory(session.getTeamId());
+		int unit = owner ? 0 : directory.activityUnits().getOrDefault(session.getMemberId(), 0);
+		// 다른 팀원·팀 키에는 타임라인 대신 시각 없는 작업 흐름을 준다(세션 주인은 자세한 타임라인을 그대로 본다).
+		SessionViews.WorkFlow activity = owner ? null : workFlow(timeline);
 		if (!owner) {
 			// 이벤트 타임라인(프롬프트 제출·도구 실행·응답 완료와 그 시각)은 세션 주인만 본다. 협업에 필요한 것은 요약·바뀐 파일·테스트
 			// 결과로 충분하고, 분 단위 활동 목록은 감시로 느껴지기 때문이다. 팀원이 원문 공유를 켜고 보낸 프롬프트만 다른 팀원·팀 키에도 보인다.
 			timeline = timeline.stream().filter(EventView::hasPrompt).toList();
 		}
-		TeamService.MemberDirectory directory = teams.memberDirectory(session.getTeamId());
 		SessionViews.Item item = toItems(null, directory, List.of(session), sessionFiles, sessionTestRuns).getFirst();
-		int unit = owner ? 0 : directory.activityUnits().getOrDefault(session.getMemberId(), 0);
 		if (unit <= 0) {
-			return new SessionViews.Detail(item, owner, files, testRuns, timeline);
+			return new SessionViews.Detail(item, owner, files, testRuns, timeline, 0, activity);
 		}
 		// 세션 주인이 활동 시각 공개 단위를 골랐다: 다른 팀원·팀 키에는 시각을 그 단위로 묶는다(공유한 원문의 시각도).
 		return new SessionViews.Detail(coarsen(item, unit), owner,
@@ -131,7 +133,51 @@ public class SessionService {
 							ActivityTime.floor(ev.occurredAt(), unit), ActivityTime.floor(ev.receivedAt(), unit),
 							ev.toolName(), ev.filePath(), ev.testCommand(), ev.testResult(), ev.detail(), ev.prompt()))
 					.toList(),
-				unit);
+				unit, activity);
+	}
+
+	/**
+	 * 이벤트를 대화 단위로 묶는다. 질문(UserPromptSubmit)마다 새 대화를 열고, 그 뒤 도구 실행에서 고친 파일과 돌린 테스트를 센다. 첫
+	 * 질문 전 활동은 첫 대화에 넣는다. 대화가 하나도 없으면(질문 없이 끝난 세션) {@code null}.
+	 */
+	private static final Set<String> EDIT_TOOLS = Set.of("Edit", "Write", "MultiEdit", "apply_patch");
+
+	static SessionViews.WorkFlow workFlow(List<EventView> timeline) {
+		List<SessionViews.Turn> turns = new java.util.ArrayList<>();
+		Set<String> files = new java.util.HashSet<>();
+		int tests = 0;
+		int failed = 0;
+		boolean open = false;
+		for (EventView ev : timeline.stream().sorted(Comparator.comparing(EventView::occurredAt,
+				Comparator.nullsLast(Comparator.naturalOrder()))).toList()) {
+			if ("UserPromptSubmit".equals(ev.event())) {
+				if (open) {
+					turns.add(new SessionViews.Turn(files.size(), tests, failed));
+				}
+				files.clear();
+				tests = 0;
+				failed = 0;
+				open = true;
+				continue;
+			}
+			// 파일 읽기 도구에도 경로가 실리므로 편집 도구(키트 lib.py EDIT_TOOLS와 같은 목록)만 고친 파일로 센다.
+			if ("PostToolUse".equals(ev.event()) && EDIT_TOOLS.contains(ev.toolName()) && ev.filePath() != null
+					&& !ev.filePath().isBlank()) {
+				files.add(ev.filePath());
+				open = true;
+			}
+			if (ev.testResult() != null) {
+				tests++;
+				if ("failed".equals(ev.testResult())) {
+					failed++;
+				}
+				open = true;
+			}
+		}
+		if (open) {
+			turns.add(new SessionViews.Turn(files.size(), tests, failed));
+		}
+		return turns.isEmpty() ? null : new SessionViews.WorkFlow(List.copyOf(turns));
 	}
 
 	private static SessionViews.Item coarsen(SessionViews.Item i, int unit) {
