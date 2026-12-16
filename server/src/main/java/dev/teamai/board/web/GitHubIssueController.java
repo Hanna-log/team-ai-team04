@@ -61,6 +61,13 @@ class GitHubIssueController {
 		return github.settings(teams.resolve(auth), teamId);
 	}
 
+	/** 이슈 번호별 실제 브랜치 이름(팀 브랜치 규칙으로 읽은 것). 읽을 수 없으면 빈 값. */
+	@GetMapping("/api/teams/{teamId}/github/branches")
+	java.util.Map<Integer, List<String>> branches(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return github.branchesByIssue(teams.resolve(auth).requireTeam(teamId), teamId);
+	}
+
 	@PostMapping("/api/teams/{teamId}/github/issues/search")
 	List<GitHubIssue> search(@PathVariable UUID teamId, @Valid @RequestBody Search search,
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {

@@ -288,6 +288,11 @@ export const api = {
     return request(`/api/teams/${teamId}/github`, {}, key);
   },
 
+  /** 이슈 번호별 실제 브랜치 이름(팀 브랜치 규칙으로 읽은 것). 서버가 읽지 못하면 빈 객체. */
+  githubBranches(teamId: string, key: string): Promise<Record<string, string[]>> {
+    return request(`/api/teams/${teamId}/github/branches`, {}, key);
+  },
+
   searchGitHubIssues(teamId: string, query: string, key: string): Promise<GitHubIssue[]> {
     return request(`/api/teams/${teamId}/github/issues/search`, {
       method: 'POST',

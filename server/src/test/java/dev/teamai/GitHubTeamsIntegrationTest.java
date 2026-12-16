@@ -209,6 +209,19 @@ class GitHubTeamsIntegrationTest {
 			""".formatted(id, number, number, state, repo, updatedAt);
 	}
 
+	@Test
+	void branchesAreGroupedByIssueNumberWithTheTeamBranchPattern() {
+		Map<String, Object> a = client(KEY_A).get().uri("/api/teams/" + TEAM_A + "/github/branches").retrieve()
+			.body(new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {
+			});
+		assertThat(a).containsOnlyKeys("165", "292");
+		assertThat(a.get("165")).isEqualTo(java.util.List.of("feat/playlist-165-create-api"));
+		assertThat(a.get("292")).isEqualTo(java.util.List.of("chore/292-kit"));
+		// 브랜치 규칙이 없는 팀은 빈 값(웹이 예시 이름을 보여 준다).
+		assertThat(client(KEY_B).get().uri("/api/teams/" + TEAM_B + "/github/branches").retrieve().body(Map.class))
+			.isEmpty();
+	}
+
 	private static HttpServer github() {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -222,6 +235,8 @@ class GitHubTeamsIntegrationTest {
 						case "/repos/team-a/app/issues/165" -> issue("team-a/app", 502);
 						case "/repos/team-a/app/issues/170" -> issue170.get();
 						case "/repos/team-a/app/issues/171" -> issue("team-a/app", 504, 171, "closed", "2026-10-01T00:00:00Z");
+						case "/repos/team-a/app/branches" -> "[{\"name\":\"develop\"},{\"name\":\"feat/playlist-165-create-api\"},"
+								+ "{\"name\":\"chore/292-kit\"},{\"name\":\"card-3-x\"}]";
 						default -> "";
 					};
 				}
