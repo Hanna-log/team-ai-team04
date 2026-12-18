@@ -611,6 +611,10 @@ describe('team-ai 웹 화면', () => {
       expect(screen.getByText('김민수 님이 공유한 원문')).toBeInTheDocument();
       expect(screen.getByText('팀과 공유하기로 고른 프롬프트입니다.')).toBeInTheDocument();
     });
+    // 다른 팀원 세션에는 횟수와 쓰는 AI 도구가 없다.
+    expect(screen.queryByText(/프롬프트 \d+회/)).toBeNull();
+    expect(screen.queryByText(/도구 \d+회/)).toBeNull();
+    expect(screen.queryByText('Claude Code')).toBeNull();
   });
 
   it('원문 공유를 켰지만 아직 프롬프트가 없는 세션에서는 원문 미공유 배너를 표시하지 않는다', async () => {

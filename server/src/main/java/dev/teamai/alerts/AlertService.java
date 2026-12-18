@@ -204,12 +204,7 @@ public class AlertService implements DisposableBean {
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	void on(SessionFilesSettled e) {
-		background(() -> {
-			String agent = sessions.findItem(e.teamId(), e.memberId(), e.sessionId())
-				.map(SessionViews.Item::agent)
-				.orElse("AI");
-			overlap(e.teamId(), e.memberId(), e.cardId(), e.changedFiles(), "AI 세션 · " + agent);
-		});
+		background(() -> overlap(e.teamId(), e.memberId(), e.cardId(), e.changedFiles(), "AI 세션"));
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

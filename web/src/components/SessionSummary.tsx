@@ -41,7 +41,8 @@ export interface SummaryAutoFields {
   testsPassed: number;
   testsFailed: number;
   durationSeconds?: number | null;
-  agent: string;
+  /** 본인 세션일 때만 넘긴다(다른 팀원이 쓰는 AI 도구는 보여 주지 않는다). */
+  agent?: string | null;
 }
 
 export function formatDuration(seconds: number | null | undefined): string | null {
@@ -68,7 +69,7 @@ export function AutoFieldsLine({ auto }: { auto: SummaryAutoFields }) {
     );
   }
   if (duration) parts.push(<span key="time">{duration}</span>);
-  parts.push(<span key="agent">{agentLabel(auto.agent)}</span>);
+  if (auto.agent) parts.push(<span key="agent">{agentLabel(auto.agent)}</span>);
   return (
     <p data-testid="summary-auto" className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
       {parts.map((p, i) => (

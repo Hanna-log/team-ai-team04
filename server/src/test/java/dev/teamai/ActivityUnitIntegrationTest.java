@@ -72,10 +72,13 @@ class ActivityUnitIntegrationTest {
 			Map<?, ?> item = session(viewer, team);
 			assertThat(item.get("startedAt")).isEqualTo("2026-12-10T06:00:00Z");
 			assertThat(item.get("lastEventAt")).isEqualTo("2026-12-10T07:00:00Z");
-			assertThat(((Number) item.get("durationSeconds")).longValue()).isEqualTo(3600);
+			assertThat(((Number) item.get("durationSeconds")).longValue()).isZero();
+			// 끝 신호가 없어도 하루 넘게 움직임이 없으면 끝난 세션으로 보인다.
+			assertThat(item.get("closed")).isEqualTo(true);
 
 			Map<?, ?> detail = call(HttpMethod.GET, "/api/sessions/" + item.get("id"), viewer, null).body();
 			assertThat((List<?>) detail.get("events")).isEmpty();
+			assertThat((Map<?, ?>) detail.get("session")).extracting("promptCount", "toolCount").containsOnly(0);
 			assertThat(((Number) detail.get("timeUnitMinutes")).intValue()).isEqualTo(60);
 		}
 
@@ -92,6 +95,7 @@ class ActivityUnitIntegrationTest {
 		assertThat(own.get("startedAt")).isEqualTo("2026-12-10T06:07:00Z");
 		Map<?, ?> ownDetail = call(HttpMethod.GET, "/api/sessions/" + own.get("id"), yejunKey, null).body();
 		assertThat((List<?>) ownDetail.get("events")).hasSize(4);
+		assertThat(((Map<?, ?>) ownDetail.get("session")).get("promptCount")).isEqualTo(1);
 		assertThat(((Number) ownDetail.get("timeUnitMinutes")).intValue()).isZero();
 
 		// 3시간: 한국 시간 0·3·6…시에 끊는다(15:07 → 15시, 16:05 → 15시).

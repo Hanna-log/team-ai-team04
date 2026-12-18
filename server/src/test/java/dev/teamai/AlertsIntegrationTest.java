@@ -92,7 +92,7 @@ class AlertsIntegrationTest {
 		List<Hit> got = await("ai", 1);
 		String body = got.getFirst().body();
 		assertThat(body).contains("<@" + YEJUN_DISCORD + "> 김예준", "박서연이", "`src/auth/LoginService.java`",
-				"`src/auth/Token.java`", "AI 세션 · claude-code", "#" + card.get("number") + " 로그인 API 만들기",
+				"`src/auth/Token.java`", "(AI 세션)", "#" + card.get("number") + " 로그인 API 만들기",
 				"건드릴 파일 범위와 겹쳐요", "http://web.test/?tab=board&card=" + card.get("number"),
 				"\"users\":[\"" + YEJUN_DISCORD + "\"]");
 		assertThat(body).doesNotContain("비밀 프롬프트 원문", "README.md");

@@ -214,8 +214,13 @@ class TeamAiIntegrationTest {
 		SessionViews.Item item = sessions.getFirst();
 		assertThat(item.sessionId()).isEqualTo(sessionId);
 		assertThat(item.memberName()).isEqualTo("지민");
-		assertThat(item.promptCount()).isEqualTo(1);
-		assertThat(item.toolCount()).isEqualTo(4);
+		// 횟수·걸린 시간은 세션 주인만 본다(다른 팀원에게는 0).
+		assertThat(item.promptCount()).isZero();
+		assertThat(item.toolCount()).isZero();
+		assertThat(item.durationSeconds()).isZero();
+		SessionViews.Item own = listSessions(aliceKey, team.id(), null).getFirst();
+		assertThat(own.promptCount()).isEqualTo(1);
+		assertThat(own.toolCount()).isEqualTo(4);
 		assertThat(item.testsPassed()).isEqualTo(1);
 		assertThat(item.testsFailed()).isEqualTo(1);
 		assertThat(item.lastTestResult()).isEqualTo("failed");

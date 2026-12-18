@@ -18,7 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { agentLabel, formatShortTime } from '../format';
+import { formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeftName } from './common';
@@ -306,7 +306,7 @@ export function PlanBoardTab({
                 id="card-assignee"
                 value={assigneeId}
                 onValueChange={setAssigneeId}
-                options={[{ value: '', label: '담당자 없음' }, ...current.map((m) => ({ value: m.id, label: `${m.name} · ${agentLabel(m.agent)}` }))]}
+                options={[{ value: '', label: '담당자 없음' }, ...current.map((m) => ({ value: m.id, label: m.name }))]}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -787,7 +787,6 @@ function BoardCard({
             <Bot aria-hidden="true" className="size-3" />
             <dt className="sr-only">AI 세션</dt>
             <dd>
-              {agentLabel(session?.agent ?? card.assignee.agent)} ·{' '}
               {session ? (session.active ? 'AI 세션 진행 중' : 'AI 세션 끝남') : '연결된 AI 세션 없음'}
             </dd>
           </div>
@@ -860,10 +859,15 @@ function BoardCard({
                   aria-label={`${s.memberName} 세션 열기`}
                   className="flex w-full items-center justify-between gap-1.5 rounded-sm text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <Badge variant={s.active ? 'default' : 'secondary'}>
-                    {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-                    {s.active ? '진행 중' : '종료됨'}
-                  </Badge>
+                  {/* 요약이 있으면 아래 요약의 상태만 보여 준다(팀 기록 화면과 같음). */}
+                  {s.structured?.status ? (
+                    <span className="font-medium">{s.memberName}</span>
+                  ) : (
+                    <Badge variant={s.active ? 'default' : 'secondary'}>
+                      {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                      {s.active ? '진행 중' : '종료됨'}
+                    </Badge>
+                  )}
                   <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                     {formatShortTime(s.lastEventAt)}
                   </span>
@@ -880,8 +884,8 @@ function BoardCard({
                     fileCount: s.changedFileCount ?? 0,
                     testsPassed: s.testsPassed ?? 0,
                     testsFailed: s.testsFailed ?? 0,
-                    durationSeconds: s.durationSeconds,
-                    agent: s.agent,
+                    durationSeconds: myMemberId && s.memberId === myMemberId ? s.durationSeconds : null,
+                    agent: myMemberId && s.memberId === myMemberId ? s.agent : null,
                   }}
                 />
               </li>

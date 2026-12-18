@@ -93,8 +93,8 @@ function baseName(path: string): string {
 }
 
 /** 지금 작업 중 스트립·겹침 줄의 도구 이름 */
-export function toolLabel(kind: string | null, agent: string | null, source: string | null): string {
-  if (kind === 'AI_SESSION') return agent ? agentLabel(agent) : 'AI 세션';
+export function toolLabel(kind: string | null, source: string | null): string {
+  if (kind === 'AI_SESSION') return 'AI 세션';
   if (kind === 'HUMAN_WORK') return source === 'ide' ? 'IntelliJ · AI 안 씀' : 'git · 직접 작업';
   if (kind === 'CARD_SCOPE') return '카드 범위만';
   return '';
@@ -339,7 +339,7 @@ export function notifyText(line: HomeOverlapLine, myId: string | null): string {
 }
 
 function workerText(w: WorkingNowWorker) {
-  const tool = w.kind === 'HUMAN_WORK' ? '직접 작업' : toolLabel(w.kind, w.agent, null);
+  const tool = w.kind === 'HUMAN_WORK' ? '직접 작업' : toolLabel(w.kind, null);
   const parts = [w.card ? `#${w.card.number}` : null, tool].filter(Boolean);
   return `${w.memberName}(${parts.join(', ')})`;
 }
@@ -498,11 +498,9 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
     ? p.kind === 'HUMAN_WORK'
       ? `${p.source === 'ide' ? 'IntelliJ' : 'git'} · ${agentLabel(NO_AI)}`
       : agentLabel(NO_AI)
-    : p.kind
-      ? toolLabel(p.kind, p.agent, p.source)
-      : agent
-        ? agentLabel(agent)
-        : '';
+    : p.kind && p.kind !== 'AI_SESSION' // AI 세션은 아래 상태 글자에 이미 나온다.
+      ? toolLabel(p.kind, p.source)
+      : '';
   const status = !p.kind
     ? '쉬는 중'
     : p.kind === 'AI_SESSION'
@@ -848,8 +846,9 @@ function recordTag(r: HomeRecordRow): { tone: Tone; icon: ComponentType<SVGProps
   if (s.lastTestResult === 'failed') return { tone: 'fail', icon: CircleX, label: '테스트 실패' };
   if (s.structured?.status === 'blocked') return { tone: 'fail', icon: Ban, label: '막힘' };
   if (s.commit) return { tone: 'neutral', icon: GitCommit, label: '커밋' };
-  if (!s.closed) return { tone: 'neutral', icon: CircleDot, label: '진행 중' };
-  if (s.structured?.status === 'in_progress') return { tone: 'neutral', icon: CircleDot, label: '이어서' };
+  // 요약이 있으면 팀 기록 화면처럼 요약의 상태를 따른다. 세션이 안 닫혔다는 이유로 '진행 중'이면 두 화면이 서로 다르게 보인다.
+  const inProgress = s.structured?.status ? s.structured.status === 'in_progress' : !s.closed;
+  if (inProgress) return { tone: 'neutral', icon: CircleDot, label: '진행 중' };
   return { tone: 'ok', icon: CircleCheck, label: '완료' };
 }
 
@@ -961,7 +960,7 @@ function RecordItem({
   const who = left ? `${s.memberName}(나간 팀원)` : s.memberName;
   const sub = s.commit
     ? [who, '직접 커밋', `파일 ${s.changedFiles.length}개`]
-    : [who, agentLabel(s.agent), `파일 ${s.changedFiles.length}개`];
+    : [who, `파일 ${s.changedFiles.length}개`];
   const st = s.structured;
   const fields: [string, ReactNode][] = [];
   if (st?.done?.length) fields.push(['한 일', st.done.join(' / ')]);

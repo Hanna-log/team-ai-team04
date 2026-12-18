@@ -114,13 +114,16 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
     };
   }, [me.team.id, accessKey]);
 
+  /** 프롬프트·도구 횟수, 걸린 시간, 쓰는 AI 도구는 본인 세션에서만 보여 준다. */
+  const isMine = (s: SessionItem) => Boolean(me.member) && s.memberId === me.member?.id;
+
   const autoFields = (s: SessionItem): SummaryAutoFields => ({
     cardTitle: s.cardId ? (cardTitles[s.cardId] ?? null) : null,
     fileCount: s.changedFiles.length,
     testsPassed: s.testsPassed,
     testsFailed: s.testsFailed,
-    durationSeconds: s.durationSeconds,
-    agent: s.agent,
+    durationSeconds: isMine(s) ? s.durationSeconds : null,
+    agent: isMine(s) ? s.agent : null,
   });
 
   useEffect(() => {
@@ -242,8 +245,11 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <strong className="shrink-0 whitespace-nowrap">{s.memberName}</strong>
                       {isLeft(members, s.memberId) && <LeftBadge />}
-                      <Badge variant="outline">{agentLabel(s.agent)}</Badge>
-                      <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
+                      {isMine(s) && <Badge variant="outline">{agentLabel(s.agent)}</Badge>}
+                      {/* 요약이 있으면 요약의 상태(완료·진행 중·막힘)만 보여 준다. 둘 다 보이면 '진행 중'과 '완료'가 같이 나온다. */}
+                      {!s.structured?.status && (
+                        <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
+                      )}
                     </div>
                     <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
                   </div>
@@ -258,9 +264,13 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                   />
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                    <span>프롬프트 {s.promptCount}회</span>
-                    <span>도구 {s.toolCount}회</span>
-                    <span>바뀐 파일 {s.changedFiles.length}개</span>
+                    {isMine(s) && (
+                      <>
+                        <span>프롬프트 {s.promptCount}회</span>
+                        <span>도구 {s.toolCount}회</span>
+                        <span>바뀐 파일 {s.changedFiles.length}개</span>
+                      </>
+                    )}
                     {(s.testsPassed > 0 || s.testsFailed > 0) && (
                       <span className="flex flex-wrap gap-1">
                         {s.testsPassed > 0 && <SignalNotice kind="check-passed" label={`통과 ${s.testsPassed}`} />}
@@ -298,7 +308,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="text-lg font-semibold">{detail.session.memberName}의 세션</h2>
                       {isLeft(members, detail.session.memberId) && <LeftBadge />}
-                      <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>
+                      {detail.owner && <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>}
                       {detail.owner && <Badge variant="secondary">내 세션</Badge>}
                     </div>
                     <div className="font-mono text-sm break-all text-muted-foreground">
