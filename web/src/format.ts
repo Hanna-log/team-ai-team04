@@ -40,7 +40,14 @@ export function isDayOnly(iso: string | null | undefined): boolean {
 /** 활동 시각: 본인 것은 날짜와 시각, 다른 팀원 것은 날짜만. */
 export function formatActivityTime(iso: string | null | undefined): string {
   if (!iso || !isDayOnly(iso)) return formatShortTime(iso);
-  return new Intl.DateTimeFormat('ko-KR', { month: '2-digit', day: '2-digit', timeZone: 'Asia/Seoul' }).format(new Date(iso));
+  return formatDay(iso);
+}
+
+/** 시각 없이 날짜만(한국 시간). */
+export function formatDay(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('ko-KR', { month: '2-digit', day: '2-digit', timeZone: 'Asia/Seoul' }).format(date);
 }
 
 /** "방금", "12분 전", "3시간 전", "2일 전" */

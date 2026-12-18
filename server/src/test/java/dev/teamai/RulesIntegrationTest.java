@@ -166,7 +166,7 @@ class RulesIntegrationTest {
 			.get("versionId");
 		String check = base + "/versions/" + id + "/check";
 
-		assertThatThrownBy(() -> post(check, team.teamKey(), Map.of())).isInstanceOf(HttpClientErrorException.Forbidden.class);
+		assertThatThrownBy(() -> post(check, other.teamKey(), Map.of())).isInstanceOf(HttpClientErrorException.Forbidden.class);
 		assertThatThrownBy(() -> post(check, otherKey, Map.of())).isInstanceOf(HttpClientErrorException.Forbidden.class);
 		post(check, jimin, Map.of());
 		assertThat((List<?>) get(base, minsu, Map.class).get("pending")).isEmpty();
@@ -178,6 +178,18 @@ class RulesIntegrationTest {
 		assertThatThrownBy(() -> post(base + "/versions/" + next.get("versionId") + "/check", minsu, Map.of()))
 			.isInstanceOf(HttpClientErrorException.Conflict.class);
 		post(base + "/versions/" + next.get("versionId") + "/approve", minsu, Map.of());
+		assertThat((List<?>) get(base, jimin, Map.class).get("pending")).isEmpty();
+	}
+
+	@Test
+	void teamKeyCanAlsoCheckFindings() {
+		TeamInfo.Created team = team("팀키확인팀");
+		String jimin = memberKey(team, "지민");
+		String base = "/api/teams/" + team.id() + "/rules";
+		send(jimin, "SessionStart", rule("CLAUDE.md", "토큰은 Redis, 파일 업로드는 S3\n"));
+		String id = (String) ((Map<?, ?>) ((List<?>) get(base, jimin, Map.class).get("pending")).getFirst())
+			.get("versionId");
+		post(base + "/versions/" + id + "/check", team.teamKey(), Map.of());
 		assertThat((List<?>) get(base, jimin, Map.class).get("pending")).isEmpty();
 	}
 
