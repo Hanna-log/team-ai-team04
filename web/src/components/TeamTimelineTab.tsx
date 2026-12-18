@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
-import type { MeResponse, MemberInfo, SessionDetail, SessionItem, WorkFlow } from '../types';
+import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeft } from './common';
 import { FileChip } from './FileChip';
@@ -377,12 +377,13 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     )}
                   </div>
 
-                  {!detail.owner && <WorkFlowView flow={detail.workFlow ?? null} />}
-
                   {!detail.owner && detail.events.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      자세한 이벤트 타임라인은 본인만 볼 수 있어요. 요약·바뀐 파일·테스트 결과로 확인해 주세요.
-                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      <h3 className="text-base font-semibold">이벤트 타임라인</h3>
+                      <p className="text-sm text-muted-foreground">
+                        이벤트 타임라인은 본인만 볼 수 있어요. 요약·바뀐 파일·테스트 결과로 확인해 주세요.
+                      </p>
+                    </div>
                   ) : (
                   <div className="flex flex-col gap-1.5">
                     <h3 className="text-base font-semibold">
@@ -430,50 +431,6 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
           </Card>
         </div>
       )}
-    </div>
-  );
-}
-
-/** 대화 한 줄 설명: "파일 2개 수정 · 테스트 3번 (실패 1)", 아무것도 없으면 "질문만". */
-function turnLabel(t: WorkFlow['turns'][number]): string {
-  const parts = [
-    t.filesChanged > 0 ? `파일 ${t.filesChanged}개 수정` : '',
-    t.testRuns > 0 ? `테스트 ${t.testRuns}번 (${t.testsFailed > 0 ? `실패 ${t.testsFailed}` : '통과'})` : '',
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : '질문만';
-}
-
-/** 처음에 보여 줄 대화 수. 나머지는 "모두 보기"로 편다. */
-const FLOW_PREVIEW = 10;
-
-/**
- * 다른 팀원 세션의 작업 흐름. 대화(질문 하나와 그 답)마다 파일을 고쳤는지·테스트를 돌렸는지만 순서대로 보여 준다. 시각·질문 내용·도구
- * 이름은 보여 주지 않는다(언제·몇 시간 작업했는지 드러나면 감시로 느껴지기 때문).
- */
-function WorkFlowView({ flow }: { flow: WorkFlow | null }) {
-  const [all, setAll] = useState(false);
-  const turns = flow?.turns ?? [];
-  const shown = all ? turns : turns.slice(0, FLOW_PREVIEW);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <h3 className="text-base font-semibold">작업 흐름{turns.length > 0 && ` (대화 ${turns.length}번)`}</h3>
-      {turns.length === 0 ? (
-        <p className="text-sm text-muted-foreground">아직 작업 기록이 없어요.</p>
-      ) : (
-        <>
-          <ol aria-label="작업 흐름" className="flex flex-col gap-0.5 text-sm">
-            {shown.map((t, i) => (
-              <li key={i}>{i + 1}. 대화 · {turnLabel(t)}</li>
-            ))}
-          </ol>
-          {turns.length > FLOW_PREVIEW && (
-            <Button type="button" size="xs" variant="ghost" className="self-start" onClick={() => setAll(!all)}>
-              {all ? '접기' : `모두 보기 (${turns.length - FLOW_PREVIEW}개 더)`}
-            </Button>
-          )}
-        </>
-      )}
-      <p className="text-xs text-muted-foreground">대화마다 무엇을 했는지만 보여요. 시각·질문 내용·도구 이름은 본인만 봐요.</p>
     </div>
   );
 }
