@@ -410,6 +410,10 @@ export const api = {
   approveRule(teamId: string, versionId: string, key: string): Promise<RuleApproval> {
     return request<RuleApproval>(`/api/teams/${teamId}/rules/versions/${versionId}/approve`, { method: 'POST' }, key);
   },
+  /** 숨은 지시 의심을 확인 완료로 표시한다(팀 전체의 경고 띠에서 빠진다). */
+  checkRuleFindings(teamId: string, versionId: string, key: string): Promise<void> {
+    return request<void>(`/api/teams/${teamId}/rules/versions/${versionId}/check`, { method: 'POST' }, key);
+  },
   getRuleHistory(teamId: string, path: string, key: string): Promise<RuleVersion[]> {
     return request<RuleVersion[]>(
       `/api/teams/${teamId}/rules/history?path=${encodeURIComponent(path)}`,

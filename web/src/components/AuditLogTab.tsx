@@ -22,6 +22,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   INGEST_KEY_REVOKED: '수집 전용 키 폐기',
   OBSERVABILITY_CHANGED: '팀 관측 바꿈',
   RULE_APPROVED: '공용 규칙 승인',
+  RULE_FINDINGS_CHECKED: '숨은 지시 의심 확인',
   SHARE_PROMPTS_CHANGED: '원문 공유 바꿈',
   LOGIN_LOCKED: '틀린 키 잠금',
   TEAM_EXPORTED: '팀 데이터 내려받기',

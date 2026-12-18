@@ -154,6 +154,34 @@ class RulesIntegrationTest {
 	}
 
 	@Test
+	void checkedFindingsLeaveTheWarningUntilTheFileChangesAgain() {
+		TeamInfo.Created team = team("확인팀");
+		TeamInfo.Created other = team("남확인팀");
+		String jimin = memberKey(team, "지민");
+		String minsu = memberKey(team, "민수");
+		String otherKey = memberKey(other, "남");
+		String base = "/api/teams/" + team.id() + "/rules";
+		send(jimin, "SessionStart", rule("CLAUDE.md", "토큰은 Redis, 파일 업로드는 S3\n"));
+		String id = (String) ((Map<?, ?>) ((List<?>) get(base, jimin, Map.class).get("pending")).getFirst())
+			.get("versionId");
+		String check = base + "/versions/" + id + "/check";
+
+		assertThatThrownBy(() -> post(check, team.teamKey(), Map.of())).isInstanceOf(HttpClientErrorException.Forbidden.class);
+		assertThatThrownBy(() -> post(check, otherKey, Map.of())).isInstanceOf(HttpClientErrorException.Forbidden.class);
+		post(check, jimin, Map.of());
+		assertThat((List<?>) get(base, minsu, Map.class).get("pending")).isEmpty();
+
+		// 새 버전은 다시 경고하고, 승인 대기라 확인 완료가 아니라 승인으로 처리한다
+		send(jimin, "Stop", rule("CLAUDE.md", "토큰은 Redis, 파일 업로드는 S3 버킷\n"));
+		Map<?, ?> next = (Map<?, ?>) ((List<?>) get(base, minsu, Map.class).get("pending")).getFirst();
+		assertThat(next.get("suspicious")).isEqualTo(true);
+		assertThatThrownBy(() -> post(base + "/versions/" + next.get("versionId") + "/check", minsu, Map.of()))
+			.isInstanceOf(HttpClientErrorException.Conflict.class);
+		post(base + "/versions/" + next.get("versionId") + "/approve", minsu, Map.of());
+		assertThat((List<?>) get(base, jimin, Map.class).get("pending")).isEmpty();
+	}
+
+	@Test
 	void otherMemberApprovesAndOlderPendingAreSuperseded() {
 		TeamInfo.Created team = team("승인팀");
 		String jimin = memberKey(team, "지민");

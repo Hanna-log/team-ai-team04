@@ -59,6 +59,8 @@ public class AuditLog {
 		/** 팀별 관측 켜기·끄기·바꾸기 */
 		OBSERVABILITY_CHANGED,
 		RULE_APPROVED,
+		/** 숨은 지시 의심을 확인 완료로 표시 */
+		RULE_FINDINGS_CHECKED,
 		/** 팀원이 원문 공유를 켜거나 끔(훅이 알려 줌) */
 		SHARE_PROMPTS_CHANGED,
 		/** 같은 곳에서 틀린 키가 여러 번 와서 잠시 막음 */

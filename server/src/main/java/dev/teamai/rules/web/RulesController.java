@@ -55,4 +55,12 @@ class RulesController {
 		return rules.approve(teams.resolve(auth), teamId, versionId);
 	}
 
+	/** 숨은 지시 의심을 확인 완료로 표시해 경고 띠에서 뺀다. */
+	@PostMapping("/api/teams/{teamId}/rules/versions/{versionId}/check")
+	@org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+	void check(@PathVariable UUID teamId, @PathVariable UUID versionId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		rules.checkFindings(teams.resolve(auth), teamId, versionId);
+	}
+
 }
