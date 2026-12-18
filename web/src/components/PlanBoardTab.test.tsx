@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chooseOption, optionDisabled, selectedText } from '../test/select';
 import { App } from '../App';
-import { branchName, issueBranchName } from './PlanBoardTab';
+import { PlanBoardTab, branchName, issueBranchName } from './PlanBoardTab';
 import type { WorkCard } from '../types';
 
 function json(body: unknown, status = 200): Response {
@@ -825,5 +825,35 @@ describe('계획판', () => {
     expect(screen.getByRole('article', { name: '할 일 카드' })).not.toHaveAttribute('aria-current');
     // jsdom에는 scrollIntoView가 없다: 이 시험에서만 붙였던 것을 뗀다.
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('기록 없는 할 일 이슈는 개수만, 완료 카드는 최근 5개 제목만 보이고 누르면 펼쳐진다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '' };
+    const githubIssue = { number: 7, title: '대기 이슈', url: 'https://github.com/a/b/issues/7', state: 'open', assignees: [] } as unknown as WorkCard['githubIssue'];
+    const cards: WorkCard[] = [
+      { ...base, id: 'manual', number: 1, title: '직접 만든 카드', status: 'TODO' },
+      { ...base, id: 'idle', number: 2, title: '대기 이슈', status: 'TODO', githubIssue },
+      ...Array.from({ length: 7 }, (_, i): WorkCard => ({
+        ...base, id: `d${i}`, number: 10 + i, title: `완료 ${i}`, status: 'DONE', updatedAt: `2026-12-1${i}T00:00:00Z`,
+      })),
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      json(String(input) === '/api/teams/team-1/cards' ? cards : []));
+    render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member } as never} accessKey="" members={[member]} />);
+
+    expect(await screen.findByRole('article', { name: '직접 만든 카드' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /대기 이슈/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '시작 안 한 이슈 1개' }));
+    expect(screen.queryByRole('article', { name: '대기 이슈' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /대기 이슈/ }));
+    expect(screen.getByRole('article', { name: '대기 이슈' })).toBeInTheDocument();
+
+    const done = screen.getByRole('region', { name: '완료' });
+    expect(within(done).queryByRole('article')).not.toBeInTheDocument();
+    expect(within(done).getByRole('button', { name: /완료 6/ })).toBeInTheDocument();
+    expect(within(done).queryByRole('button', { name: /완료 1/ })).not.toBeInTheDocument();
+    fireEvent.click(within(done).getByRole('button', { name: /더 보기/ }));
+    fireEvent.click(within(done).getByRole('button', { name: /완료 1/ }));
+    expect(within(done).getByRole('article', { name: '완료 1' })).toBeInTheDocument();
   });
 });
