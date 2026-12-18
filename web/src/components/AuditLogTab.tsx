@@ -29,6 +29,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   TEAM_DELETION_SCHEDULED: '팀 삭제 예정',
   TEAM_RESTORED: '팀 되살리기',
   PROMPT_RETENTION_CHANGED: '원문 보존 기간 바꿈',
+  TEAM_RECORDS_RESET: '팀 기록 초기화',
   CARD_DELETED: '카드 지움',
   SUMMARY_EDITED: '세션 요약 고침',
 };

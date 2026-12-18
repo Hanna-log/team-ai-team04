@@ -230,6 +230,15 @@ export const api = {
     );
   },
 
+  /** 팀원·키·설정은 남기고 기록만 모두 지운다(팀 이름 확인). 되돌릴 수 없다. */
+  resetTeamRecords(teamId: string, confirmName: string, key: string): Promise<void> {
+    return request<void>(
+      `/api/teams/${teamId}/records-reset`,
+      { method: 'POST', body: JSON.stringify({ confirmName }) },
+      key,
+    );
+  },
+
   /** 삭제 예정 팀 되살리기: 막힌 팀 키를 본문으로 한 번 보낸다. */
   restoreTeam(teamKey: string): Promise<TeamInfo> {
     return request<TeamInfo>('/api/team-restore', { method: 'POST', body: JSON.stringify({ key: teamKey.trim() }) });

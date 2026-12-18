@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, RotateCcw, Trash2 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { formatDateTime } from '../format';
 import { josa } from '../lib/josa';
@@ -25,7 +25,7 @@ interface TeamDataCardProps {
 }
 
 /**
- * 데이터 보관과 삭제(팀 키 전용, ops/01): 팀 데이터 내려받기(zip), 원문 보존 기간, 팀 삭제 예정.
+ * 데이터 보관과 삭제(팀 키 전용, ops/01): 팀 데이터 내려받기(zip), 원문 보존 기간, 기록 초기화, 팀 삭제 예정.
  * 삭제 예정이면 모든 키가 바로 막히므로, 되살리기는 로그인 화면에서 팀 키로 한다.
  */
 export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
@@ -38,6 +38,10 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
   const [confirming, setConfirming] = useState(false);
   const [confirmName, setConfirmName] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetName, setResetName] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const resetId = useId();
   const retentionId = useId();
   const confirmId = useId();
 
@@ -108,6 +112,23 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
     }
   }
 
+  async function handleReset(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setResetting(true);
+    try {
+      await api.resetTeamRecords(team.id, resetName.trim(), accessKey);
+      setResetOpen(false);
+      setResetName('');
+      setNotice('기록을 모두 지웠어요. 팀원과 키, 설정은 그대로예요.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '기록을 초기화하지 못했어요.');
+    } finally {
+      setResetting(false);
+    }
+  }
+
   const savedRetention = policy?.promptRetentionDays ? String(policy.promptRetentionDays) : '';
   const scheduled = policy?.deletionScheduledAt != null;
 
@@ -174,6 +195,51 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
                   {saving ? '저장 중…' : '저장'}
                 </Button>
               </div>
+            </section>
+
+            <section aria-label="기록 초기화" className="flex flex-col gap-1.5 border-t border-border pt-4">
+              <h3 className="text-base font-semibold text-destructive">기록 초기화</h3>
+              <p className="text-sm text-muted-foreground">
+                카드·대화, 세션 요약, 직접 작업, 리뷰, 규칙 이력을 모두 지워요. 팀원과 키, 알림·요약 설정, 감사 기록은 그대로
+                남아요. <strong>되돌릴 수 없으니</strong> 먼저 팀 데이터를 내려받아 두세요.
+              </p>
+              {resetOpen ? (
+                <form onSubmit={handleReset} className="flex flex-col gap-2">
+                  <Label htmlFor={resetId}>
+                    <span>
+                      확인을 위해 팀 이름 <strong>{team.name}</strong>
+                      {josa(team.name, '을/를')} 그대로 입력해 주세요.
+                    </span>
+                  </Label>
+                  <Input
+                    id={resetId}
+                    autoComplete="off"
+                    maxLength={100}
+                    value={resetName}
+                    onChange={(e) => setResetName(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="destructive" disabled={resetting || resetName.trim() !== team.name}>
+                      {resetting ? '지우는 중…' : '기록 모두 지우기'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setResetOpen(false);
+                        setResetName('');
+                      }}
+                    >
+                      취소
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => setResetOpen(true)}>
+                  <RotateCcw aria-hidden="true" />
+                  기록 초기화…
+                </Button>
+              )}
             </section>
 
             <section aria-label="팀 삭제" className="flex flex-col gap-1.5 border-t border-border pt-4">
