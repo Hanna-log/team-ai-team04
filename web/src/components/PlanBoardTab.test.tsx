@@ -827,7 +827,7 @@ describe('계획판', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
-  it('기록 없는 할 일 이슈는 개수만, 완료 카드는 모두 제목만 보이고 누르면 펼쳐진다', async () => {
+  it('기록 없는 할 일 이슈와 완료 카드는 제목만 보이고 누르면 펼쳐진다', async () => {
     const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '' };
     const githubIssue = { number: 7, title: '대기 이슈', url: 'https://github.com/a/b/issues/7', state: 'open', assignees: [] } as unknown as WorkCard['githubIssue'];
     const cards: WorkCard[] = [
@@ -842,8 +842,6 @@ describe('계획판', () => {
     render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member } as never} accessKey="" members={[member]} />);
 
     expect(await screen.findByRole('article', { name: '직접 만든 카드' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /대기 이슈/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '시작 안 한 이슈 1개' }));
     expect(screen.queryByRole('article', { name: '대기 이슈' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /대기 이슈/ }));
     expect(screen.getByRole('article', { name: '대기 이슈' })).toBeInTheDocument();

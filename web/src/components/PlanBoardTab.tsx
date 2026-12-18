@@ -384,7 +384,7 @@ export function PlanBoardTab({
                 </div>
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
                 {full.map(renderCard)}
-                {idle.length > 0 && <IdleIssues cards={idle} renderCard={renderCard} />}
+                {idle.length > 0 && <TitleList cards={idle} pageSize={IDLE_PAGE} renderCard={renderCard} />}
                 {finished.length > 0 && <TitleList cards={finished} renderCard={renderCard} />}
               </section>
             );
@@ -407,20 +407,6 @@ function isIdleIssue(card: WorkCard): boolean {
 interface FoldedCardsProps {
   cards: WorkCard[];
   renderCard: (card: WorkCard) => ReactNode;
-}
-
-/** 시작 안 한 이슈: 개수만 보이고, 누르면 제목 목록이 나온다. */
-function IdleIssues({ cards, renderCard }: FoldedCardsProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="ghost" size="sm" className="justify-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-        시작 안 한 이슈 {cards.length}개
-      </Button>
-      {open && <TitleList cards={cards} pageSize={IDLE_PAGE} renderCard={renderCard} />}
-    </>
-  );
 }
 
 /** 제목만 한 줄씩 보이고, 제목을 누르면 그 카드만 펼쳐진다. */
