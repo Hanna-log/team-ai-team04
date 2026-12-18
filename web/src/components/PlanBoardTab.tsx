@@ -385,7 +385,7 @@ export function PlanBoardTab({
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
                 {full.map(renderCard)}
                 {idle.length > 0 && <IdleIssues cards={idle} renderCard={renderCard} />}
-                {finished.length > 0 && <TitleList cards={finished} pageSize={DONE_PAGE} renderCard={renderCard} />}
+                {finished.length > 0 && <TitleList cards={finished} renderCard={renderCard} />}
               </section>
             );
           })}
@@ -395,8 +395,7 @@ export function PlanBoardTab({
   );
 }
 
-/** 완료 카드 제목과 시작 안 한 이슈 제목을 한 번에 보여 주는 수. */
-const DONE_PAGE = 5;
+/** 시작 안 한 이슈 제목을 한 번에 보여 주는 수. 완료 카드 제목은 모두 보여 준다. */
 const IDLE_PAGE = 20;
 
 /** 가져오기만 하고 아직 아무 기록이 없는 할 일 이슈. 직접 만든 카드는 개수가 적어 접지 않는다. */
@@ -425,7 +424,7 @@ function IdleIssues({ cards, renderCard }: FoldedCardsProps) {
 }
 
 /** 제목만 한 줄씩 보이고, 제목을 누르면 그 카드만 펼쳐진다. */
-function TitleList({ cards, pageSize, renderCard }: FoldedCardsProps & { pageSize: number }) {
+function TitleList({ cards, pageSize = Infinity, renderCard }: FoldedCardsProps & { pageSize?: number }) {
   const [limit, setLimit] = useState(pageSize);
   const [opened, setOpened] = useState<readonly string[]>([]);
   const rest = cards.length - limit;
