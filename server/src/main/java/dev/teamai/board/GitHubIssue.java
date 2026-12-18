@@ -15,8 +15,4 @@ public record GitHubIssue(long repositoryId, long id, int number, String title, 
 		return repositoryId == other.repositoryId && id == other.id && number == other.number;
 	}
 
-	CardStatus cardStatus() {
-		return isOpen() ? CardStatus.TODO : CardStatus.DONE;
-	}
-
 }

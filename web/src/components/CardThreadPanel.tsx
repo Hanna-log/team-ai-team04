@@ -238,7 +238,7 @@ function autoText(item: CardThreadItem): ReactNode {
     }
     case 'STATUS_CHANGED': {
       const s = item.statusMove!;
-      return `${who} · ${STATUS_LABEL[s.from]} → ${STATUS_LABEL[s.to]}`;
+      return `${item.memberName ?? '팀 키·자동'} · ${STATUS_LABEL[s.from]} → ${STATUS_LABEL[s.to]}`;
     }
     case 'OVERLAP_CONTINUED': {
       const a = item.activity!;

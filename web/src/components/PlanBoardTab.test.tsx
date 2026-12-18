@@ -827,7 +827,7 @@ describe('계획판', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
-  it('기록 없는 할 일 이슈는 개수만, 완료 카드는 모두 제목만 보이고 누르면 펼쳐진다', async () => {
+  it('기록 없는 할 일 이슈와 완료 카드는 제목만 보이고 누르면 펼쳐진다', async () => {
     const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '' };
     const githubIssue = { number: 7, title: '대기 이슈', url: 'https://github.com/a/b/issues/7', state: 'open', assignees: [] } as unknown as WorkCard['githubIssue'];
     const cards: WorkCard[] = [
@@ -842,8 +842,6 @@ describe('계획판', () => {
     render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member } as never} accessKey="" members={[member]} />);
 
     expect(await screen.findByRole('article', { name: '직접 만든 카드' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /대기 이슈/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '시작 안 한 이슈 1개' }));
     expect(screen.queryByRole('article', { name: '대기 이슈' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /대기 이슈/ }));
     expect(screen.getByRole('article', { name: '대기 이슈' })).toBeInTheDocument();
@@ -854,5 +852,73 @@ describe('계획판', () => {
     expect(within(done).getAllByRole('button')).toHaveLength(7);
     fireEvent.click(within(done).getByRole('button', { name: /완료 1/ }));
     expect(within(done).getByRole('article', { name: '완료 1' })).toBeInTheDocument();
+  });
+
+  it('팀원 모두가 담당인 이슈는 공통으로 보이고, 공통을 고르면 everyone으로 보낸다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], createdAt: '', updatedAt: '', status: 'TODO' as const };
+    const people = [{ ...member, id: 'm-1', name: '이승현', githubLogin: 'Hanna' }, { ...member, id: 'm-2', name: '김수영', githubLogin: 'suyoung' }];
+    const issue = (number: number, assignees: string[]) => ({
+      repositoryId: 501, id: number, number, title: `이슈 ${number}`, state: 'open', assignees, url: `https://github.com/a/b/issues/${number}`, updatedAt: '',
+    }) as unknown as WorkCard['githubIssue'];
+    const cards: WorkCard[] = [
+      { ...base, id: 'all', number: 1, title: '이슈 7', sessions: [], githubIssue: issue(7, ['hanna', 'suyoung']) },
+      { ...base, id: 'one', number: 2, title: '이슈 8', sessions: [], githubIssue: issue(8, []) },
+    ];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      if (url.endsWith('/github/issues/assignees')) return json([{ ...cards[1], githubIssue: issue(8, ['hanna', 'suyoung']) }]);
+      return json([]);
+    });
+    render(<PlanBoardTab me={{ kind: 'TEAM', team: { id: 'team-1', name: '1팀', createdAt: '' }, member: null } as never} accessKey="" members={people} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /이슈 7/ }));
+    expect(screen.getByRole('combobox', { name: '이슈 7 담당자' })).toHaveTextContent('공통 (팀원 모두)');
+    fireEvent.click(screen.getByRole('button', { name: /이슈 8/ }));
+    const select = screen.getByRole('combobox', { name: '이슈 8 담당자' });
+    expect(select).toHaveTextContent('담당자 없음');
+    await chooseOption(select, '공통 (팀원 모두)');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '이슈 8 담당자' })).toHaveTextContent('공통 (팀원 모두)'));
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues/assignees'))!;
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ cardIds: ['one'], everyone: true });
+  });
+
+  it('제목·번호로 찾고 담당자별로 보며, 최신 이슈를 바로 가져온다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '', status: 'TODO' as const };
+    const people = [{ ...member, id: 'm-1', name: '이승현', githubLogin: 'Hanna' }, { ...member, id: 'm-2', name: '김수영', githubLogin: 'suyoung' }];
+    const card = (n: number, title: string, assignees: string[]): WorkCard => ({
+      ...base, id: `c${n}`, number: n, title,
+      githubIssue: { repositoryId: 501, id: n, number: 300 + n, title, state: 'open', assignees, url: 'https://github.com/a/b', updatedAt: '' } as unknown as WorkCard['githubIssue'],
+    });
+    let cards = [card(1, '로그인 API', ['Hanna']), card(2, '알림 목록', ['suyoung']), card(3, 'README 마감', ['Hanna', 'suyoung']), card(4, '빈 이슈', [])];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/github/issues/sync')) {
+        cards = [...cards, card(5, '새로 생긴 이슈', [])];
+        return json({ added: 1, updated: 0, removed: 0 });
+      }
+      return json(url === '/api/teams/team-1/cards' ? cards : []);
+    });
+    render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member: people[0] } as never} accessKey="" members={people} />);
+    const titles = () => within(screen.getByRole('region', { name: '할 일' })).queryAllByRole('button').map((b) => b.textContent);
+    await screen.findByRole('button', { name: /로그인 API/ });
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: '#302' } });
+    expect(titles()).toEqual(['#2알림 목록']);
+    fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: 'readme' } });
+    expect(titles()).toEqual(['#3README 마감']);
+    fireEvent.click(screen.getByRole('button', { name: '모두 보기' }));
+
+    const who = screen.getByRole('combobox', { name: '담당자별 보기' });
+    await chooseOption(who, '내 담당');
+    expect(titles()).toEqual(['#1로그인 API']);
+    await chooseOption(who, '공통');
+    expect(titles()).toEqual(['#3README 마감']);
+    await chooseOption(who, '담당자 없음');
+    expect(titles()).toEqual(['#4빈 이슈']);
+
+    fireEvent.click(screen.getByRole('button', { name: '최신 이슈 가져오기' }));
+    expect(await screen.findByText('새 카드 1개, 바뀐 카드 0개, 지운 카드 0개를 반영했어요.')).toBeInTheDocument();
+    expect(titles()).toEqual(['#4빈 이슈', '#5새로 생긴 이슈']);
   });
 });
