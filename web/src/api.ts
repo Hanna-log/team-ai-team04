@@ -327,6 +327,11 @@ export const api = {
     }, key);
   },
 
+  /** 저장소 이슈·PR과 계획판을 지금 바로 맞춘다(평소에는 서버가 5분마다 맞춘다). */
+  syncGitHubIssues(teamId: string, key: string): Promise<{ added: number; updated: number; removed: number }> {
+    return request(`/api/teams/${teamId}/github/issues/sync`, { method: 'POST' }, key);
+  },
+
   connectGitHubIssue(teamId: string, issue: GitHubIssue, cardId: string | null, key: string): Promise<WorkCard> {
     const { repositoryId, id, number } = issue;
     return request(`/api/teams/${teamId}/github/issues`, {

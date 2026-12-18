@@ -882,4 +882,43 @@ describe('계획판', () => {
     const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues/assignees'))!;
     expect(JSON.parse(String(call[1]?.body))).toEqual({ cardIds: ['one'], everyone: true });
   });
+
+  it('제목·번호로 찾고 담당자별로 보며, 최신 이슈를 바로 가져온다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '', status: 'TODO' as const };
+    const people = [{ ...member, id: 'm-1', name: '이승현', githubLogin: 'Hanna' }, { ...member, id: 'm-2', name: '김수영', githubLogin: 'suyoung' }];
+    const card = (n: number, title: string, assignees: string[]): WorkCard => ({
+      ...base, id: `c${n}`, number: n, title,
+      githubIssue: { repositoryId: 501, id: n, number: 300 + n, title, state: 'open', assignees, url: 'https://github.com/a/b', updatedAt: '' } as unknown as WorkCard['githubIssue'],
+    });
+    let cards = [card(1, '로그인 API', ['Hanna']), card(2, '알림 목록', ['suyoung']), card(3, 'README 마감', ['Hanna', 'suyoung']), card(4, '빈 이슈', [])];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/github/issues/sync')) {
+        cards = [...cards, card(5, '새로 생긴 이슈', [])];
+        return json({ added: 1, updated: 0, removed: 0 });
+      }
+      return json(url === '/api/teams/team-1/cards' ? cards : []);
+    });
+    render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member: people[0] } as never} accessKey="" members={people} />);
+    const titles = () => within(screen.getByRole('region', { name: '할 일' })).queryAllByRole('button').map((b) => b.textContent);
+    await screen.findByRole('button', { name: /로그인 API/ });
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: '#302' } });
+    expect(titles()).toEqual(['#2알림 목록']);
+    fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: 'readme' } });
+    expect(titles()).toEqual(['#3README 마감']);
+    fireEvent.click(screen.getByRole('button', { name: '모두 보기' }));
+
+    const who = screen.getByRole('combobox', { name: '담당자별 보기' });
+    await chooseOption(who, '내 담당');
+    expect(titles()).toEqual(['#1로그인 API']);
+    await chooseOption(who, '공통');
+    expect(titles()).toEqual(['#3README 마감']);
+    await chooseOption(who, '담당자 없음');
+    expect(titles()).toEqual(['#4빈 이슈']);
+
+    fireEvent.click(screen.getByRole('button', { name: '최신 이슈 가져오기' }));
+    expect(await screen.findByText('새 카드 1개, 바뀐 카드 0개, 지운 카드 0개를 반영했어요.')).toBeInTheDocument();
+    expect(titles()).toEqual(['#4빈 이슈', '#5새로 생긴 이슈']);
+  });
 });
