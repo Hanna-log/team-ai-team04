@@ -200,8 +200,10 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 		assertThat(count("member", "team_id", team.id())).isEqualTo(1);
 		assertThat(ok(HttpMethod.GET, base + "/alerts", team.teamKey(), null, Map.class).get("rules")).isEqualTo(false);
 		assertThat(count("agent_session", "team_id", other.id())).isEqualTo(1);
-		assertThat(ok(HttpMethod.GET, base + "/audit?action=TEAM_RECORDS_RESET", team.teamKey(), null, List.class))
-			.hasSize(1);
+		// 감사 기록도 비우고 초기화했다는 한 줄만 남는다.
+		List<?> audit = ok(HttpMethod.GET, base + "/audit", team.teamKey(), null, List.class);
+		assertThat(audit).hasSize(1);
+		assertThat(((Map<?, ?>) audit.getFirst()).get("action")).isEqualTo("TEAM_RECORDS_RESET");
 
 		// 비운 뒤에도 바로 쓸 수 있고 카드 번호는 1번부터다.
 		Map<?, ?> card = fillRecords(team, member, memberKey, "s-reset");

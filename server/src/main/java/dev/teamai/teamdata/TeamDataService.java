@@ -63,11 +63,11 @@ public class TeamDataService {
 	private static final Map<String, String> EXPORTS = exports();
 
 	/**
-	 * 기록을 초기화해도 남기는 표: 팀·팀원·키·로그인, 알림·요약·관측 설정, 감사 기록. 매일 요약 발송 표시도 남긴다(지우면 오늘 요약이 한 번 더
+	 * 기록을 초기화해도 남기는 표: 팀·팀원·키·로그인, 알림·요약·관측 설정. 매일 요약 발송 표시도 남긴다(지우면 오늘 요약이 한 번 더
 	 * 간다). 새 설정 표를 더하면 여기에도 넣는다.
 	 */
 	static final Set<String> KEPT_ON_RESET = Set.of("team", "member", "member_key", "web_session", "digest_setting",
-			"digest_delivery", "alert_setting", "team_observability", "audit_log");
+			"digest_delivery", "alert_setting", "team_observability");
 
 	private final JdbcClient sql;
 
@@ -250,7 +250,7 @@ public class TeamDataService {
 	}
 
 	/**
-	 * 팀원·키·설정은 남기고 카드·세션·요약·규칙 이력 같은 기록만 모두 지운다(팀 키 전용, 팀 이름 확인). 되돌릴 수 없다. 카드 번호는 다시 1번부터
+	 * 팀원·키·설정은 남기고 카드·세션·요약·규칙 이력·감사 기록 같은 기록만 모두 지운다(팀 키 전용, 팀 이름 확인). 되돌릴 수 없다. 감사 기록에는 초기화했다는 한 줄만 새로 남는다. 카드 번호는 다시 1번부터
 	 * 시작한다.
 	 * @throws ApiException 400 팀 이름이 다를 때
 	 */

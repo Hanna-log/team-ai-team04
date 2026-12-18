@@ -200,7 +200,7 @@ export function TeamDataCard({ team, accessKey }: TeamDataCardProps) {
             <section aria-label="기록 초기화" className="flex flex-col gap-1.5 border-t border-border pt-4">
               <h3 className="text-base font-semibold text-destructive">기록 초기화</h3>
               <p className="text-sm text-muted-foreground">
-                카드·대화, 세션 요약, 직접 작업, 리뷰, 규칙 이력을 모두 지워요. 팀원과 키, 알림·요약 설정, 감사 기록은 그대로
+                카드·대화, 세션 요약, 직접 작업, 리뷰, 규칙 이력, 감사 기록을 모두 지워요. 팀원과 키, 알림·요약 설정은 그대로
                 남아요. <strong>되돌릴 수 없으니</strong> 먼저 팀 데이터를 내려받아 두세요.
               </p>
               {resetOpen ? (
