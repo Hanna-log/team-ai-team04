@@ -36,13 +36,10 @@ class ActivityUnitIntegrationTest {
 	}
 
 	@Test
-	void othersSeeTimesInChosenUnitOwnerSeesMinutes() {
+	void othersSeeOnlyTheDayOwnerSeesMinutes() {
 		TeamInfo.Created team = createTeam();
 		String yejunKey = memberKey(team, "김예준");
 		String jiminKey = memberKey(team, "박지민");
-
-		// 기본값은 분 단위(원래 방식).
-		assertThat(call(HttpMethod.GET, "/api/me/models", yejunKey, null).body().get("activityUnit")).isEqualTo("minute");
 
 		// 한국 시간 15:07 시작, 15:12 질문, 15:40 도구, 16:05 답변 끝.
 		String sid = "s-" + UUID.randomUUID();
@@ -51,27 +48,20 @@ class ActivityUnitIntegrationTest {
 		event(yejunKey, sid, "PostToolUse", "2026-12-10T06:40:00Z", "Bash");
 		event(yejunKey, sid, "Stop", "2026-12-10T07:05:00Z", null);
 
-		// 고르기 전에는 다른 팀원에게도 분 단위.
-		assertThat(session(jiminKey, team).get("startedAt")).isEqualTo("2026-12-10T06:07:00Z");
-		// 이벤트 타임라인은 단위와 상관없이 세션 주인만 본다(다른 팀원·팀 키는 빈 목록).
+		// 이벤트 타임라인은 세션 주인만 본다(다른 팀원·팀 키는 빈 목록).
 		Object pk = session(jiminKey, team).get("id");
 		assertThat((List<?>) call(HttpMethod.GET, "/api/sessions/" + pk, jiminKey, null).body().get("events")).isEmpty();
 		assertThat((List<?>) call(HttpMethod.GET, "/api/sessions/" + pk, team.teamKey(), null).body().get("events")).isEmpty();
 		assertThat((List<?>) call(HttpMethod.GET, "/api/sessions/" + pk, yejunKey, null).body().get("events")).hasSize(4);
 
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "1h")).body()
-			.get("activityUnit")).isEqualTo("1h");
-		// 이 칸을 빼고 다른 값만 바꿔도 그대로다. 목록에 없는 값은 400.
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("summaryFrequency", "reduced")).body()
-			.get("activityUnit")).isEqualTo("1h");
-		assertThat(call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "5h")).status())
-			.isEqualTo(400);
+		// 예전에 더 잘게 고른 값이 남아 있어도 날짜만 보인다.
+		call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "1h"));
 
-		// 다른 팀원과 팀 키: 시작 15시, 마지막 활동 16시로 묶인다.
+		// 다른 팀원과 팀 키: 시작·마지막 활동이 모두 한국 시간 12월 10일 0시(날짜만)로 온다.
 		for (String viewer : List.of(jiminKey, team.teamKey())) {
 			Map<?, ?> item = session(viewer, team);
-			assertThat(item.get("startedAt")).isEqualTo("2026-12-10T06:00:00Z");
-			assertThat(item.get("lastEventAt")).isEqualTo("2026-12-10T07:00:00Z");
+			assertThat(item.get("startedAt")).isEqualTo("2026-12-09T15:00:00Z");
+			assertThat(item.get("lastEventAt")).isEqualTo("2026-12-09T15:00:00Z");
 			assertThat(((Number) item.get("durationSeconds")).longValue()).isZero();
 			// 끝 신호가 없어도 하루 넘게 움직임이 없으면 끝난 세션으로 보인다.
 			assertThat(item.get("closed")).isEqualTo(true);
@@ -79,13 +69,13 @@ class ActivityUnitIntegrationTest {
 			Map<?, ?> detail = call(HttpMethod.GET, "/api/sessions/" + item.get("id"), viewer, null).body();
 			assertThat((List<?>) detail.get("events")).isEmpty();
 			assertThat((Map<?, ?>) detail.get("session")).extracting("promptCount", "toolCount").containsOnly(0);
-			assertThat(((Number) detail.get("timeUnitMinutes")).intValue()).isEqualTo(60);
+			assertThat(((Number) detail.get("timeUnitMinutes")).intValue()).isEqualTo(1440);
 		}
 
 		// 검색 결과의 세션 시각도 묶인다(본인 검색은 그대로).
 		Map<?, ?> found = (Map<?, ?>) ((List<?>) call(HttpMethod.GET, "/api/teams/" + team.id() + "/search?kind=session",
 				jiminKey, null).body().get("items")).getFirst();
-		assertThat(found.get("at")).isEqualTo("2026-12-10T07:00:00Z");
+		assertThat(found.get("at")).isEqualTo("2026-12-09T15:00:00Z");
 		Map<?, ?> ownFound = (Map<?, ?>) ((List<?>) call(HttpMethod.GET, "/api/teams/" + team.id() + "/search?kind=session",
 				yejunKey, null).body().get("items")).getFirst();
 		assertThat(ownFound.get("at")).isEqualTo("2026-12-10T07:05:00Z");
@@ -98,13 +88,7 @@ class ActivityUnitIntegrationTest {
 		assertThat(((Map<?, ?>) ownDetail.get("session")).get("promptCount")).isEqualTo(1);
 		assertThat(((Number) ownDetail.get("timeUnitMinutes")).intValue()).isZero();
 
-		// 3시간: 한국 시간 0·3·6…시에 끊는다(15:07 → 15시, 16:05 → 15시).
-		call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "3h"));
-		Map<?, ?> three = session(jiminKey, team);
-		assertThat(three.get("startedAt")).isEqualTo("2026-12-10T06:00:00Z");
-		assertThat(three.get("lastEventAt")).isEqualTo("2026-12-10T06:00:00Z");
-
-		// 기록 연결 확인(팀 키): 받은 시각도 3시간 단위로 묶인다.
+		// 기록 연결 확인(팀 키): 받은 시각도 날짜로 묶인다.
 		List<?> status = call(HttpMethod.GET, "/api/teams/" + team.id() + "/record-status", team.teamKey(), null).list();
 		Map<?, ?> yejunRow = status.stream()
 			.map(Map.class::cast)
@@ -112,11 +96,7 @@ class ActivityUnitIntegrationTest {
 			.findFirst()
 			.orElseThrow();
 		long ai = Instant.parse((String) yejunRow.get("aiAt")).getEpochSecond();
-		assertThat((ai + 9 * 3600) % (3 * 3600)).isZero();
-
-		// 분 단위로 되돌리면 다시 그대로 보인다.
-		call(HttpMethod.PUT, "/api/me/models", yejunKey, Map.of("activityUnit", "minute"));
-		assertThat(session(jiminKey, team).get("startedAt")).isEqualTo("2026-12-10T06:07:00Z");
+		assertThat((ai + 9 * 3600) % (24 * 3600)).isZero();
 	}
 
 	private void event(String key, String sid, String type, String at, String tool) {

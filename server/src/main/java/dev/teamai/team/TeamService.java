@@ -622,13 +622,13 @@ public class TeamService {
 		return view(member);
 	}
 
-	/** 팀원별 활동 시각 공개 단위(분). 분 단위(0)인 팀원은 빠진다. 세션·기록 화면이 다른 팀원에게 시각을 묶어 보여 줄 때 쓴다. */
+	/** 팀원별 활동 시각 공개 단위(분). 모두 하루다. 세션·기록 화면이 다른 팀원에게 시각을 묶어 보여 줄 때 쓴다. */
 	public Map<UUID, Integer> activityUnitMinutes(UUID teamId) {
 		return memberDirectory(teamId).activityUnits();
 	}
 
 	/**
-	 * 세션 목록용 팀원 이름(나간 팀원 포함)과 활동 시각 공개 단위(분, 분 단위인 팀원은 빠짐)를 한 번의 조회로. 세션 목록·상세의
+	 * 세션 목록용 팀원 이름(나간 팀원 포함)과 활동 시각 공개 단위(분, 모두 하루)를 한 번의 조회로. 세션 목록·상세의
 	 * 쿼리 수가 팀원 수에 따라 늘지 않게 한다.
 	 */
 	public MemberDirectory memberDirectory(UUID teamId) {
@@ -636,10 +636,8 @@ public class TeamService {
 		Map<UUID, Integer> units = new java.util.HashMap<>();
 		for (Member m : members.findByTeamIdOrderByCreatedAtAsc(teamId)) {
 			names.put(m.getId(), m.getName());
-			int minutes = AgentModels.activityUnitMinutes(m.getActivityUnit());
-			if (minutes > 0) {
-				units.put(m.getId(), minutes);
-			}
+			// 팀원이 예전에 고른 단위(member.activity_unit)와 상관없이 모두 날짜만 보여 준다.
+			units.put(m.getId(), dev.teamai.common.ActivityTime.DAY_MINUTES);
 		}
 		return new MemberDirectory(names, units);
 	}

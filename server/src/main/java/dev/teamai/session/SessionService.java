@@ -322,6 +322,16 @@ public class SessionService {
 					Collectors.toList()));
 	}
 
+	/**
+	 * 카드 대화의 순서용: 카드에 연결된 세션의 실제 마지막 활동 시각. 다른 팀원에게는 시각을 날짜로 묶어 보내므로 순서를 정할 때만 쓰고
+	 * 응답에 담지 않는다. 호출자 검증은 부르는 쪽이 맡는다.
+	 */
+	public Map<UUID, Instant> lastEventTimes(UUID teamId, UUID cardId) {
+		return sessions.findByTeamIdAndCardIdInOrderByLastEventAtDesc(teamId, List.of(cardId))
+			.stream()
+			.collect(Collectors.toMap(AgentSession::getId, AgentSession::getLastEventAt));
+	}
+
 	/** 매일 진행 요약용: {@code since} 이후 활동이 있는 팀 세션(오래된 순). 호출자 검증은 digest가 맡는다. */
 	public List<SessionViews.Item> activeSince(UUID teamId, Instant since) {
 		return toItems(teamId, sessions.findByTeamIdAndLastEventAtGreaterThanEqualOrderByLastEventAtAsc(teamId, since));

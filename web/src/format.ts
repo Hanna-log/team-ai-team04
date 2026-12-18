@@ -28,6 +28,21 @@ export function formatShortTime(iso: string | null | undefined): string {
   }).format(date);
 }
 
+const DAY_MS = 24 * 3600 * 1000;
+const KST_OFFSET_MS = 9 * 3600 * 1000;
+
+/** 서버가 날짜로 묶어 보낸 시각(한국 시간 자정)인지. 다른 팀원의 활동 시각은 서버가 날짜로 묶어 보낸다. */
+export function isDayOnly(iso: string | null | undefined): boolean {
+  const at = iso ? new Date(iso).getTime() : NaN;
+  return !Number.isNaN(at) && (at + KST_OFFSET_MS) % DAY_MS === 0;
+}
+
+/** 활동 시각: 본인 것은 날짜와 시각, 다른 팀원 것은 날짜만. */
+export function formatActivityTime(iso: string | null | undefined): string {
+  if (!iso || !isDayOnly(iso)) return formatShortTime(iso);
+  return new Intl.DateTimeFormat('ko-KR', { month: '2-digit', day: '2-digit', timeZone: 'Asia/Seoul' }).format(new Date(iso));
+}
+
 /** "방금", "12분 전", "3시간 전", "2일 전" */
 export function formatRelative(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '-';

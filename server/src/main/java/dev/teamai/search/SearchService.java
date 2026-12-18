@@ -73,7 +73,7 @@ public class SearchService {
 		return new SearchView(coarsen(caller, teamId, hits), next);
 	}
 
-	/** AI 세션·원문 결과의 시각은 그 팀원이 고른 활동 시각 공개 단위로 묶는다(본인 결과는 그대로, 세션 화면과 같은 규칙). */
+	/** AI 세션·원문·직접 작업 커밋 결과의 시각은 날짜로 묶는다(본인 결과는 그대로, 세션 화면과 같은 규칙). */
 	private List<SearchView.Hit> coarsen(Caller caller, UUID teamId, List<SearchView.Hit> hits) {
 		Map<UUID, Integer> units = teams.activityUnitMinutes(teamId);
 		if (units.isEmpty()) {
@@ -81,7 +81,8 @@ public class SearchService {
 		}
 		return hits.stream().map(h -> {
 			int unit = h.memberId() == null || caller.isMember(h.memberId()) ? 0 : units.getOrDefault(h.memberId(), 0);
-			if (unit <= 0 || !(SearchView.SESSION.equals(h.kind()) || SearchView.PROMPT.equals(h.kind()))) {
+			if (unit <= 0 || !(SearchView.SESSION.equals(h.kind()) || SearchView.PROMPT.equals(h.kind())
+					|| SearchView.COMMIT.equals(h.kind()))) {
 				return h;
 			}
 			return new SearchView.Hit(h.kind(), h.id(), ActivityTime.floor(h.at(), unit), h.memberId(), h.memberName(),

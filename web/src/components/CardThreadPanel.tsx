@@ -14,7 +14,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { formatShortTime } from '../format';
+import { formatActivityTime, formatShortTime } from '../format';
 import type { CardComment, CardReview, CardStatusApi, CardThreadItem, MemberInfo } from '../types';
 import { CARD_STATUS_STYLES } from './StatusBadge';
 import { ErrorAlert, isLeft, LeftBadge, Mono } from './common';
@@ -257,7 +257,7 @@ function AutoItem({ item }: { item: CardThreadItem }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span>
           <time dateTime={item.at} className="font-mono">
-            {formatShortTime(item.at)}
+            {formatActivityTime(item.at)}
           </time>{' '}
           · {autoText(item)}
         </span>

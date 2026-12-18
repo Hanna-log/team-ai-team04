@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
-import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
+import { agentLabel, eventLabel, formatDateTime, formatActivityTime } from '../format';
 import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeft } from './common';
@@ -35,7 +35,7 @@ function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle:
           </Badge>
           {commit.branch && <Mono className="text-xs">{commit.branch}</Mono>}
         </div>
-        <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(item.lastEventAt)}</span>
+        <span className="text-sm whitespace-nowrap text-muted-foreground">{formatActivityTime(item.lastEventAt)}</span>
       </div>
       <p>{commit.message || '(커밋 메시지 없음)'}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -251,7 +251,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                         <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
                       )}
                     </div>
-                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
+                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatActivityTime(s.lastEventAt)}</span>
                   </div>
 
                   <LiveSessionSummary
@@ -312,8 +312,10 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                       {detail.owner && <Badge variant="secondary">내 세션</Badge>}
                     </div>
                     <div className="font-mono text-sm break-all text-muted-foreground">
-                      세션 ID: {detail.session.sessionId} · 시작 {formatDateTime(detail.session.startedAt)}
-                      {detail.session.endedAt ? ` · 종료 ${formatDateTime(detail.session.endedAt)}` : ''}
+                      세션 ID: {detail.session.sessionId} {' · '}
+                      {detail.owner
+                        ? `시작 ${formatDateTime(detail.session.startedAt)}${detail.session.endedAt ? ` · 종료 ${formatDateTime(detail.session.endedAt)}` : ''}`
+                        : formatActivityTime(detail.session.lastEventAt)}
                     </div>
                   </div>
 
@@ -355,7 +357,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                           <li key={f.path} className="flex items-center justify-between gap-2 py-1.5">
                             <FileChip path={f.path} />
                             <span className="text-sm whitespace-nowrap text-muted-foreground">
-                              {f.changeCount}회 변경 · {formatShortTime(f.lastChangedAt)}
+                              {f.changeCount}회 변경 · {formatActivityTime(f.lastChangedAt)}
                             </span>
                           </li>
                         ))}
@@ -379,7 +381,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                               <Mono>{t.command}</Mono>
                             </div>
                             <span className="text-sm whitespace-nowrap text-muted-foreground">
-                              {formatShortTime(t.occurredAt)}
+                              {formatActivityTime(t.occurredAt)}
                             </span>
                           </li>
                         ))}
@@ -399,11 +401,6 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <h3 className="text-base font-semibold">
                       {detail.owner ? `이벤트 타임라인 (${detail.events.length})` : `공유한 원문 (${detail.events.length})`}
                     </h3>
-                    {(detail.timeUnitMinutes ?? 0) > 0 && (
-                      <p className="text-sm text-muted-foreground">
-                        {detail.session.memberName} 님이 활동 시각을 {unitLabel(detail.timeUnitMinutes ?? 0)} 단위로 묶어 보여 주도록 골랐어요.
-                      </p>
-                    )}
                     <ol className="flex flex-col border-l pl-3">
                       {detail.events.map((ev) => (
                         <li key={ev.id} className="flex flex-col gap-1.5 py-1.5">
@@ -419,7 +416,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                             )}
                             {ev.detail && <span className="text-sm text-muted-foreground">({ev.detail})</span>}
                             <span className="ml-auto font-mono text-sm text-muted-foreground">
-                              {formatShortTime(ev.occurredAt)}
+                              {formatActivityTime(ev.occurredAt)}
                             </span>
                           </div>
                           {ev.prompt && (
@@ -443,9 +440,4 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
       )}
     </div>
   );
-}
-
-/** 활동 시각 공개 단위(분)를 읽기 쉬운 말로. */
-function unitLabel(minutes: number): string {
-  return minutes % 60 === 0 ? `${minutes / 60}시간` : `${minutes}분`;
 }

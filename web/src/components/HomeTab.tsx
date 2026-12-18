@@ -14,7 +14,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { api, ApiError } from '@/api';
-import { agentLabel, formatRelative, NO_AI } from '@/format';
+import { agentLabel, formatActivityTime, formatRelative, isDayOnly, NO_AI } from '@/format';
 import { cn } from '@/lib/utils';
 import { josa, withJosa } from '@/lib/josa';
 import type {
@@ -565,7 +565,7 @@ function PersonTile({ person: p, agent }: { person: HomePerson; agent: string | 
         <span>{status}</span>
         {p.lastActiveAt && (
           <time className="font-mono" dateTime={p.lastActiveAt}>
-            {formatRelative(p.lastActiveAt)}
+            {isDayOnly(p.lastActiveAt) ? formatActivityTime(p.lastActiveAt) : formatRelative(p.lastActiveAt)}
           </time>
         )}
       </div>
@@ -995,7 +995,8 @@ function RecordItem({
         className="grid w-full cursor-pointer grid-cols-[2.75rem_1.375rem_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent focus-visible:outline-offset-[-2px] sm:grid-cols-[3.375rem_1.375rem_minmax(0,1fr)_auto_auto]"
       >
         <time className="font-mono text-sm text-muted-foreground" dateTime={s.lastEventAt}>
-          {clock(s.lastEventAt)}
+          {/* 다른 팀원 기록은 날짜만 온다. 날짜는 위 묶음 제목에 있어 비워 둔다. */}
+          {isDayOnly(s.lastEventAt) ? '' : clock(s.lastEventAt)}
         </time>
         <Avatar name={s.memberName} size="sm" />
         <span className="min-w-0">

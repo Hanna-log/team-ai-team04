@@ -4,10 +4,13 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * 활동 시각 공개 단위로 시각을 묶는다. 팀원이 내 설정에서 30분·1시간·2시간·3시간을 고르면 다른 팀원과 팀 키에는 그 팀원 세션의 시각을
- * 그 단위의 시작 시각으로 내려 보낸다(본인 화면은 그대로). 구간은 한국 시간 자정 기준으로 나눠 3시간이면 0·3·6…시에 끊긴다.
+ * 다른 팀원과 팀 키에 내려 보내는 활동 시각을 한국 시간 날짜로 묶는다(본인 화면은 그대로). 언제 시작해 언제 끝냈는지 보이면 감시로
+ * 느껴지기 때문이다. 웹은 한국 시간 자정 값을 받으면 날짜만 보여 준다.
  */
 public final class ActivityTime {
+
+	/** 다른 팀원에게 보여 주는 단위: 하루(분). */
+	public static final int DAY_MINUTES = 24 * 60;
 
 	private static final long KST_OFFSET_SECONDS = Duration.ofHours(9).toSeconds();
 

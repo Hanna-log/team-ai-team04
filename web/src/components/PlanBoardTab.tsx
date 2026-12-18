@@ -18,7 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { formatShortTime } from '../format';
+import { formatActivityTime, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeftName } from './common';
@@ -437,7 +437,7 @@ function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandof
                 <li key={s.sessionId} className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground">
                     <time dateTime={s.lastEventAt} className="font-mono">
-                      {formatShortTime(s.lastEventAt)}
+                      {formatActivityTime(s.lastEventAt)}
                     </time>{' '}
                     · {s.memberName}
                     {s.commit ? ' · 직접 작업' : ''}
@@ -839,7 +839,7 @@ function BoardCard({
                       직접 작업
                     </Badge>
                     <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                      {formatShortTime(s.lastEventAt)}
+                      {formatActivityTime(s.lastEventAt)}
                     </span>
                   </span>
                   <span>
@@ -869,7 +869,7 @@ function BoardCard({
                     </Badge>
                   )}
                   <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                    {formatShortTime(s.lastEventAt)}
+                    {formatActivityTime(s.lastEventAt)}
                   </span>
                 </button>
                 <EditableSessionSummary

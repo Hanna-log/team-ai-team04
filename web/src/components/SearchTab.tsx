@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { formatShortTime } from '../format';
+import { formatActivityTime } from '../format';
 import {
   EMPTY_SEARCH,
   SEARCH_KINDS,
@@ -313,7 +313,7 @@ function ResultRow({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
           {hit.kind === 'review' && hit.target.prNumber != null && <span className="font-mono">PR #{hit.target.prNumber}</span>}
           {hit.kind === 'commit' && hit.target.commitHash && <span className="font-mono">{hit.target.commitHash}</span>}
           <time className="ml-auto font-mono" dateTime={hit.at}>
-            {formatShortTime(hit.at)}
+            {formatActivityTime(hit.at)}
           </time>
         </span>
         <span className="font-medium break-words">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleCheck, CircleDashed, CircleX, RefreshCw } from 'lucide-react';
 import { api } from '../api';
-import { agentLabel, formatDateTime, formatRelative } from '../format';
+import { agentLabel, formatActivityTime, formatDateTime, formatRelative, isDayOnly } from '../format';
 import { currentKeyFileSetupCommand, keyFileName, keyFilePaths } from '../setupCommand';
 import type { MemberInfo, RecordStatus } from '../types';
 import { EmptyState, ErrorAlert, HelpLink, KitOutdatedBadge } from './common';
@@ -155,8 +155,8 @@ export function MemberConnectionList({
                   <span className="text-sm text-muted-foreground">
                     마지막 기록{' '}
                     {last ? (
-                      <time dateTime={last} title={formatDateTime(last)} className="tabular-nums">
-                        {formatRelative(last)}
+                      <time dateTime={last} title={isDayOnly(last) ? undefined : formatDateTime(last)} className="tabular-nums">
+                        {isDayOnly(last) ? formatActivityTime(last) : formatRelative(last)}
                       </time>
                     ) : (
                       '없음'
