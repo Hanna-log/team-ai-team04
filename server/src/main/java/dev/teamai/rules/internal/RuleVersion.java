@@ -32,6 +32,16 @@ public class RuleVersion {
 	@Column(name = "approved_at")
 	private Instant approvedAt;
 
+	/** 숨은 지시 의심을 보고 문제없다고 표시한 팀원. */
+	@Column(name = "checked_by_member_id")
+	private UUID checkedByMemberId;
+
+	@Column(name = "checked_by_name")
+	private String checkedByName;
+
+	@Column(name = "checked_at")
+	private Instant checkedAt;
+
 	@Id
 	private UUID id;
 
@@ -160,6 +170,18 @@ public class RuleVersion {
 		this.approvedByMemberId = memberId;
 		this.approvedByName = memberName;
 		this.approvedAt = at;
+		// 승인 화면에서 숨은 지시 의심도 같이 보므로, 승인하면 확인까지 한 것으로 본다.
+		checkFindings(memberId, memberName, at);
+	}
+
+	public void checkFindings(UUID memberId, String memberName, Instant at) {
+		this.checkedByMemberId = memberId;
+		this.checkedByName = memberName;
+		this.checkedAt = at;
+	}
+
+	public Instant getCheckedAt() {
+		return checkedAt;
 	}
 
 	public void supersede() {

@@ -91,6 +91,8 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 		for (String key : List.of(member, other.teamKey())) {
 			assertThat(call(HttpMethod.GET, base + "/export", key, null).status()).isEqualTo(403);
 			assertThat(call(HttpMethod.POST, base + "/deletion", key, Map.of("confirmName", "x")).status()).isEqualTo(403);
+			assertThat(call(HttpMethod.POST, base + "/records-reset", key, Map.of("confirmName", "x")).status())
+				.isEqualTo(403);
 			assertThat(call(HttpMethod.PUT, base + "/data-policy", key, Map.of("promptRetentionDays", 30)).status())
 				.isEqualTo(403);
 		}
@@ -162,6 +164,62 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 		assertThat(call(HttpMethod.POST, "/api/team-restore", null, Map.of("key", team.teamKey())).status())
 			.isEqualTo(401);
 		assertThat(call(HttpMethod.GET, "/api/me", keepMember, null).status()).isEqualTo(200);
+	}
+
+	@Test
+	void resetClearsRecordsButKeepsMembersKeysAndSettings() {
+		TeamInfo.Created team = createTeam("초기화팀");
+		String teamName = (String) ((Map<?, ?>) ok(HttpMethod.GET, "/api/me", team.teamKey(), null, Map.class)
+			.get("team")).get("name");
+		MemberInfo member = addMember(team, "남을팀원");
+		String memberKey = issueKey(team, member);
+		TeamInfo.Created other = createTeam("안건드릴팀");
+		String otherMember = memberKey(other, "남팀원");
+		fillRecords(team, member, memberKey, "s-reset");
+		send(otherMember, "SessionStart", "s-other", Map.of());
+		String base = "/api/teams/" + team.id();
+		ok(HttpMethod.PATCH, base + "/alerts", team.teamKey(), Map.of("rules", false), Map.class);
+		List<String> records = List.of("agent_event", "agent_session", "work_card", "card_comment", "card_number_counter",
+				"human_work", "rule_version");
+		for (String table : records) {
+			assertThat(count(table, "team_id", team.id())).as(table).isPositive();
+		}
+
+		assertThat(call(HttpMethod.POST, base + "/records-reset", team.teamKey(), Map.of("confirmName", "틀린 이름"))
+			.status()).isEqualTo(400);
+		assertThat(count("work_card", "team_id", team.id())).isPositive();
+		assertThat(call(HttpMethod.POST, base + "/records-reset", team.teamKey(), Map.of("confirmName", teamName))
+			.status()).isEqualTo(204);
+
+		for (String table : records) {
+			assertThat(count(table, "team_id", team.id())).as(table).isZero();
+		}
+		// 키·팀원·설정은 그대로고 다른 팀 기록도 남는다.
+		assertThat(call(HttpMethod.GET, "/api/me", team.teamKey(), null).status()).isEqualTo(200);
+		assertThat(call(HttpMethod.GET, "/api/me", memberKey, null).status()).isEqualTo(200);
+		assertThat(count("member", "team_id", team.id())).isEqualTo(1);
+		assertThat(ok(HttpMethod.GET, base + "/alerts", team.teamKey(), null, Map.class).get("rules")).isEqualTo(false);
+		assertThat(count("agent_session", "team_id", other.id())).isEqualTo(1);
+		// 감사 기록도 비우고 초기화했다는 한 줄만 남는다.
+		List<?> audit = ok(HttpMethod.GET, base + "/audit", team.teamKey(), null, List.class);
+		assertThat(audit).hasSize(1);
+		assertThat(((Map<?, ?>) audit.getFirst()).get("action")).isEqualTo("TEAM_RECORDS_RESET");
+
+		// 비운 뒤에도 바로 쓸 수 있고 카드 번호는 1번부터다.
+		Map<?, ?> card = fillRecords(team, member, memberKey, "s-reset");
+		assertThat(card.get("number")).isEqualTo(1);
+		assertThat(count("agent_session", "team_id", team.id())).isEqualTo(1);
+	}
+
+	private Map<?, ?> fillRecords(TeamInfo.Created team, MemberInfo member, String memberKey, String session) {
+		send(memberKey, "SessionStart", session,
+				Map.of("ruleFiles", List.of(Map.of("path", "AGENTS.md", "content", "규칙\n"))));
+		send(memberKey, "HumanWork", "git-human-work",
+				Map.of("agent", "git", "source", "git-hook", "changedFiles", List.of("src/Direct.java")));
+		Map<?, ?> card = ok(HttpMethod.POST, "/api/teams/" + team.id() + "/cards", team.teamKey(),
+				Map.of("title", "카드", "assigneeId", member.id()), Map.class);
+		ok(HttpMethod.POST, "/api/cards/" + card.get("id") + "/comments", memberKey, Map.of("body", "댓글"), Map.class);
+		return card;
 	}
 
 	@Test

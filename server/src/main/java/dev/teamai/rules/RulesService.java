@@ -133,7 +133,31 @@ public class RulesService {
 	}
 
 	/**
-	 * 주의할 변경(최근 먼저): 승인 대기 버전과, 숨은 지시 의심이 있는 파일의 최신 버전. 매일 요약의 '주의' 칸과 훅의 "승인 안 된
+	 * 숨은 지시 의심을 '확인 완료'로 표시한다. 팀원 한 명이 누르면 팀 전체의 경고 띠에서 빠지고, 그 파일의 새 버전에 의심이 있으면 다시
+	 * 나온다. 승인 대기 버전은 승인으로만 처리한다.
+	 */
+	@Transactional
+	public void checkFindings(Caller caller, UUID teamId, UUID versionId) {
+		caller.requireTeam(teamId);
+		if (!caller.isMember()) {
+			throw ApiException.forbidden("확인 완료는 개인 키로만 할 수 있습니다.");
+		}
+		RuleVersion v = versions.findById(versionId)
+			.filter(x -> x.getTeamId().equals(teamId))
+			.orElseThrow(() -> ApiException.notFound("규칙 버전을 찾을 수 없습니다."));
+		if (RuleVersion.PENDING.equals(v.getStatus())) {
+			throw new ApiException(HttpStatus.CONFLICT, "승인 대기 버전은 공용 규칙 화면에서 승인해 주세요.");
+		}
+		if (v.getFindings() == null || v.getCheckedAt() != null) {
+			return;
+		}
+		v.checkFindings(caller.memberId(), caller.memberName(), clock.instant());
+		audit.record(caller, dev.teamai.team.AuditLog.Action.RULE_FINDINGS_CHECKED, v.getPath(),
+				"v" + v.getVersionNo() + " 숨은 지시 의심 확인 완료");
+	}
+
+	/**
+	 * 주의할 변경(최근 먼저): 승인 대기 버전과, 아직 확인 완료하지 않은 숨은 지시 의심이 있는 파일의 최신 버전. 매일 요약의 '주의' 칸과 훅의 "승인 안 된
 	 * 변경" 한 줄에도 쓴다.
 	 */
 	public List<RuleViews.PendingChange> pending(UUID teamId) {
@@ -143,7 +167,7 @@ public class RulesService {
 				versions.findByTeamIdAndStatusOrderByOccurredAtDesc(teamId, RuleVersion.PENDING));
 		latest.values()
 			.stream()
-			.filter(v -> v.getFindings() != null && !RuleVersion.PENDING.equals(v.getStatus()))
+			.filter(v -> v.getFindings() != null && v.getCheckedAt() == null && !RuleVersion.PENDING.equals(v.getStatus()))
 			.forEach(out::add);
 		out.sort((a, b) -> b.getOccurredAt().compareTo(a.getOccurredAt()));
 		return out.stream()

@@ -204,12 +204,7 @@ public class AlertService implements DisposableBean {
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	void on(SessionFilesSettled e) {
-		background(() -> {
-			String agent = sessions.findItem(e.teamId(), e.memberId(), e.sessionId())
-				.map(SessionViews.Item::agent)
-				.orElse("AI");
-			overlap(e.teamId(), e.memberId(), e.cardId(), e.changedFiles(), "AI 세션 · " + agent);
-		});
+		background(() -> overlap(e.teamId(), e.memberId(), e.cardId(), e.changedFiles(), "AI 세션"));
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -307,7 +302,7 @@ public class AlertService implements DisposableBean {
 			.stream()
 			.filter(m -> !m.id().equals(e.memberId()))
 			.toList();
-		send(e.teamId(), url.get(), AlertMessages.rulePending(e.memberName(), e.path(), e.versionNo(),
+		send(e.teamId(), url.get(), AlertMessages.rulePending(e.path(), e.versionNo(),
 				others.stream().map(AlertService::person).toList(), link("?tab=rules")),
 				others.stream().map(MemberInfo::discordUserId).toArray(String[]::new));
 	}

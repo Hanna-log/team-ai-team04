@@ -158,6 +158,24 @@ describe('데이터 보관과 삭제 (ops/01)', () => {
     expect(JSON.parse(String(put[1]?.body))).toEqual({ promptRetentionDays: 90 });
   });
 
+  it('기록 초기화는 팀 이름을 그대로 넣어야 단추가 켜지고, 팀원과 키는 남는다고 알린다', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      init?.method === 'POST' ? new Response(null, { status: 204 }) : json(NO_POLICY),
+    );
+    render(<TeamDataCard team={team} accessKey="" />);
+    fireEvent.click(screen.getByRole('button', { name: '기록 초기화…' }));
+    const submit = screen.getByRole('button', { name: '기록 모두 지우기' });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/팀 이름 게시판팀을 그대로 입력/), { target: { value: '게시판팀' } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    expect(await screen.findByText(/팀원과 키, 설정은 그대로예요/)).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(String(post[0])).toBe('/api/teams/t1/records-reset');
+    expect(JSON.parse(String(post[1]?.body))).toEqual({ confirmName: '게시판팀' });
+  });
+
   it('팀 삭제는 팀 이름을 그대로 넣어야 단추가 켜지고, 삭제 예정이 되면 되살리는 방법을 알린다', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
       init?.method === 'POST'

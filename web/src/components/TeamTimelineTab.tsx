@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
-import { agentLabel, eventLabel, formatDateTime, formatShortTime } from '../format';
-import type { MeResponse, MemberInfo, SessionDetail, SessionItem, WorkFlow } from '../types';
+import { agentLabel, eventLabel, formatDateTime, formatActivityTime } from '../format';
+import type { MeResponse, MemberInfo, SessionDetail, SessionItem } from '../types';
 import { ChevronDown, ChevronRight, EyeOff, GitCommitHorizontal } from 'lucide-react';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeft } from './common';
 import { FileChip } from './FileChip';
@@ -35,7 +35,7 @@ function HumanWorkRow({ item, cardTitle, left }: { item: SessionItem; cardTitle:
           </Badge>
           {commit.branch && <Mono className="text-xs">{commit.branch}</Mono>}
         </div>
-        <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(item.lastEventAt)}</span>
+        <span className="text-sm whitespace-nowrap text-muted-foreground">{formatActivityTime(item.lastEventAt)}</span>
       </div>
       <p>{commit.message || '(커밋 메시지 없음)'}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -114,13 +114,16 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
     };
   }, [me.team.id, accessKey]);
 
+  /** 프롬프트·도구 횟수, 걸린 시간, 쓰는 AI 도구는 본인 세션에서만 보여 준다. */
+  const isMine = (s: SessionItem) => Boolean(me.member) && s.memberId === me.member?.id;
+
   const autoFields = (s: SessionItem): SummaryAutoFields => ({
     cardTitle: s.cardId ? (cardTitles[s.cardId] ?? null) : null,
     fileCount: s.changedFiles.length,
     testsPassed: s.testsPassed,
     testsFailed: s.testsFailed,
-    durationSeconds: s.durationSeconds,
-    agent: s.agent,
+    durationSeconds: isMine(s) ? s.durationSeconds : null,
+    agent: isMine(s) ? s.agent : null,
   });
 
   useEffect(() => {
@@ -242,10 +245,13 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <strong className="shrink-0 whitespace-nowrap">{s.memberName}</strong>
                       {isLeft(members, s.memberId) && <LeftBadge />}
-                      <Badge variant="outline">{agentLabel(s.agent)}</Badge>
-                      <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
+                      {isMine(s) && <Badge variant="outline">{agentLabel(s.agent)}</Badge>}
+                      {/* 요약이 있으면 요약의 상태(완료·진행 중·막힘)만 보여 준다. 둘 다 보이면 '진행 중'과 '완료'가 같이 나온다. */}
+                      {!s.structured?.status && (
+                        <Badge variant={s.closed ? 'secondary' : 'default'}>{s.closed ? '종료됨' : '진행 중'}</Badge>
+                      )}
                     </div>
-                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatShortTime(s.lastEventAt)}</span>
+                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatActivityTime(s.lastEventAt)}</span>
                   </div>
 
                   <LiveSessionSummary
@@ -258,9 +264,13 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                   />
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                    <span>프롬프트 {s.promptCount}회</span>
-                    <span>도구 {s.toolCount}회</span>
-                    <span>바뀐 파일 {s.changedFiles.length}개</span>
+                    {isMine(s) && (
+                      <>
+                        <span>프롬프트 {s.promptCount}회</span>
+                        <span>도구 {s.toolCount}회</span>
+                        <span>바뀐 파일 {s.changedFiles.length}개</span>
+                      </>
+                    )}
                     {(s.testsPassed > 0 || s.testsFailed > 0) && (
                       <span className="flex flex-wrap gap-1">
                         {s.testsPassed > 0 && <SignalNotice kind="check-passed" label={`통과 ${s.testsPassed}`} />}
@@ -298,12 +308,14 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="text-lg font-semibold">{detail.session.memberName}의 세션</h2>
                       {isLeft(members, detail.session.memberId) && <LeftBadge />}
-                      <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>
+                      {detail.owner && <Badge variant="outline">{agentLabel(detail.session.agent)}</Badge>}
                       {detail.owner && <Badge variant="secondary">내 세션</Badge>}
                     </div>
                     <div className="font-mono text-sm break-all text-muted-foreground">
-                      세션 ID: {detail.session.sessionId} · 시작 {formatDateTime(detail.session.startedAt)}
-                      {detail.session.endedAt ? ` · 종료 ${formatDateTime(detail.session.endedAt)}` : ''}
+                      세션 ID: {detail.session.sessionId} {' · '}
+                      {detail.owner
+                        ? `시작 ${formatDateTime(detail.session.startedAt)}${detail.session.endedAt ? ` · 종료 ${formatDateTime(detail.session.endedAt)}` : ''}`
+                        : formatActivityTime(detail.session.lastEventAt)}
                     </div>
                   </div>
 
@@ -345,7 +357,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                           <li key={f.path} className="flex items-center justify-between gap-2 py-1.5">
                             <FileChip path={f.path} />
                             <span className="text-sm whitespace-nowrap text-muted-foreground">
-                              {f.changeCount}회 변경 · {formatShortTime(f.lastChangedAt)}
+                              {f.changeCount}회 변경 · {formatActivityTime(f.lastChangedAt)}
                             </span>
                           </li>
                         ))}
@@ -369,7 +381,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                               <Mono>{t.command}</Mono>
                             </div>
                             <span className="text-sm whitespace-nowrap text-muted-foreground">
-                              {formatShortTime(t.occurredAt)}
+                              {formatActivityTime(t.occurredAt)}
                             </span>
                           </li>
                         ))}
@@ -377,22 +389,18 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                     )}
                   </div>
 
-                  {!detail.owner && <WorkFlowView flow={detail.workFlow ?? null} />}
-
                   {!detail.owner && detail.events.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      자세한 이벤트 타임라인은 본인만 볼 수 있어요. 요약·바뀐 파일·테스트 결과로 확인해 주세요.
-                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      <h3 className="text-base font-semibold">이벤트 타임라인</h3>
+                      <p className="text-sm text-muted-foreground">
+                        이벤트 타임라인은 본인만 볼 수 있어요. 요약·바뀐 파일·테스트 결과로 확인해 주세요.
+                      </p>
+                    </div>
                   ) : (
                   <div className="flex flex-col gap-1.5">
                     <h3 className="text-base font-semibold">
                       {detail.owner ? `이벤트 타임라인 (${detail.events.length})` : `공유한 원문 (${detail.events.length})`}
                     </h3>
-                    {(detail.timeUnitMinutes ?? 0) > 0 && (
-                      <p className="text-sm text-muted-foreground">
-                        {detail.session.memberName} 님이 활동 시각을 {unitLabel(detail.timeUnitMinutes ?? 0)} 단위로 묶어 보여 주도록 골랐어요.
-                      </p>
-                    )}
                     <ol className="flex flex-col border-l pl-3">
                       {detail.events.map((ev) => (
                         <li key={ev.id} className="flex flex-col gap-1.5 py-1.5">
@@ -408,7 +416,7 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
                             )}
                             {ev.detail && <span className="text-sm text-muted-foreground">({ev.detail})</span>}
                             <span className="ml-auto font-mono text-sm text-muted-foreground">
-                              {formatShortTime(ev.occurredAt)}
+                              {formatActivityTime(ev.occurredAt)}
                             </span>
                           </div>
                           {ev.prompt && (
@@ -432,53 +440,4 @@ export function TeamTimelineTab({ me, accessKey, members, currentMembers, initia
       )}
     </div>
   );
-}
-
-/** 대화 한 줄 설명: "파일 2개 수정 · 테스트 3번 (실패 1)", 아무것도 없으면 "질문만". */
-function turnLabel(t: WorkFlow['turns'][number]): string {
-  const parts = [
-    t.filesChanged > 0 ? `파일 ${t.filesChanged}개 수정` : '',
-    t.testRuns > 0 ? `테스트 ${t.testRuns}번 (${t.testsFailed > 0 ? `실패 ${t.testsFailed}` : '통과'})` : '',
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : '질문만';
-}
-
-/** 처음에 보여 줄 대화 수. 나머지는 "모두 보기"로 편다. */
-const FLOW_PREVIEW = 10;
-
-/**
- * 다른 팀원 세션의 작업 흐름. 대화(질문 하나와 그 답)마다 파일을 고쳤는지·테스트를 돌렸는지만 순서대로 보여 준다. 시각·질문 내용·도구
- * 이름은 보여 주지 않는다(언제·몇 시간 작업했는지 드러나면 감시로 느껴지기 때문).
- */
-function WorkFlowView({ flow }: { flow: WorkFlow | null }) {
-  const [all, setAll] = useState(false);
-  const turns = flow?.turns ?? [];
-  const shown = all ? turns : turns.slice(0, FLOW_PREVIEW);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <h3 className="text-base font-semibold">작업 흐름{turns.length > 0 && ` (대화 ${turns.length}번)`}</h3>
-      {turns.length === 0 ? (
-        <p className="text-sm text-muted-foreground">아직 작업 기록이 없어요.</p>
-      ) : (
-        <>
-          <ol aria-label="작업 흐름" className="flex flex-col gap-0.5 text-sm">
-            {shown.map((t, i) => (
-              <li key={i}>{i + 1}. 대화 · {turnLabel(t)}</li>
-            ))}
-          </ol>
-          {turns.length > FLOW_PREVIEW && (
-            <Button type="button" size="xs" variant="ghost" className="self-start" onClick={() => setAll(!all)}>
-              {all ? '접기' : `모두 보기 (${turns.length - FLOW_PREVIEW}개 더)`}
-            </Button>
-          )}
-        </>
-      )}
-      <p className="text-xs text-muted-foreground">대화마다 무엇을 했는지만 보여요. 시각·질문 내용·도구 이름은 본인만 봐요.</p>
-    </div>
-  );
-}
-
-/** 활동 시각 공개 단위(분)를 읽기 쉬운 말로. */
-function unitLabel(minutes: number): string {
-  return minutes % 60 === 0 ? `${minutes / 60}시간` : `${minutes}분`;
 }

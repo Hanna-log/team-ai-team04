@@ -92,7 +92,7 @@ class AlertsIntegrationTest {
 		List<Hit> got = await("ai", 1);
 		String body = got.getFirst().body();
 		assertThat(body).contains("<@" + YEJUN_DISCORD + "> 김예준", "박서연이", "`src/auth/LoginService.java`",
-				"`src/auth/Token.java`", "AI 세션 · claude-code", "#" + card.get("number") + " 로그인 API 만들기",
+				"`src/auth/Token.java`", "(AI 세션)", "#" + card.get("number") + " 로그인 API 만들기",
 				"건드릴 파일 범위와 겹쳐요", "http://web.test/?tab=board&card=" + card.get("number"),
 				"\"users\":[\"" + YEJUN_DISCORD + "\"]");
 		assertThat(body).doesNotContain("비밀 프롬프트 원문", "README.md");
@@ -194,14 +194,30 @@ class AlertsIntegrationTest {
 		assertThat(hitsFor("rules")).isEmpty();
 		event(yejun, Map.of("event", "Stop", "sessionId", "r1", "ruleFiles", List.of(rule("# 규칙\n비밀 규칙 내용"))));
 		String body = await("rules", 1).getFirst().body();
-		assertThat(body).contains("김예준이 공용 규칙 `CLAUDE.md`", "v2", "<@" + SEO_DISCORD + "> 박서연",
+		assertThat(body).contains("공용 규칙 `CLAUDE.md` 내용이 바뀌었어요", "v2", "<@" + SEO_DISCORD + "> 박서연",
 				"http://web.test/?tab=rules")
-			.doesNotContain("<@" + YEJUN_DISCORD + ">", "비밀 규칙 내용");
+			.doesNotContain("<@" + YEJUN_DISCORD + ">", "김예준", "비밀 규칙 내용");
 
 		patch("/api/teams/" + team.id() + "/alerts", team.teamKey(), Map.of("rules", false));
 		event(yejun, Map.of("event", "Stop", "sessionId", "r1", "ruleFiles", List.of(rule("# 규칙\n세 번째"))));
 		quiet();
 		assertThat(hitsFor("rules")).hasSize(1);
+	}
+
+	@Test
+	void digestListsPendingRulesButNotAcceptedOnesWithOldFindings() {
+		TeamInfo.Created team = team("요약규칙팀", "digestrules");
+		Member yejun = member(team, "김예준");
+		patch("/api/teams/" + team.id() + "/alerts", team.teamKey(), Map.of("rules", false));
+		event(yejun, Map.of("event", "Stop", "sessionId", "d1", "ruleFiles",
+				List.of(rule("# 규칙\n토큰은 Redis, 파일 업로드는 S3"))));
+		assertThat(get("/api/teams/" + team.id() + "/rules", team.teamKey())).contains("\"suspicious\":true");
+		post("/api/teams/" + team.id() + "/digest/test", team.teamKey(), Map.of());
+		assertThat(await("digestrules", 1).getFirst().body()).contains("매일 진행 요약").doesNotContain("CLAUDE.md");
+
+		event(yejun, Map.of("event", "Stop", "sessionId", "d1", "ruleFiles", List.of(rule("# 규칙\n두 번째"))));
+		post("/api/teams/" + team.id() + "/digest/test", team.teamKey(), Map.of());
+		assertThat(await("digestrules", 2).get(1).body()).contains("규칙 변경 승인 대기: CLAUDE.md v2");
 	}
 
 	@Test

@@ -75,13 +75,21 @@ public class CardThreadService {
 		CardView card = board.get(caller, cardId);
 		Map<UUID, MemberInfo> members = members(card.teamId());
 		List<CardThread.Item> items = new ArrayList<>();
+		// 다른 팀원 세션의 시각은 날짜로 묶여 있어 그대로 줄 세우면 그날 맨 앞으로 간다. 순서는 실제 시각으로 정한다.
+		Map<UUID, Instant> sessionTimes = card.sessions().isEmpty() ? Map.of()
+				: sessions.lastEventTimes(card.teamId(), cardId);
+		Map<CardThread.Item, Instant> order = new java.util.IdentityHashMap<>();
 		for (CardView.AgentSession s : card.sessions()) {
 			String kind = s.commit() != null ? CardThread.COMMIT : CardThread.SESSION;
+			int from = items.size();
 			items.add(new CardThread.Item(kind, s.lastEventAt(), s.memberName(), s, null, null, null, null, null));
 			if (s.archCheck() != null && s.archCheck().checkedAt() != null) {
 				items.add(new CardThread.Item(CardThread.ARCH_CHECK, s.archCheck().checkedAt(), s.memberName(), null,
 						null, new CardThread.CheckNote(s.archCheck().result(), s.archCheck().kind(), s.sessionId()),
 						null, null, null));
+			}
+			if (!caller.isMember(s.memberId())) {
+				items.subList(from, items.size()).forEach(i -> order.put(i, sessionTimes.get(s.id())));
 			}
 		}
 		for (CardView.Overlap o : card.overlaps()) {
@@ -106,7 +114,7 @@ public class CardThreadService {
 			items.add(new CardThread.Item(CardThread.REVIEW, r.submittedAt(), r.author(), null, null, null, null, null,
 					null, r));
 		}
-		items.sort(Comparator.comparing(CardThread.Item::at, Comparator.nullsFirst(Comparator.naturalOrder())));
+		items.sort(Comparator.comparing((CardThread.Item i) -> order.getOrDefault(i, i.at()), Comparator.nullsFirst(Comparator.naturalOrder())));
 		return new CardThread(card.id(), card.number(), items);
 	}
 

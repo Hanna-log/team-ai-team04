@@ -151,12 +151,14 @@ export type AuditAction =
   | 'INGEST_KEY_REVOKED'
   | 'OBSERVABILITY_CHANGED'
   | 'RULE_APPROVED'
+  | 'RULE_FINDINGS_CHECKED'
   | 'SHARE_PROMPTS_CHANGED'
   | 'LOGIN_LOCKED'
   | 'TEAM_EXPORTED'
   | 'TEAM_DELETION_SCHEDULED'
   | 'TEAM_RESTORED'
   | 'PROMPT_RETENTION_CHANGED'
+  | 'TEAM_RECORDS_RESET'
   | 'CARD_DELETED'
   | 'SUMMARY_EDITED';
 
@@ -277,13 +279,6 @@ export interface SessionDetail {
   events: EventView[];
   /** 세션 주인이 활동 시각 공개 단위를 골라 묶어 보는 중이면 그 길이(분), 아니면 0. 옛 서버 응답에는 없다. */
   timeUnitMinutes?: number;
-  /** 다른 팀원·팀 키에 보이는 시각 없는 작업 흐름(본인 세션이거나 대화가 없으면 null). 옛 서버 응답에는 없다. */
-  workFlow?: WorkFlow | null;
-}
-
-/** 대화(질문 하나와 그 답) 단위 작업 흐름. 시각·질문 내용·도구 이름은 없다. */
-export interface WorkFlow {
-  turns: { filesChanged: number; testRuns: number; testsFailed: number }[];
 }
 
 export type CardStatusApi = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';

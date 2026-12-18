@@ -21,25 +21,25 @@ export const HUMAN_WORK_NOTE =
 
 type View = 'member' | 'file';
 
-function kindLabel(kind: WorkKind, agent: string | null): string {
-  if (kind === 'AI_SESSION') return agent ? agentLabel(agent) : 'AI 세션';
+function kindLabel(kind: WorkKind): string {
+  if (kind === 'AI_SESSION') return 'AI 세션';
   if (kind === 'HUMAN_WORK') return '직접 작업';
   return '카드 범위만';
 }
 
-function KindBadge({ kind, agent }: { kind: WorkKind; agent: string | null }) {
+function KindBadge({ kind }: { kind: WorkKind }) {
   const Icon = kind === 'AI_SESSION' ? Bot : kind === 'HUMAN_WORK' ? User : CalendarRange;
   return (
     <Badge variant={kind === 'AI_SESSION' ? 'secondary' : 'outline'}>
       <Icon aria-hidden="true" />
-      {kindLabel(kind, agent)}
+      {kindLabel(kind)}
     </Badge>
   );
 }
 
-/** "김예준 · Claude Code · #1 로그인 API 만들기 · 12분 전" */
+/** "김예준 · AI 세션 · #1 로그인 API 만들기 · 12분 전" */
 function workerLine(w: WorkingNowWorker, noAi: ReadonlySet<string>): string {
-  const parts = [w.memberName, kindLabel(w.kind, w.agent)];
+  const parts = [w.memberName, kindLabel(w.kind)];
   if (noAi.has(w.memberId)) parts.push(agentLabel(NO_AI));
   if (w.card) parts.push(`#${w.card.number} ${w.card.title}`);
   parts.push(formatRelative(w.lastActiveAt));
@@ -190,7 +190,7 @@ function MemberView({ entries, noAi }: { entries: WorkingNowEntry[]; noAi: Reado
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 <span className="shrink-0 whitespace-nowrap">{e.memberName}</span>
-                <KindBadge kind={e.kind} agent={e.agent} />
+                <KindBadge kind={e.kind} />
                 {noAi.has(e.memberId) && <Badge variant="outline">{agentLabel(NO_AI)}</Badge>}
                 <span className="text-xs font-normal text-muted-foreground">{formatRelative(e.lastActiveAt)}</span>
               </CardTitle>

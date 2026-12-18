@@ -66,7 +66,7 @@ describe('지금 작업 중', () => {
     render(<WorkingNowTab me={me} accessKey="tai_t_x" />);
     await screen.findByRole('list', { name: '팀원별 작업' });
     const result = await search('src/auth/LoginService.java');
-    expect(await within(result).findByText('김예준 · Claude Code · #1 로그인 API 만들기 · 12분 전')).toBeTruthy();
+    expect(await within(result).findByText('김예준 · AI 세션 · #1 로그인 API 만들기 · 12분 전')).toBeTruthy();
     expect(within(result).getByText('지금 작업 중')).toBeTruthy();
   });
 
@@ -91,7 +91,7 @@ describe('지금 작업 중', () => {
     serve({});
     render(<WorkingNowTab me={me} accessKey="tai_t_x" />);
     const list = await screen.findByRole('list', { name: '팀원별 작업' });
-    expect(within(list).getByText('Claude Code')).toBeTruthy();
+    expect(within(list).getByText('AI 세션')).toBeTruthy();
     expect(within(list).getByText('직접 작업')).toBeTruthy();
     expect(within(list).getByText('로그인 API 만들기')).toBeTruthy();
     expect(within(list).getByText('예정 범위')).toBeTruthy();

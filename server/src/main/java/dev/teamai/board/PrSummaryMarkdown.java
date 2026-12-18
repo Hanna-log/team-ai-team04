@@ -14,8 +14,6 @@ final class PrSummaryMarkdown {
 
 	private static final Map<String, String> STATUS = Map.of("done", "완료", "in_progress", "진행 중", "blocked", "막힘");
 
-	private static final Map<String, String> AGENT = Map.of("claude-code", "Claude Code", "codex", "Codex", "antigravity",
-			"Antigravity");
 
 	private PrSummaryMarkdown() {
 	}
@@ -47,8 +45,7 @@ final class PrSummaryMarkdown {
 		String status = st != null && st.status() != null ? " · " + STATUS.getOrDefault(st.status(), st.status()) : "";
 		out.add("#### " + inline(headline) + status);
 		out.add("");
-		out.add("<sub>" + inline(s.memberName()) + " · " + inline(AGENT.getOrDefault(s.agent(), s.agent())) + " · 바뀐 파일 " + s.changedFiles().size()
-				+ "개 · " + duration(s.durationSeconds()) + "</sub>");
+		out.add("<sub>" + inline(s.memberName()) + " · 바뀐 파일 " + s.changedFiles().size() + "개</sub>");
 		if (st != null) {
 			list(out, "한 일", st.done());
 			list(out, "결정과 이유", st.decisions());
@@ -80,10 +77,6 @@ final class PrSummaryMarkdown {
 		}
 		String last = s.lastTestResult() == null ? "" : " (마지막: " + ("passed".equals(s.lastTestResult()) ? "통과" : "실패") + ")";
 		return "통과 " + s.testsPassed() + " · 실패 " + s.testsFailed() + last;
-	}
-
-	private static String duration(long seconds) {
-		return seconds < 60 ? seconds + "초" : seconds / 60 + "분";
 	}
 
 	/** 한 줄로 만들고 코멘트를 찾는 표시 문자열·HTML이 끼어들지 않게 꺾쇠를 바꾼다. */

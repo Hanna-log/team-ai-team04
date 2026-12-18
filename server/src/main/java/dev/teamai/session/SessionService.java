@@ -106,21 +106,20 @@ public class SessionService {
 			.map(t -> new SessionViews.TestRun(t.getCommand(), t.getResult(), t.getOccurredAt()))
 			.toList();
 		List<EventView> timeline = events.forSession(session.getMemberId(), session.getSessionId());
-		TeamService.MemberDirectory directory = teams.memberDirectory(session.getTeamId());
-		int unit = owner ? 0 : directory.activityUnits().getOrDefault(session.getMemberId(), 0);
-		// 다른 팀원·팀 키에는 타임라인 대신 시각 없는 작업 흐름을 준다(세션 주인은 자세한 타임라인을 그대로 본다).
-		SessionViews.WorkFlow activity = owner ? null : workFlow(timeline);
 		if (!owner) {
 			// 이벤트 타임라인(프롬프트 제출·도구 실행·응답 완료와 그 시각)은 세션 주인만 본다. 협업에 필요한 것은 요약·바뀐 파일·테스트
 			// 결과로 충분하고, 분 단위 활동 목록은 감시로 느껴지기 때문이다. 팀원이 원문 공유를 켜고 보낸 프롬프트만 다른 팀원·팀 키에도 보인다.
 			timeline = timeline.stream().filter(EventView::hasPrompt).toList();
 		}
-		SessionViews.Item item = toItems(null, directory, List.of(session), sessionFiles, sessionTestRuns).getFirst();
+		TeamService.MemberDirectory directory = teams.memberDirectory(session.getTeamId());
+		SessionViews.Item item = endStale(
+				toItems(null, directory, List.of(session), sessionFiles, sessionTestRuns).getFirst());
+		int unit = owner ? 0 : directory.activityUnits().getOrDefault(session.getMemberId(), 0);
 		if (unit <= 0) {
-			return new SessionViews.Detail(item, owner, files, testRuns, timeline, 0, activity);
+			return new SessionViews.Detail(owner ? item : hideActivity(item), owner, files, testRuns, timeline);
 		}
 		// 세션 주인이 활동 시각 공개 단위를 골랐다: 다른 팀원·팀 키에는 시각을 그 단위로 묶는다(공유한 원문의 시각도).
-		return new SessionViews.Detail(coarsen(item, unit), owner,
+		return new SessionViews.Detail(hideActivity(coarsen(item, unit)), owner,
 				files.stream()
 					.map(f -> new SessionViews.FileChange(f.path(), f.changeCount(),
 							ActivityTime.floor(f.lastChangedAt(), unit)))
@@ -133,51 +132,31 @@ public class SessionService {
 							ActivityTime.floor(ev.occurredAt(), unit), ActivityTime.floor(ev.receivedAt(), unit),
 							ev.toolName(), ev.filePath(), ev.testCommand(), ev.testResult(), ev.detail(), ev.prompt()))
 					.toList(),
-				unit, activity);
+				unit);
 	}
 
 	/**
-	 * 이벤트를 대화 단위로 묶는다. 질문(UserPromptSubmit)마다 새 대화를 열고, 그 뒤 도구 실행에서 고친 파일과 돌린 테스트를 센다. 첫
-	 * 질문 전 활동은 첫 대화에 넣는다. 대화가 하나도 없으면(질문 없이 끝난 세션) {@code null}.
+	 * 다른 팀원·팀 키에게는 프롬프트·도구 횟수와 걸린 시간을 0으로 보낸다. 협업에는 요약·바뀐 파일·테스트 결과로 충분하고, 얼마나 물었고 몇
+	 * 분 걸렸는지는 감시로 느껴지기 때문이다.
 	 */
-	private static final Set<String> EDIT_TOOLS = Set.of("Edit", "Write", "MultiEdit", "apply_patch");
+	private static SessionViews.Item hideActivity(SessionViews.Item i) {
+		return new SessionViews.Item(i.id(), i.sessionId(), i.memberId(), i.memberName(), i.agent(), i.startedAt(),
+				i.endedAt(), i.closed(), i.lastEventAt(), 0, 0, i.testsPassed(), i.testsFailed(), i.lastTestResult(),
+				i.summary(), i.summaryAt(), i.changedFiles(), i.structured(), i.cardId(), 0, i.archCheck(), i.commit());
+	}
 
-	static SessionViews.WorkFlow workFlow(List<EventView> timeline) {
-		List<SessionViews.Turn> turns = new java.util.ArrayList<>();
-		Set<String> files = new java.util.HashSet<>();
-		int tests = 0;
-		int failed = 0;
-		boolean open = false;
-		for (EventView ev : timeline.stream().sorted(Comparator.comparing(EventView::occurredAt,
-				Comparator.nullsLast(Comparator.naturalOrder()))).toList()) {
-			if ("UserPromptSubmit".equals(ev.event())) {
-				if (open) {
-					turns.add(new SessionViews.Turn(files.size(), tests, failed));
-				}
-				files.clear();
-				tests = 0;
-				failed = 0;
-				open = true;
-				continue;
-			}
-			// 파일 읽기 도구에도 경로가 실리므로 편집 도구(키트 lib.py EDIT_TOOLS와 같은 목록)만 고친 파일로 센다.
-			if ("PostToolUse".equals(ev.event()) && EDIT_TOOLS.contains(ev.toolName()) && ev.filePath() != null
-					&& !ev.filePath().isBlank()) {
-				files.add(ev.filePath());
-				open = true;
-			}
-			if (ev.testResult() != null) {
-				tests++;
-				if ("failed".equals(ev.testResult())) {
-					failed++;
-				}
-				open = true;
-			}
+	/**
+	 * 끝 신호 없이 {@link #HUMAN_WORK_TTL} 동안 움직임이 없는 세션은 끝난 것으로 보여 준다. 끝 신호를 안 보내는 도구가 있어 며칠 지난
+	 * 세션도 '진행 중'으로 남기 때문이다. '지금 작업 중' 화면과 같은 기준이다.
+	 */
+	private SessionViews.Item endStale(SessionViews.Item i) {
+		if (i.closed() || i.lastEventAt().isAfter(clock.instant().minus(HUMAN_WORK_TTL))) {
+			return i;
 		}
-		if (open) {
-			turns.add(new SessionViews.Turn(files.size(), tests, failed));
-		}
-		return turns.isEmpty() ? null : new SessionViews.WorkFlow(List.copyOf(turns));
+		return new SessionViews.Item(i.id(), i.sessionId(), i.memberId(), i.memberName(), i.agent(), i.startedAt(),
+				i.endedAt(), true, i.lastEventAt(), i.promptCount(), i.toolCount(), i.testsPassed(), i.testsFailed(),
+				i.lastTestResult(), i.summary(), i.summaryAt(), i.changedFiles(), i.structured(), i.cardId(),
+				i.durationSeconds(), i.archCheck(), i.commit());
 	}
 
 	private static SessionViews.Item coarsen(SessionViews.Item i, int unit) {
@@ -343,6 +322,16 @@ public class SessionService {
 					Collectors.toList()));
 	}
 
+	/**
+	 * 카드 대화의 순서용: 카드에 연결된 세션의 실제 마지막 활동 시각. 다른 팀원에게는 시각을 날짜로 묶어 보내므로 순서를 정할 때만 쓰고
+	 * 응답에 담지 않는다. 호출자 검증은 부르는 쪽이 맡는다.
+	 */
+	public Map<UUID, Instant> lastEventTimes(UUID teamId, UUID cardId) {
+		return sessions.findByTeamIdAndCardIdInOrderByLastEventAtDesc(teamId, List.of(cardId))
+			.stream()
+			.collect(Collectors.toMap(AgentSession::getId, AgentSession::getLastEventAt));
+	}
+
 	/** 매일 진행 요약용: {@code since} 이후 활동이 있는 팀 세션(오래된 순). 호출자 검증은 digest가 맡는다. */
 	public List<SessionViews.Item> activeSince(UUID teamId, Instant since) {
 		return toItems(teamId, sessions.findByTeamIdAndLastEventAtGreaterThanEqualOrderByLastEventAtAsc(teamId, since));
@@ -460,7 +449,7 @@ public class SessionService {
 	}
 
 	/**
-	 * {@code viewer}가 있으면 그 사람이 보는 목록이다: 활동 시각 공개 단위를 고른 다른 팀원의 세션 시각을 그 단위로 묶는다(본인 세션은
+	 * {@code viewer}가 있으면 그 사람이 보는 목록이다: 다른 팀원의 활동 횟수·걸린 시간을 빼고({@link #hideActivity}), 활동 시각 공개 단위를 고른 다른 팀원의 세션 시각을 그 단위로 묶는다(본인 세션은
 	 * 그대로, 팀 키는 모두 묶음).
 	 */
 	private List<SessionViews.Item> toItems(Caller viewer, UUID teamId, List<AgentSession> found) {
@@ -475,12 +464,13 @@ public class SessionService {
 	private List<SessionViews.Item> toItems(Caller viewer, TeamService.MemberDirectory directory,
 			List<AgentSession> found, List<SessionFile> sessionFiles, List<SessionTestRun> sessionTestRuns) {
 		List<SessionViews.Item> items = toItems(directory.names(), found, sessionFiles, sessionTestRuns);
-		if (viewer == null || directory.activityUnits().isEmpty()) {
+		if (viewer == null) {
 			return items;
 		}
 		return items.stream()
+			.map(this::endStale)
 			.map(i -> viewer.isMember(i.memberId()) ? i
-					: coarsen(i, directory.activityUnits().getOrDefault(i.memberId(), 0)))
+					: hideActivity(coarsen(i, directory.activityUnits().getOrDefault(i.memberId(), 0))))
 			.toList();
 	}
 

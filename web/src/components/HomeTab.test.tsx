@@ -156,7 +156,9 @@ describe('홈(오늘) 화면', () => {
     // 사람 칸의 이름은 이름 글자를 가리키고(aria-labelledby), 상태·카드·파일은 칸 안 글자로 읽힌다.
     const yejun = within(strip).getByRole('listitem', { name: '김예준' });
     expect(yejun).not.toHaveAttribute('aria-label');
-    expect(within(yejun).getByText('Claude Code')).toBeInTheDocument();
+    expect(within(yejun).getByText('AI 세션')).toBeInTheDocument();
+    // 팀원이 어떤 AI를 쓰는지는 보여 주지 않는다.
+    expect(within(yejun).queryByText('Claude Code')).toBeNull();
     expect(within(yejun).getByText('#12')).toBeInTheDocument();
     expect(within(yejun).getByText('SecurityConfig.java')).toBeInTheDocument();
     expect(within(yejun).getByText('+1')).toBeInTheDocument();
@@ -210,7 +212,7 @@ describe('홈(오늘) 화면', () => {
     const lines = await screen.findAllByTestId('overlap-line');
     expect(lines).toHaveLength(1);
     expect(within(lines[0]).getByText('config/SecurityConfig.java')).toBeInTheDocument();
-    expect(within(lines[0]).getByText('김예준(#12, Claude Code) · 최하린(직접 작업)')).toBeInTheDocument();
+    expect(within(lines[0]).getByText('김예준(#12, AI 세션) · 최하린(직접 작업)')).toBeInTheDocument();
 
     fireEvent.click(within(lines[0]).getByRole('button', { name: '#12 대화에 알리기' }));
     // 미리 보기에서 문장을 고친 뒤 보낸다. 보내기 전에는 아무것도 쓰지 않는다.
@@ -304,6 +306,17 @@ describe('홈(오늘) 화면', () => {
 
     fireEvent.click(within(records).getByRole('button', { name: '팀 기록에서 더 보기' }));
     expect(h.onOpenTimeline).toHaveBeenCalled();
+  });
+
+  it('세션이 안 닫혔어도 요약이 완료면 팀 기록 화면처럼 완료로 보인다', async () => {
+    const home = fullHome();
+    const structured = { headline: '이슈 정리', status: 'done', done: [], decisions: [], headsUp: [], remaining: [] };
+    mockFetch({ ...home, records: [{ ...home.records[0], session: session({ closed: false, structured }) }] } as HomeView);
+    renderHome();
+    const records = await screen.findByRole('region', { name: '팀 기록' });
+    expect(within(records).getByText('완료')).toBeInTheDocument();
+    expect(within(records).queryByText('진행 중')).toBeNull();
+    expect(within(records).queryByText(/Codex/)).toBeNull();
   });
 
   it('팀 기록 줄의 상태는 좁은 화면에서도 아이콘과 낭독용 글자로 남는다', async () => {

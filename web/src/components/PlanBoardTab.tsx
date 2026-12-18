@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,7 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { agentLabel, formatShortTime } from '../format';
+import { formatActivityTime, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
 import { EmptyState, ErrorAlert, HelpLink, LeftBadge, Mono, isLeftName } from './common';
@@ -106,6 +106,8 @@ export function PlanBoardTab({
   const [dueDate, setDueDate] = useState('');
   const [scope, setScope] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // 방금 이슈를 연결한 카드는 접지 않는다(눈앞에서 사라지지 않게).
+  const [justConnected, setJustConnected] = useState<readonly string[]>([]);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
 
@@ -306,7 +308,7 @@ export function PlanBoardTab({
                 id="card-assignee"
                 value={assigneeId}
                 onValueChange={setAssigneeId}
-                options={[{ value: '', label: '담당자 없음' }, ...current.map((m) => ({ value: m.id, label: `${m.name} · ${agentLabel(m.agent)}` }))]}
+                options={[{ value: '', label: '담당자 없음' }, ...current.map((m) => ({ value: m.id, label: m.name }))]}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -323,7 +325,7 @@ export function PlanBoardTab({
       </Card>
 
       <GitHubIssuePicker key={me.team.id} teamId={me.team.id} accessKey={accessKey} cards={cards}
-        onConnected={upsertCard} onImported={load} isMember={Boolean(me.member)} members={current}
+        onConnected={(card) => { setJustConnected((prev) => [...prev, card.id]); upsertCard(card); }} onImported={load} isMember={Boolean(me.member)} members={current}
         onAssigned={(updated) => updated.forEach(upsertCard)} />
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -339,6 +341,37 @@ export function PlanBoardTab({
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col, index) => {
             const inColumn = cards.filter((c) => c.status === col.api);
+            const isFocused = (c: WorkCard) => focusCard !== null && c.number === focusCard;
+            const folded = inColumn.filter((c) => !isFocused(c) && !justConnected.includes(c.id) && (c.status === 'DONE' || isIdleIssue(c)));
+            const full = inColumn.filter((c) => !folded.includes(c));
+            const isMine = (c: WorkCard) => Boolean(me.member?.id) && c.assignee?.memberId === me.member?.id;
+            const idle = folded.filter((c) => c.status !== 'DONE').sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
+            const finished = folded.filter((c) => c.status === 'DONE').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+            const renderCard = (card: WorkCard) => (
+          <BoardCard
+            key={card.id}
+            card={card}
+            prev={card.githubIssue ? undefined : COLUMNS[index - 1]?.api}
+            next={card.githubIssue ? undefined : COLUMNS[index + 1]?.api}
+            onGitHubChange={(action) => handleGitHubChange(card.id, action)}
+            busy={busyCardId === card.id}
+            copiedKey={copiedCardId}
+            onMove={(s) => handleMove(card, s)}
+            members={members}
+            currentMembers={current}
+            onAssign={(id) => handleAssign(card, id)}
+            onCopyCommand={handleCopyStartCommand}
+            onOpenSession={onOpenSession}
+            accessKey={accessKey}
+            canComment={me.kind === 'MEMBER'}
+            focused={focusCard !== null && card.number === focusCard}
+            myMemberId={me.member?.id ?? null}
+            canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
+            onEdit={(title, description) => handleEdit(card, title, description)}
+            onDelete={() => handleDelete(card)}
+            issueBranch={card.githubIssue ? issueBranches[String(card.githubIssue.number)]?.[0] : undefined}
+          />
+            );
             return (
               <section
                 key={col.api}
@@ -350,35 +383,77 @@ export function PlanBoardTab({
                   <span className="text-xs text-muted-foreground">{inColumn.length}</span>
                 </div>
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
-                {inColumn.map((card) => (
-                  <BoardCard
-                    key={card.id}
-                    card={card}
-                    prev={card.githubIssue ? undefined : COLUMNS[index - 1]?.api}
-                    next={card.githubIssue ? undefined : COLUMNS[index + 1]?.api}
-                    onGitHubChange={(action) => handleGitHubChange(card.id, action)}
-                    busy={busyCardId === card.id}
-                    copiedKey={copiedCardId}
-                    onMove={(s) => handleMove(card, s)}
-                    members={members}
-                    currentMembers={current}
-                    onAssign={(id) => handleAssign(card, id)}
-                    onCopyCommand={handleCopyStartCommand}
-                    onOpenSession={onOpenSession}
-                    accessKey={accessKey}
-                    canComment={me.kind === 'MEMBER'}
-                    focused={focusCard !== null && card.number === focusCard}
-                    myMemberId={me.member?.id ?? null}
-                    canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
-                    onEdit={(title, description) => handleEdit(card, title, description)}
-                    onDelete={() => handleDelete(card)}
-                    issueBranch={card.githubIssue ? issueBranches[String(card.githubIssue.number)]?.[0] : undefined}
-                  />
-                ))}
+                {full.map(renderCard)}
+                {idle.length > 0 && <IdleIssues cards={idle} renderCard={renderCard} />}
+                {finished.length > 0 && <TitleList cards={finished} renderCard={renderCard} />}
               </section>
             );
           })}
         </div>
+      )}
+    </>
+  );
+}
+
+/** 시작 안 한 이슈 제목을 한 번에 보여 주는 수. 완료 카드 제목은 모두 보여 준다. */
+const IDLE_PAGE = 20;
+
+/** 가져오기만 하고 아직 아무 기록이 없는 할 일 이슈. 직접 만든 카드는 개수가 적어 접지 않는다. */
+function isIdleIssue(card: WorkCard): boolean {
+  return card.status === 'TODO' && Boolean(card.githubIssue) && (card.sessions ?? []).length === 0
+    && (card.overlaps ?? []).length === 0 && !card.handoff;
+}
+
+interface FoldedCardsProps {
+  cards: WorkCard[];
+  renderCard: (card: WorkCard) => ReactNode;
+}
+
+/** 시작 안 한 이슈: 개수만 보이고, 누르면 제목 목록이 나온다. */
+function IdleIssues({ cards, renderCard }: FoldedCardsProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" className="justify-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        시작 안 한 이슈 {cards.length}개
+      </Button>
+      {open && <TitleList cards={cards} pageSize={IDLE_PAGE} renderCard={renderCard} />}
+    </>
+  );
+}
+
+/** 제목만 한 줄씩 보이고, 제목을 누르면 그 카드만 펼쳐진다. */
+function TitleList({ cards, pageSize = Infinity, renderCard }: FoldedCardsProps & { pageSize?: number }) {
+  const [limit, setLimit] = useState(pageSize);
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  const rest = cards.length - limit;
+  return (
+    <>
+      <ul className="flex flex-col gap-1">
+        {cards.slice(0, limit).map((card) => {
+          const open = opened.includes(card.id);
+          return (
+            <li key={card.id} className="flex min-w-0 flex-col gap-1">
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpened((prev) => (open ? prev.filter((id) => id !== card.id) : [...prev, card.id]))}
+                className="flex min-w-0 items-center gap-1 rounded-md border bg-card px-2 py-1.5 text-left text-sm text-card-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
+                {card.number ? <span className="shrink-0 font-mono text-muted-foreground">#{card.number}</span> : null}
+                <span className="truncate" title={card.title}>{card.title}</span>
+              </button>
+              {open && renderCard(card)}
+            </li>
+          );
+        })}
+      </ul>
+      {rest > 0 && (
+        <Button type="button" variant="ghost" size="xs" className="self-start" onClick={() => setLimit((n) => n + 20)}>
+          {Math.min(rest, 20)}개 더 보기 (남은 {rest}개)
+        </Button>
       )}
     </>
   );
@@ -437,7 +512,7 @@ function HandoffPanel({ cardId, handoff }: { cardId: string; handoff: CardHandof
                 <li key={s.sessionId} className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground">
                     <time dateTime={s.lastEventAt} className="font-mono">
-                      {formatShortTime(s.lastEventAt)}
+                      {formatActivityTime(s.lastEventAt)}
                     </time>{' '}
                     · {s.memberName}
                     {s.commit ? ' · 직접 작업' : ''}
@@ -787,7 +862,6 @@ function BoardCard({
             <Bot aria-hidden="true" className="size-3" />
             <dt className="sr-only">AI 세션</dt>
             <dd>
-              {agentLabel(session?.agent ?? card.assignee.agent)} ·{' '}
               {session ? (session.active ? 'AI 세션 진행 중' : 'AI 세션 끝남') : '연결된 AI 세션 없음'}
             </dd>
           </div>
@@ -840,7 +914,7 @@ function BoardCard({
                       직접 작업
                     </Badge>
                     <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                      {formatShortTime(s.lastEventAt)}
+                      {formatActivityTime(s.lastEventAt)}
                     </span>
                   </span>
                   <span>
@@ -860,12 +934,17 @@ function BoardCard({
                   aria-label={`${s.memberName} 세션 열기`}
                   className="flex w-full items-center justify-between gap-1.5 rounded-sm text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <Badge variant={s.active ? 'default' : 'secondary'}>
-                    {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-                    {s.active ? '진행 중' : '종료됨'}
-                  </Badge>
+                  {/* 요약이 있으면 아래 요약의 상태만 보여 준다(팀 기록 화면과 같음). */}
+                  {s.structured?.status ? (
+                    <span className="font-medium">{s.memberName}</span>
+                  ) : (
+                    <Badge variant={s.active ? 'default' : 'secondary'}>
+                      {s.active ? <CircleDot aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                      {s.active ? '진행 중' : '종료됨'}
+                    </Badge>
+                  )}
                   <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-                    {formatShortTime(s.lastEventAt)}
+                    {formatActivityTime(s.lastEventAt)}
                   </span>
                 </button>
                 <EditableSessionSummary
@@ -880,8 +959,8 @@ function BoardCard({
                     fileCount: s.changedFileCount ?? 0,
                     testsPassed: s.testsPassed ?? 0,
                     testsFailed: s.testsFailed ?? 0,
-                    durationSeconds: s.durationSeconds,
-                    agent: s.agent,
+                    durationSeconds: myMemberId && s.memberId === myMemberId ? s.durationSeconds : null,
+                    agent: myMemberId && s.memberId === myMemberId ? s.agent : null,
                   }}
                 />
               </li>

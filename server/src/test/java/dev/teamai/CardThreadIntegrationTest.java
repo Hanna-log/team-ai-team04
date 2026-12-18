@@ -102,6 +102,10 @@ class CardThreadIntegrationTest {
 		List<Map<?, ?>> items = items(team.teamKey(), cardId);
 		List<String> kinds = items.stream().map(i -> String.valueOf(i.get("kind"))).toList();
 		assertThat(kinds).containsSubsequence("STATUS_CHANGED", "SESSION", "COMMENT", "STATUS_CHANGED");
+		// 순서는 실제 시각이지만 다른 팀원 세션의 시각은 날짜만(한국 시간 자정) 나간다.
+		assertThat(items.stream().filter(i -> "SESSION".equals(i.get("kind"))).findFirst().orElseThrow().get("at"))
+			.asString()
+			.endsWith("T15:00:00Z");
 		Map<?, ?> comment = items.stream().filter(i -> "COMMENT".equals(i.get("kind"))).findFirst().orElseThrow();
 		Map<?, ?> body = (Map<?, ?>) comment.get("comment");
 		assertThat(body.get("body")).isEqualTo("줄 하나\n줄 둘 #" + card.get("number") + " 확인 부탁");

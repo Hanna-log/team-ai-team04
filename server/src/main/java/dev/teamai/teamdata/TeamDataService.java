@@ -33,6 +33,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import dev.teamai.common.ApiException;
 import dev.teamai.ingest.EventService;
 import dev.teamai.team.AuditLog;
 import dev.teamai.team.Caller;
@@ -48,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 칸만). 원문은 팀원이 공유를 켜고 보낸 것만 서버에 있으므로 그것만 담긴다.</li>
  * <li>실제 삭제는 DB 카탈로그에서 외래 키를 읽어 팀 범위 표를 자식부터 지운다. 다른 모듈이 표를 더해도({@code team_id} 칸이나 팀 범위 표를
  * 가리키는 외래 키가 있으면) 함께 지워진다.</li>
+ * <li>기록 초기화는 같은 방법에서 {@link #KEPT_ON_RESET}만 빼고 지운다.</li>
  * </ul>
  */
 @Service
@@ -59,6 +61,13 @@ public class TeamDataService {
 
 	/** 내보낼 표: zip 안 파일 이름 → 팀 범위 SELECT. {@code :team}에 팀 아이디가 들어간다. */
 	private static final Map<String, String> EXPORTS = exports();
+
+	/**
+	 * 기록을 초기화해도 남기는 표: 팀·팀원·키·로그인, 알림·요약·관측 설정. 매일 요약 발송 표시도 남긴다(지우면 오늘 요약이 한 번 더
+	 * 간다). 새 설정 표를 더하면 여기에도 넣는다.
+	 */
+	static final Set<String> KEPT_ON_RESET = Set.of("team", "member", "member_key", "web_session", "digest_setting",
+			"digest_delivery", "alert_setting", "team_observability");
 
 	private final JdbcClient sql;
 
@@ -240,8 +249,31 @@ public class TeamDataService {
 		return n;
 	}
 
-	/** 팀 범위의 모든 행을 외래 키 순서(자식 먼저)로 지운다. 마지막에 팀 행을 지운다. */
+	/**
+	 * 팀원·키·설정은 남기고 카드·세션·요약·규칙 이력·감사 기록 같은 기록만 모두 지운다(팀 키 전용, 팀 이름 확인). 되돌릴 수 없다. 감사 기록에는 초기화했다는 한 줄만 새로 남는다. 카드 번호는 다시 1번부터
+	 * 시작한다.
+	 * @throws ApiException 400 팀 이름이 다를 때
+	 */
+	public void resetRecords(Caller caller, UUID teamId, String confirmName) {
+		caller.requireTeamKey(teamId);
+		String name = teams.team(teamId).name();
+		if (confirmName == null || !name.equals(confirmName.strip())) {
+			throw ApiException.badRequest("팀 이름이 맞지 않아요. 팀 이름을 그대로 입력해 주세요.");
+		}
+		tx.executeWithoutResult(s -> {
+			delete(teamId, KEPT_ON_RESET);
+			audit.record(caller, AuditLog.Action.TEAM_RECORDS_RESET, name, "팀원·키·설정은 남기고 기록을 모두 지움");
+		});
+		log.info("팀 기록을 초기화했어요: team={}", teamId);
+	}
+
+	/** 팀 범위의 모든 행을 지운다. 마지막에 팀 행을 지운다. */
 	private void purge(UUID teamId) {
+		delete(teamId, Set.of());
+	}
+
+	/** {@code kept}를 뺀 팀 범위의 모든 행을 외래 키 순서(자식 먼저)로 지운다. */
+	private void delete(UUID teamId, Set<String> kept) {
 		Set<String> tables = new HashSet<>(sql.sql("""
 				select table_name from information_schema.tables
 				where table_schema = current_schema() and table_type = 'BASE TABLE'""").query(String.class).list());
@@ -274,6 +306,9 @@ public class TeamDataService {
 			}
 		}
 		for (String table : deleteOrder(scope.keySet(), fks)) {
+			if (kept.contains(table)) {
+				continue;
+			}
 			int deleted = sql.sql("delete from " + table + " where " + scope.get(table)).param("team", teamId).update();
 			log.debug("팀 삭제: {} {}행", table, deleted);
 		}

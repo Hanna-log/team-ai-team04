@@ -492,7 +492,14 @@ export function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={paletteActions} search={paletteSearch} />
       {logoutError && <ErrorAlert>{logoutError}</ErrorAlert>}
       {(tab === 'timeline' || tab === 'board') && (
-        <RuleChangeBanner pending={pendingRules} onOpen={openRule} />
+        <RuleChangeBanner
+          pending={pendingRules}
+          onOpen={openRule}
+          onCheck={me.kind === 'MEMBER' ? async (versionId) => {
+            await api.checkRuleFindings(me.team.id, versionId, accessKey);
+            setPendingRules((list) => list.filter((p) => p.versionId !== versionId));
+          } : undefined}
+        />
       )}
       {navOf(tab) === 'timeline' && (
         <nav aria-label="팀 기록 메뉴" className="flex flex-wrap gap-1 border-b border-border pb-2">
