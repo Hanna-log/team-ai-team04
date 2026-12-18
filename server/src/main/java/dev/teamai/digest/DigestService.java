@@ -163,7 +163,9 @@ public class DigestService {
 	List<String> compose(UUID teamId, Instant now) {
 		Instant since = now.minus(WINDOW);
 		return DigestComposer.compose(teams.team(teamId).name(), today(now), sessions.activeSince(teamId, since),
-				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since), rules.pending(teamId),
+				board.statusChangesSince(teamId, since), board.overlapsSince(teamId, since),
+				// 승인이 끝났거나 기준인 버전은 숨은 지시 의심이 남아 있어도 뺀다. 할 일이 없는데 매일 같은 줄이 나오기 때문이다(웹 화면에는 남는다).
+				rules.pending(teamId).stream().filter(r -> "PENDING".equals(r.status())).toList(),
 				reviews.reviewCountSince(teamId, since), teams.members(teamId)
 					.stream()
 					.filter(MemberInfo::removed)

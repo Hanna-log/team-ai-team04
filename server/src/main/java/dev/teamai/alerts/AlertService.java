@@ -307,7 +307,7 @@ public class AlertService implements DisposableBean {
 			.stream()
 			.filter(m -> !m.id().equals(e.memberId()))
 			.toList();
-		send(e.teamId(), url.get(), AlertMessages.rulePending(e.memberName(), e.path(), e.versionNo(),
+		send(e.teamId(), url.get(), AlertMessages.rulePending(e.path(), e.versionNo(),
 				others.stream().map(AlertService::person).toList(), link("?tab=rules")),
 				others.stream().map(MemberInfo::discordUserId).toArray(String[]::new));
 	}

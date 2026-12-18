@@ -42,10 +42,14 @@ final class AlertMessages {
 		return withLink(b.toString(), link);
 	}
 
-	static String rulePending(String changerName, String path, int versionNo, List<Person> others, String link) {
+	/**
+	 * 사람 이름은 적지 않는다. 서버가 아는 사람은 고친 사람이 아니라 바뀐 파일을 받아 AI 세션을 처음 켠 사람이라, pull만 해도 바꾼 사람으로
+	 * 보이기 때문이다.
+	 */
+	static String rulePending(String path, int versionNo, List<Person> others, String link) {
 		String calls = others.stream().map(Person::call).collect(Collectors.joining(", "));
-		return withLink("📜 " + subject(changerName) + " 공용 규칙 `" + path + "`을(를) 바꿨어요 (v" + versionNo
-				+ "). 승인을 기다려요" + (calls.isEmpty() ? "." : ": " + calls), link);
+		return withLink("📜 공용 규칙 `" + path + "` 내용이 바뀌었어요 (v" + versionNo
+				+ "). 확인하고 승인해 주세요" + (calls.isEmpty() ? "." : ": " + calls), link);
 	}
 
 	static String checkFailed(Person member, String checkName, OverlapTargets.CardRef card, String link) {
