@@ -66,6 +66,26 @@ public class WorkCard {
 
 	public void linkGitHubIssue(GitHubIssue issue) {
 		githubIssue = issue == null ? null : new GitHubIssueSnapshot(issue);
+		if (issue == null) {
+			return;
+		}
+		// 닫힌 이슈의 카드가 '진행 중'으로 남아 겹침 검사 대상이 되지 않게 하고, 다시 열면 처음부터 시작한다.
+		if (!issue.isOpen() && (status == CardStatus.IN_PROGRESS || status == CardStatus.IN_REVIEW)) {
+			status = CardStatus.DONE;
+		}
+		else if (issue.isOpen() && status == CardStatus.DONE) {
+			status = CardStatus.TODO;
+		}
+	}
+
+	/** 화면과 알림에 보이는 제목. GitHub 이슈 카드는 이슈 제목이다. */
+	public String shownTitle() {
+		return githubIssue == null ? title : githubIssue.view().title();
+	}
+
+	/** 화면에 보이는 상태. GitHub 이슈 카드는 이슈가 닫히면 완료다. */
+	public CardStatus shownStatus() {
+		return githubIssue == null ? status : githubIssue.view().isOpen() ? status : CardStatus.DONE;
 	}
 
 	protected WorkCard() {

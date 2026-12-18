@@ -27,16 +27,23 @@ class HumanCommitCardLinker {
 
 	private final BranchCardFinder branchCards;
 
-	HumanCommitCardLinker(WorkCardRepository cards, SessionService sessions, BranchCardFinder branchCards) {
+	private final IssueCardStarter starter;
+
+	HumanCommitCardLinker(WorkCardRepository cards, SessionService sessions, BranchCardFinder branchCards,
+			IssueCardStarter starter) {
 		this.cards = cards;
 		this.sessions = sessions;
 		this.branchCards = branchCards;
+		this.starter = starter;
 	}
 
 	@EventListener
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(HumanCommitRecorded e) {
-		byBranch(e).or(() -> byScope(e)).ifPresent(card -> sessions.linkCard(e.teamId(), e.sessionPk(), card.getId()));
+		byBranch(e).or(() -> byScope(e)).ifPresent(card -> {
+			sessions.linkCard(e.teamId(), e.sessionPk(), card.getId());
+			starter.start(card, e.memberId());
+		});
 	}
 
 	private Optional<WorkCard> byBranch(HumanCommitRecorded e) {

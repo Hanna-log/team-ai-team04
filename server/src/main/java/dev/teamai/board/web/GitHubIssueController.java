@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.teamai.board.BoardService;
 import dev.teamai.board.CardView;
 import dev.teamai.board.GitHubIssue;
+import dev.teamai.board.GitHubIssueSync;
 import dev.teamai.board.GitHubIssues;
 import dev.teamai.common.ApiException;
 import dev.teamai.team.TeamService;
@@ -31,10 +32,13 @@ class GitHubIssueController {
 	private final BoardService board;
 	private final TeamService teams;
 
-	GitHubIssueController(GitHubIssues github, BoardService board, TeamService teams) {
+	private final GitHubIssueSync issueSync;
+
+	GitHubIssueController(GitHubIssues github, BoardService board, TeamService teams, GitHubIssueSync issueSync) {
 		this.github = github;
 		this.board = board;
 		this.teams = teams;
+		this.issueSync = issueSync;
 	}
 
 	record Search(@Size(max = 240) String query) {
@@ -164,6 +168,13 @@ class GitHubIssueController {
 		var issue = github.fetch(caller, caller.teamId(), number);
 		return board.syncGitHubIssue(caller, issue).map(ResponseEntity::ok)
 			.orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	/** 저장소 이슈·PR과 계획판을 지금 바로 맞춘다(평소에는 서버가 5분마다 맞춘다). */
+	@PostMapping("/api/teams/{teamId}/github/issues/sync")
+	GitHubIssueSync.Result syncNow(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return issueSync.syncNow(teams.resolve(auth), teamId);
 	}
 
 	@PostMapping("/api/cards/{cardId}/github/refresh")

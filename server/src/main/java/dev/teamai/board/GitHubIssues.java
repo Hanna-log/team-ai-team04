@@ -181,24 +181,52 @@ public class GitHubIssues {
 	 * "내 담당 이슈 모두 가져오기"·"열린 이슈 모두 가져오기"가 쓴다. 최대 {@value #MAX_IMPORT_PAGES}쪽까지만 읽는다.
 	 */
 	public List<GitHubIssue> listOpen(Caller caller, UUID teamId, String assignee) {
+		return openWork(caller, teamId, assignee).issues();
+	}
+
+	/**
+	 * 열린 이슈와, 열린 PR이 닫겠다고 적은 이슈. {@code pullRequests}는 이슈 번호 → 리뷰를 받을 준비가 됐는지(Draft면 거짓)이고, 한 이슈를 여러
+	 * PR이 가리키면 하나라도 준비됐을 때 참이다.
+	 */
+	record OpenWork(List<GitHubIssue> issues, Map<Integer, Boolean> pullRequests) {
+	}
+
+	/** PR 본문의 이슈 닫기 표기(Closes #12, fix #12 등). GitHub가 이슈를 닫을 때 쓰는 낱말과 같다. */
+	private static final Pattern CLOSES = Pattern.compile("\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+#([1-9]\\d{0,8})\\b",
+			Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * 열린 이슈와 PR을 한 번에 읽는다. GitHub의 이슈 목록에는 PR도 본문·Draft 여부와 함께 들어 있어, PR 읽기 권한 없이 이슈 읽기 권한만으로 된다.
+	 */
+	OpenWork openWork(Caller caller, UUID teamId, String assignee) {
 		Link link = requireConfigured(caller, teamId);
 		verifyRepository(link);
 		List<GitHubIssue> found = new java.util.ArrayList<>();
+		Map<Integer, Boolean> pullRequests = new HashMap<>();
 		String path = repoPath(link) + "/issues?state=open&per_page=" + PAGE_SIZE + "&page={page}";
 		for (int page = 1; page <= MAX_IMPORT_PAGES; page++) {
 			JsonNode items = assignee == null ? readNode(link, path, false, true, page)
 					: readNode(link, path + "&assignee={assignee}", false, true, page, assignee);
-			StreamSupport.stream(items.spliterator(), false)
-				.filter(item -> !item.has("pull_request") && "open".equals(item.path("state").asString())
-						&& belongsToRepository(link, item))
-				.map(item -> parseIssue(link, item))
-				.forEach(found::add);
+			for (JsonNode item : items) {
+				if (!"open".equals(item.path("state").asString()) || !belongsToRepository(link, item)) {
+					continue;
+				}
+				if (item.has("pull_request")) {
+					boolean ready = !item.path("draft").asBoolean();
+					CLOSES.matcher(item.path("body").asString(""))
+						.results()
+						.forEach(m -> pullRequests.merge(Integer.valueOf(m.group(1)), ready, Boolean::logicalOr));
+				}
+				else {
+					found.add(parseIssue(link, item));
+				}
+			}
 			if (items.size() < PAGE_SIZE) {
 				break;
 			}
 		}
 		verifyRepository(link);
-		return found;
+		return new OpenWork(found, pullRequests);
 	}
 
 	/** GitHub 저장소가 등록된 팀과 저장소 번호(정기 동기화가 돈다). */

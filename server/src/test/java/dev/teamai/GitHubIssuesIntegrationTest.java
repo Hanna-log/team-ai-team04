@@ -53,6 +53,8 @@ class GitHubIssuesIntegrationTest {
 	private static final AtomicReference<String> lastPatch = new AtomicReference<>();
 	/** 있으면 열린 이슈 목록으로 이 번호들만 돌려준다. */
 	private static final AtomicReference<List<Integer>> openNumbers = new AtomicReference<>();
+	/** 열린 이슈 목록에 함께 들어갈 PR(JSON). */
+	private static final AtomicReference<String> pullRequests = new AtomicReference<>("");
 	private static final java.util.Set<Integer> goneNumbers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final HttpServer github = github();
 
@@ -278,6 +280,37 @@ class GitHubIssuesIntegrationTest {
 		}
 	}
 
+	@Test
+	void pullRequestsMoveIssueCardsToReviewAndBack() {
+		RestClient http = RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(KEY)).build();
+		String url = "/api/teams/" + TEAM + "/github/issues/sync";
+		try {
+			openNumbers.set(List.of(3101, 3102, 3103));
+			pullRequests.set("," + pullRequest(3201, false, "Closes #3101") + "," + pullRequest(3202, true, "close #3102"));
+			Map<?, ?> result = http.post().uri(url).retrieve().body(Map.class);
+			assertThat(result.get("added")).isEqualTo(3);
+			assertThat(issueCard(http, 3101).status()).isEqualTo(CardStatus.IN_REVIEW);
+			assertThat(issueCard(http, 3102).status()).isEqualTo(CardStatus.IN_PROGRESS);
+			assertThat(issueCard(http, 3103).status()).isEqualTo(CardStatus.TODO);
+
+			// PR이 머지되지 않고 닫히면 진행 중으로 돌아오고, Draft를 풀면 리뷰 중이 된다.
+			pullRequests.set("," + pullRequest(3202, false, "close #3102"));
+			http.post().uri(url).retrieve().body(Map.class);
+			assertThat(issueCard(http, 3101).status()).isEqualTo(CardStatus.IN_PROGRESS);
+			assertThat(issueCard(http, 3102).status()).isEqualTo(CardStatus.IN_REVIEW);
+		}
+		finally {
+			openNumbers.set(null);
+			pullRequests.set("");
+		}
+	}
+
+	private static String pullRequest(int number, boolean draft, String body) {
+		return issue(number, "open").replace("\"id\":", "\"pull_request\":{},\"draft\":" + draft + ",\"body\":\"" + body
+				+ "\",\"id\":");
+	}
+
 	private static CardView issueCard(RestClient http, int number) {
 		return java.util.Arrays.stream(http.get().uri("/api/teams/" + TEAM + "/cards").retrieve().body(CardView[].class))
 			.filter(c -> c.githubIssue() != null && c.githubIssue().number() == number)
@@ -342,7 +375,7 @@ class GitHubIssuesIntegrationTest {
 						case "/repos/example/project/issues" -> {
 							lastListQuery.set(exchange.getRequestURI().getQuery());
 							yield openNumbers.get() != null ? openNumbers.get().stream().map(n -> issue(n, "open"))
-								.collect(java.util.stream.Collectors.joining(",", "[", "]")) : listPage(exchange.getRequestURI().getQuery());
+								.collect(java.util.stream.Collectors.joining(",", "[", pullRequests.get() + "]")) : listPage(exchange.getRequestURI().getQuery());
 						}
 						case "/repos/example/project/issues/13" -> ISSUE.replace("\"id\":91", "\"id\":92")
 							.replace("\"number\":12", "\"number\":13");

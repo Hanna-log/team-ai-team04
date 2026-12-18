@@ -436,12 +436,13 @@ public class SessionService {
 		return result;
 	}
 
-	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. */
+	/** 같은 팀 카드인지 검증된 뒤 세션을 작업 카드에 연결한다. 연결한 세션의 팀원을 돌려준다(그 팀 세션이 아니면 빈 값). */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void linkCard(UUID teamId, UUID sessionPk, UUID cardId) {
-		sessions.findById(sessionPk)
-			.filter(session -> session.getTeamId().equals(teamId))
-			.ifPresent(session -> session.linkCard(cardId));
+	public Optional<UUID> linkCard(UUID teamId, UUID sessionPk, UUID cardId) {
+		return sessions.findById(sessionPk).filter(session -> session.getTeamId().equals(teamId)).map(session -> {
+			session.linkCard(cardId);
+			return session.getMemberId();
+		});
 	}
 
 	private List<SessionViews.Item> toItems(UUID teamId, List<AgentSession> found) {

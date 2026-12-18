@@ -128,6 +128,10 @@ class GitHubTeamsIntegrationTest {
 		member.post().uri("/v1/events").body(event(session, "Stop", "feat/user-165-login")).retrieve()
 			.toBodilessEntity();
 		assertThat(sessionsOf(issueCard)).containsExactly(session);
+		// 이슈 브랜치에서 작업을 시작하면 손대지 않아도 진행 중이 된다.
+		assertThat(java.util.Arrays.stream(client(KEY_A).get().uri("/api/teams/" + TEAM_A + "/cards").retrieve()
+			.body(CardView[].class)).filter(c -> c.id().equals(issueCard.id())).findFirst().orElseThrow().status())
+			.isEqualTo(dev.teamai.board.CardStatus.IN_PROGRESS);
 
 		member.post().uri("/v1/events").body(event(session, "Stop", "card-" + other.number() + "-x")).retrieve()
 			.toBodilessEntity();
