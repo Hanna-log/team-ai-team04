@@ -31,6 +31,10 @@ public interface WorkCardRepository extends JpaRepository<WorkCard, UUID> {
 	Optional<WorkCard> findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(
 			UUID teamId, long repositoryId, int issueNumber);
 
+	/** 이 저장소의 이슈와 연결된 카드 중 이슈 상태가 {@code state}인 것. */
+	List<WorkCard> findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueState(UUID teamId, long repositoryId,
+			String state);
+
 	/** 카드가 아직 없는 이슈의 가져오기도 팀 트랜잭션 하나씩 처리한다. */
 	@Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(cast(:teamId as text), 0))", nativeQuery = true)
 	int lockGitHubLinks(UUID teamId);

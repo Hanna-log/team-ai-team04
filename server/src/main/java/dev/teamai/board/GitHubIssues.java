@@ -201,6 +201,13 @@ public class GitHubIssues {
 		return found;
 	}
 
+	/** GitHub 저장소가 등록된 팀과 저장소 번호(정기 동기화가 돈다). */
+	Map<UUID, Long> linkedRepositories() {
+		return links.values().stream()
+			.filter(l -> l.repositoryId() > 0 && l.token() != null && !l.token().isBlank())
+			.collect(Collectors.toMap(Link::team, Link::repositoryId));
+	}
+
 	/** 브랜치 목록을 다시 읽기 전까지 쓰는 시간. 계획판을 열 때마다 GitHub를 부르지 않게 한다. */
 	private static final java.time.Duration BRANCH_CACHE = java.time.Duration.ofMinutes(1);
 
@@ -370,6 +377,9 @@ public class GitHubIssues {
 		}
 		catch (RestClientResponseException e) {
 			int status = e.getStatusCode().value();
+			if (issue && status == 410) {
+				throw new ApiException(HttpStatus.GONE, "GitHub에서 삭제된 이슈입니다.");
+			}
 			if (issue && status == 404) {
 				throw ApiException.notFound("GitHub 이슈를 찾을 수 없거나 읽을 권한이 없습니다.");
 			}

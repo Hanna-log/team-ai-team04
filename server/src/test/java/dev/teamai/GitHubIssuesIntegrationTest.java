@@ -26,6 +26,7 @@ import org.springframework.web.client.RestClient;
 
 import dev.teamai.board.CardStatus;
 import dev.teamai.board.CardView;
+import dev.teamai.board.GitHubIssueSync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,7 +51,13 @@ class GitHubIssuesIntegrationTest {
 	private static final AtomicReference<String> current = new AtomicReference<>(ISSUE);
 	private static final AtomicReference<String> lastListQuery = new AtomicReference<>();
 	private static final AtomicReference<String> lastPatch = new AtomicReference<>();
+	/** 있으면 열린 이슈 목록으로 이 번호들만 돌려준다. */
+	private static final AtomicReference<List<Integer>> openNumbers = new AtomicReference<>();
+	private static final java.util.Set<Integer> goneNumbers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final HttpServer github = github();
+
+	@org.springframework.beans.factory.annotation.Autowired
+	GitHubIssueSync sync;
 
 	@LocalServerPort
 	int port;
@@ -61,6 +68,7 @@ class GitHubIssuesIntegrationTest {
 		properties.add("teamai.github.repository", () -> "example/project");
 		properties.add("teamai.github.repository-id", () -> "501");
 		properties.add("teamai.github.token", () -> "fixture-token");
+		properties.add("teamai.github.sync-initial-delay-ms", () -> "86400000");
 	}
 
 	@TestBean(methodName = "fixtureClient")
@@ -211,6 +219,70 @@ class GitHubIssuesIntegrationTest {
 		assertThatThrownBy(() -> mine.post().uri(team + "/github/issues/assignees")
 			.body(Map.of("cardIds", List.of(target.id()), "memberId", noLogin.get("id")))
 			.retrieve().body(List.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+
+		// 공통: 모든 팀원의 GitHub 아이디가 있어야 하고, 지정하면 한 사람의 카드로 보이지 않는다.
+		Map<String, Object> everyone = Map.of("cardIds", List.of(target.id()), "everyone", true);
+		assertThatThrownBy(() -> mine.post().uri(team + "/github/issues/assignees").body(everyone)
+			.retrieve().body(List.class)).isInstanceOf(HttpClientErrorException.BadRequest.class);
+		for (Object m : teamKey.get().uri(team + "/members").retrieve().body(List.class)) {
+			String id = (String) ((Map<?, ?>) m).get("id");
+			if (!id.equals(member.get("id"))) {
+				String key = (String) teamKey.post().uri(team + "/members/" + id + "/keys").retrieve().body(Map.class)
+					.get("key");
+				teamKey.put().uri("/api/me/models").headers(h -> h.setBearerAuth(key))
+					.body(Map.of("githubLogin", "user-" + id.substring(0, 8))).retrieve().toBodilessEntity();
+			}
+		}
+		CardView shared = mine.post().uri(team + "/github/issues/assignees").body(everyone)
+			.retrieve().body(CardView[].class)[0];
+		assertThat(shared.githubIssue().assignees()).hasSizeGreaterThan(1).contains("Octo-cat");
+		assertThat(shared.assignee()).isNull();
+	}
+
+	private static String issue(int number, String state) {
+		return ISSUE.replace("\"id\":91", "\"id\":" + (number + 5000)).replace("\"number\":12", "\"number\":" + number)
+			.replace("\"open\"", "\"" + state + "\"");
+	}
+
+	@Test
+	void periodicSyncAddsClosesAndRemovesCardsToMatchTheRepository() {
+		RestClient http = RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(KEY)).build();
+		String team = "/api/teams/" + TEAM;
+		Map<?, ?> member = http.post().uri(team + "/members").body(Map.of("name", "댓글팀원", "agent", "codex"))
+			.retrieve().body(Map.class);
+		String memberKey = (String) http.post().uri(team + "/members/" + member.get("id") + "/keys")
+			.retrieve().body(Map.class).get("key");
+		try {
+			// 3001은 계속 열림, 3002는 나중에 닫힘, 3003·3004는 삭제(3004에는 댓글), 3005는 읽기 거부(403).
+			openNumbers.set(List.of(3001, 3002, 3003, 3004, 3005));
+			sync.sync(UUID.fromString(TEAM), 501);
+			CardView commented = issueCard(http, 3004);
+			http.post().uri("/api/cards/" + commented.id() + "/comments").headers(h -> h.setBearerAuth(memberKey))
+				.body(Map.of("body", "남길 댓글")).retrieve().toBodilessEntity();
+
+			openNumbers.set(List.of(3001, 3006));
+			goneNumbers.addAll(List.of(3003, 3004));
+			sync.sync(UUID.fromString(TEAM), 501);
+
+			assertThat(issueCard(http, 3001).status()).isEqualTo(CardStatus.TODO);
+			assertThat(issueCard(http, 3002).status()).isEqualTo(CardStatus.DONE);
+			assertThat(issueCard(http, 3003)).isNull();
+			assertThat(issueCard(http, 3004).status()).isEqualTo(CardStatus.DONE);
+			assertThat(issueCard(http, 3005).status()).isEqualTo(CardStatus.TODO);
+			assertThat(issueCard(http, 3006)).isNotNull();
+		}
+		finally {
+			openNumbers.set(null);
+			goneNumbers.clear();
+		}
+	}
+
+	private static CardView issueCard(RestClient http, int number) {
+		return java.util.Arrays.stream(http.get().uri("/api/teams/" + TEAM + "/cards").retrieve().body(CardView[].class))
+			.filter(c -> c.githubIssue() != null && c.githubIssue().number() == number)
+			.findFirst()
+			.orElse(null);
 	}
 
 	/** 목록 쪽 응답. 1쪽은 이슈 99개(번호 1000~1098)와 PR 1개, 2쪽은 이슈 1개(번호 1099). */
@@ -269,10 +341,12 @@ class GitHubIssuesIntegrationTest {
 						case "/repos/example/project/issues/12" -> current.get();
 						case "/repos/example/project/issues" -> {
 							lastListQuery.set(exchange.getRequestURI().getQuery());
-							yield listPage(exchange.getRequestURI().getQuery());
+							yield openNumbers.get() != null ? openNumbers.get().stream().map(n -> issue(n, "open"))
+								.collect(java.util.stream.Collectors.joining(",", "[", "]")) : listPage(exchange.getRequestURI().getQuery());
 						}
 						case "/repos/example/project/issues/13" -> ISSUE.replace("\"id\":91", "\"id\":92")
 							.replace("\"number\":12", "\"number\":13");
+						case "/repos/example/project/issues/3002" -> issue(3002, "closed");
 						case "/search/issues" -> "{\"items\":[" + ISSUE + "," + ISSUE.replace("\"id\":91",
 								"\"pull_request\":{},\"id\":92") + "]}";
 						default -> "";
@@ -280,7 +354,9 @@ class GitHubIssuesIntegrationTest {
 				}
 				byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().set("Content-Type", "application/json");
-				exchange.sendResponseHeaders(response.isEmpty() ? HttpStatus.FORBIDDEN.value() : 200, bytes.length);
+				boolean gone = patch.matches() && goneNumbers.contains(Integer.parseInt(patch.group(1)));
+				exchange.sendResponseHeaders(gone ? HttpStatus.GONE.value()
+						: response.isEmpty() ? HttpStatus.FORBIDDEN.value() : 200, bytes.length);
 				try (var output = exchange.getResponseBody()) {
 					output.write(bytes);
 				}

@@ -853,4 +853,33 @@ describe('계획판', () => {
     fireEvent.click(within(done).getByRole('button', { name: /완료 1/ }));
     expect(within(done).getByRole('article', { name: '완료 1' })).toBeInTheDocument();
   });
+
+  it('팀원 모두가 담당인 이슈는 공통으로 보이고, 공통을 고르면 everyone으로 보낸다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], createdAt: '', updatedAt: '', status: 'TODO' as const };
+    const people = [{ ...member, id: 'm-1', name: '이승현', githubLogin: 'Hanna' }, { ...member, id: 'm-2', name: '김수영', githubLogin: 'suyoung' }];
+    const issue = (number: number, assignees: string[]) => ({
+      repositoryId: 501, id: number, number, title: `이슈 ${number}`, state: 'open', assignees, url: `https://github.com/a/b/issues/${number}`, updatedAt: '',
+    }) as unknown as WorkCard['githubIssue'];
+    const cards: WorkCard[] = [
+      { ...base, id: 'all', number: 1, title: '이슈 7', sessions: [], githubIssue: issue(7, ['hanna', 'suyoung']) },
+      { ...base, id: 'one', number: 2, title: '이슈 8', sessions: [], githubIssue: issue(8, []) },
+    ];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/teams/team-1/cards') return json(cards);
+      if (url.endsWith('/github/issues/assignees')) return json([{ ...cards[1], githubIssue: issue(8, ['hanna', 'suyoung']) }]);
+      return json([]);
+    });
+    render(<PlanBoardTab me={{ kind: 'TEAM', team: { id: 'team-1', name: '1팀', createdAt: '' }, member: null } as never} accessKey="" members={people} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /이슈 7/ }));
+    expect(screen.getByRole('combobox', { name: '이슈 7 담당자' })).toHaveTextContent('공통 (팀원 모두)');
+    fireEvent.click(screen.getByRole('button', { name: /이슈 8/ }));
+    const select = screen.getByRole('combobox', { name: '이슈 8 담당자' });
+    expect(select).toHaveTextContent('담당자 없음');
+    await chooseOption(select, '공통 (팀원 모두)');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '이슈 8 담당자' })).toHaveTextContent('공통 (팀원 모두)'));
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/github/issues/assignees'))!;
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ cardIds: ['one'], everyone: true });
+  });
 });

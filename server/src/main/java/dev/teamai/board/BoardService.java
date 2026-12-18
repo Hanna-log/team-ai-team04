@@ -412,6 +412,34 @@ public class BoardService {
 		return Optional.of(toViews(caller, teamId, List.of(card)).getFirst());
 	}
 
+	/** 카드가 열린 이슈로 알고 있는 이슈들(번호별). 정기 동기화가 저장소의 열린 이슈 목록과 견준다. */
+	Map<Integer, GitHubIssue> knownOpenIssues(UUID teamId, long repositoryId) {
+		return cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueState(teamId, repositoryId, "open")
+			.stream()
+			.map(WorkCard::getGitHubIssue)
+			.collect(Collectors.toMap(GitHubIssue::number, Function.identity()));
+	}
+
+	/**
+	 * GitHub에서 삭제된 이슈의 카드를 정리한다. 기록이 없는 카드는 지우고, AI 세션·댓글·리뷰가 붙은 카드는 기록을 잃지 않게 완료로 옮긴다.
+	 */
+	@Transactional
+	public void removeDeletedIssue(UUID teamId, long repositoryId, int number) {
+		cards.lockGitHubLinks(teamId);
+		WorkCard card = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(teamId, repositoryId, number)
+			.orElse(null);
+		if (card == null) {
+			return;
+		}
+		if (deletion.hasRecords(teamId, card.getId())) {
+			GitHubIssue i = card.getGitHubIssue();
+			card.linkGitHubIssue(new GitHubIssue(i.repositoryId(), i.id(), i.number(), i.title(), "closed", i.assignees(),
+					i.url(), i.updatedAt()));
+			return;
+		}
+		deletion.delete(teamId, card.getId());
+	}
+
 	@Transactional
 	public CardView refreshGitHubIssue(Caller caller, UUID cardId, GitHubIssue expected, GitHubIssue issue) {
 		cards.lockGitHubLinks(caller.teamId());
@@ -651,8 +679,11 @@ public class BoardService {
 		return teams.activeMembers(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
 
-	/** GitHub 이슈의 담당자 중 GitHub 아이디를 등록한 지금 팀원(대소문자 무시). 담당자 순서대로 처음 맞는 사람, 없으면 {@code null}. */
+	/** GitHub 이슈의 담당자 중 GitHub 아이디를 등록한 지금 팀원(대소문자 무시). 담당자 순서대로 처음 맞는 사람, 없거나 모두의 일(공통)이면 {@code null}. */
 	private static MemberInfo githubAssignee(Map<UUID, MemberInfo> members, GitHubIssue issue) {
+		if (assignedToEveryone(members, issue)) {
+			return null;
+		}
 		for (String login : issue.assignees()) {
 			for (MemberInfo m : members.values()) {
 				if (!m.removed() && m.githubLogin() != null && m.githubLogin().equalsIgnoreCase(login)) {
@@ -661,6 +692,13 @@ public class BoardService {
 			}
 		}
 		return null;
+	}
+
+	/** 지금 팀원이 두 명 이상이고 모두 담당자면 한 사람의 일이 아니라 공통이다. */
+	private static boolean assignedToEveryone(Map<UUID, MemberInfo> members, GitHubIssue issue) {
+		List<MemberInfo> active = members.values().stream().filter(m -> !m.removed()).toList();
+		return active.size() > 1 && active.stream()
+			.allMatch(m -> m.githubLogin() != null && issue.assignees().stream().anyMatch(m.githubLogin()::equalsIgnoreCase));
 	}
 
 	private Map<UUID, MemberInfo> memberMap(UUID teamId) {

@@ -17,7 +17,7 @@ import {
   GitCommitHorizontal,
   Trash2,
 } from 'lucide-react';
-import { api, ApiError } from '../api';
+import { api, ApiError, EVERYONE } from '../api';
 import { formatActivityTime, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
@@ -445,6 +445,12 @@ function TitleList({ cards, pageSize = Infinity, renderCard }: FoldedCardsProps 
   );
 }
 
+/** GitHub 담당자에 지금 팀원(두 명 이상)이 모두 있으면 공통이다. 서버와 같은 규칙. */
+function isEveryone(logins: readonly string[], current: readonly MemberInfo[]): boolean {
+  const lower = logins.map((l) => l.toLowerCase());
+  return current.length > 1 && current.every((m) => Boolean(m.githubLogin) && lower.includes(m.githubLogin!.toLowerCase()));
+}
+
 const LABEL_BY_API: Record<CardStatusApi, string> = {
   TODO: CARD_STATUS_STYLES.todo.label,
   IN_PROGRESS: CARD_STATUS_STYLES['in-progress'].label,
@@ -639,6 +645,7 @@ function BoardCard({
   // 지운 카드는 되돌릴 수 없어 한 번 더 묻는다.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const issue = card.githubIssue;
+  const everyone = issue ? isEveryone(issue.assignees, currentMembers) : false;
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
@@ -808,11 +815,12 @@ function BoardCard({
               aria-label={`${card.title} 담당자`}
               size="sm"
               className="text-xs"
-              value={card.assignee?.memberId ?? ''}
+              value={everyone ? EVERYONE : (card.assignee?.memberId ?? '')}
               disabled={busy}
               onValueChange={(v) => onAssign(v || null)}
               options={issue ? [
-                { value: '', label: !card.assignee && issue.assignees.length > 0 ? `GitHub: ${issue.assignees.join(', ')}` : '담당자 없음' },
+                { value: '', label: !card.assignee && !everyone && issue.assignees.length > 0 ? `GitHub: ${issue.assignees.join(', ')}` : '담당자 없음' },
+                { value: EVERYONE, label: '공통 (팀원 모두)', disabled: currentMembers.some((m) => !m.githubLogin) },
                 ...currentMembers.map((m) => ({
                   value: m.id,
                   label: m.githubLogin ? m.name : `${m.name} (GitHub 아이디 없음)`,

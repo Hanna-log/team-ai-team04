@@ -38,6 +38,9 @@ import type {
 } from './types';
 import type { SearchResult } from './search';
 
+/** 담당자 고르기에서 팀원 모두의 일(공통)을 뜻하는 값. */
+export const EVERYONE = 'everyone';
+
 export class ApiError extends Error {
   status: number;
   /** 화면이 갈래를 나눌 때 쓰는 서버의 짧은 이름(예: TEAM_DELETION_SCHEDULED). */
@@ -316,11 +319,11 @@ export const api = {
     }, key);
   },
 
-  /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음. */
+  /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음, EVERYONE이면 팀원 모두(공통). */
   assignGitHubCards(teamId: string, cardIds: string[], memberId: string | null, key: string): Promise<WorkCard[]> {
     return request(`/api/teams/${teamId}/github/issues/assignees`, {
       method: 'POST',
-      body: JSON.stringify({ cardIds, memberId }),
+      body: JSON.stringify(memberId === EVERYONE ? { cardIds, everyone: true } : { cardIds, memberId }),
     }, key);
   },
 

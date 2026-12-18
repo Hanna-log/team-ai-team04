@@ -30,6 +30,18 @@ public class CardDeletion {
 		update("delete from work_card where team_id = :team and id = :card", teamId, cardId);
 	}
 
+	/** 카드에 AI 세션·직접 작업, 댓글, PR 리뷰 중 하나라도 붙어 있는지. */
+	public boolean hasRecords(UUID teamId, UUID cardId) {
+		return sql.sql("""
+				select exists (select 1 from agent_session where team_id = :team and card_id = :card)
+				    or exists (select 1 from card_comment where team_id = :team and card_id = :card)
+				    or exists (select 1 from pr_review where team_id = :team and card_id = :card)""")
+			.param("team", teamId)
+			.param("card", cardId)
+			.query(Boolean.class)
+			.single();
+	}
+
 	private void update(String statement, UUID teamId, UUID cardId) {
 		sql.sql(statement).param("team", teamId).param("card", cardId).update();
 	}
