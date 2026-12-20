@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, ApiError } from '../api';
+import { api, ApiError, EVERYONE } from '../api';
 import type { GitHubIssue, GitHubIssueSettings, MemberInfo, WorkCard } from '../types';
 import { ErrorAlert } from './common';
 import { AppSelect } from '@/components/ui/app-select';
@@ -285,7 +285,7 @@ function BulkAssign({ teamId, accessKey, cards, members, busy, run, onAssigned }
       const updated = await api.assignGitHubCards(teamId, ids, memberId, accessKey);
       setChecked(new Set());
       setPage(0);
-      onAssigned(updated, members.find((m) => m.id === memberId)?.name ?? null);
+      onAssigned(updated, memberId === EVERYONE ? '공통' : (members.find((m) => m.id === memberId)?.name ?? null));
     }, '담당자를 한꺼번에 바꾸지 못했습니다.');
   }
 
@@ -319,6 +319,7 @@ function BulkAssign({ teamId, accessKey, cards, members, busy, run, onAssigned }
           <AppSelect id="github-bulk-assignee" value={memberId} onValueChange={setMemberId}
             options={[
               { value: '', label: '팀원 고르기' },
+              { value: EVERYONE, label: '공통 (팀원 모두)', disabled: withLogin.length < members.length },
               ...members.map((m) => ({
                 value: m.id,
                 label: m.githubLogin ? `${m.name} (${m.githubLogin})` : `${m.name} (GitHub 아이디 없음)`,

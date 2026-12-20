@@ -59,7 +59,7 @@ public class OverlapTargets {
 		}
 		return cards.findById(cardId)
 			.filter(c -> c.getTeamId().equals(teamId))
-			.map(c -> new CardRef(c.getId(), c.getNumber(), c.getTitle()));
+			.map(c -> new CardRef(c.getId(), c.getNumber(), c.shownTitle()));
 	}
 
 	public List<Target> find(UUID teamId, UUID memberId, UUID ownCardId, Collection<String> touched) {
@@ -83,7 +83,7 @@ public class OverlapTargets {
 			List<String> hit = changed.stream().filter(f -> PathPatterns.matchesAny(scope, f) || real.contains(f)).toList();
 			if (!hit.isEmpty()) {
 				boolean scopeOnly = hit.stream().noneMatch(real::contains);
-				result.add(new Target(card.getAssigneeId(), card.getId(), card.getNumber(), card.getTitle(), scopeOnly,
+				result.add(new Target(card.getAssigneeId(), card.getId(), card.getNumber(), card.shownTitle(), scopeOnly,
 						false, hit));
 				covered.computeIfAbsent(card.getAssigneeId(), k -> new HashSet<>()).addAll(hit);
 			}

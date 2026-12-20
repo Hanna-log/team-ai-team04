@@ -495,10 +495,10 @@ export function App() {
         <RuleChangeBanner
           pending={pendingRules}
           onOpen={openRule}
-          onCheck={me.kind === 'MEMBER' ? async (versionId) => {
+          onCheck={async (versionId) => {
             await api.checkRuleFindings(me.team.id, versionId, accessKey);
             setPendingRules((list) => list.filter((p) => p.versionId !== versionId));
-          } : undefined}
+          }}
         />
       )}
       {navOf(tab) === 'timeline' && (

@@ -135,7 +135,7 @@ public class CardThreadService {
 			.filter(id -> !id.equals(caller.memberId()))
 			.toList();
 		if (!called.isEmpty()) {
-			events.publishEvent(new CardCommentMentioned(card.getTeamId(), cardId, card.getNumber(), card.getTitle(),
+			events.publishEvent(new CardCommentMentioned(card.getTeamId(), cardId, card.getNumber(), card.shownTitle(),
 					name(members, caller.memberId()), called, excerpt(clean), everyone));
 		}
 		return view(caller, saved, members);
@@ -285,7 +285,7 @@ public class CardThreadService {
 			.map(c -> {
 				WorkCard card = byId.get(c.getCardId());
 				return new CardThread.Mention(c.getId(),
-						new WorkingNowView.CardRef(card.getId(), card.getNumber(), card.getTitle()), c.getMemberId(),
+						new WorkingNowView.CardRef(card.getId(), card.getNumber(), card.shownTitle()), c.getMemberId(),
 						name(members, c.getMemberId()), excerpt(c.getBody()), c.getCreatedAt());
 			})
 			.toList();

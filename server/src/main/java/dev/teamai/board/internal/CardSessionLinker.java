@@ -1,5 +1,7 @@
 package dev.teamai.board.internal;
 
+import java.util.UUID;
+
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -21,10 +23,14 @@ class CardSessionLinker {
 
 	private final BranchCardFinder branchCards;
 
-	CardSessionLinker(WorkCardRepository cards, SessionService sessions, BranchCardFinder branchCards) {
+	private final IssueCardStarter starter;
+
+	CardSessionLinker(WorkCardRepository cards, SessionService sessions, BranchCardFinder branchCards,
+			IssueCardStarter starter) {
 		this.cards = cards;
 		this.sessions = sessions;
 		this.branchCards = branchCards;
+		this.starter = starter;
 	}
 
 	@EventListener
@@ -32,7 +38,7 @@ class CardSessionLinker {
 	void on(SessionCardLinkRequested event) {
 		cards.findById(event.cardId())
 			.filter(card -> card.getTeamId().equals(event.teamId()))
-			.ifPresent(card -> sessions.linkCard(event.teamId(), event.sessionPk(), card.getId()));
+			.ifPresent(card -> link(event.teamId(), event.sessionPk(), card));
 	}
 
 	/** 카드 없이 열린 세션은 브랜치(카드 번호 또는 팀 정규식의 이슈 번호)로 찾은 카드에 연결한다. 이미 연결된 세션은 바꾸지 않는다. */
@@ -40,7 +46,11 @@ class CardSessionLinker {
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(SessionBranchLinkRequested event) {
 		branchCards.find(event.teamId(), event.branch())
-			.ifPresent(card -> sessions.linkCard(event.teamId(), event.sessionPk(), card.getId()));
+			.ifPresent(card -> link(event.teamId(), event.sessionPk(), card));
+	}
+
+	private void link(UUID teamId, UUID sessionPk, WorkCard card) {
+		sessions.linkCard(teamId, sessionPk, card.getId()).ifPresent(memberId -> starter.start(card, memberId));
 	}
 
 }

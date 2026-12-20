@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.teamai.board.BoardService;
 import dev.teamai.board.CardView;
 import dev.teamai.board.GitHubIssue;
+import dev.teamai.board.GitHubIssueSync;
 import dev.teamai.board.GitHubIssues;
 import dev.teamai.common.ApiException;
 import dev.teamai.team.TeamService;
@@ -31,10 +32,13 @@ class GitHubIssueController {
 	private final BoardService board;
 	private final TeamService teams;
 
-	GitHubIssueController(GitHubIssues github, BoardService board, TeamService teams) {
+	private final GitHubIssueSync issueSync;
+
+	GitHubIssueController(GitHubIssues github, BoardService board, TeamService teams, GitHubIssueSync issueSync) {
 		this.github = github;
 		this.board = board;
 		this.teams = teams;
+		this.issueSync = issueSync;
 	}
 
 	record Search(@Size(max = 240) String query) {
@@ -48,8 +52,9 @@ class GitHubIssueController {
 			@Size(max = 500) List<@Positive Integer> numbers) {
 	}
 
-	/** 카드 여러 장의 GitHub 담당자를 한 팀원으로(비우면 담당자 없음). */
-	record Assign(@jakarta.validation.constraints.NotEmpty @Size(max = 100) List<UUID> cardIds, UUID memberId) {
+	/** 카드 여러 장의 GitHub 담당자를 한 팀원으로, {@code everyone}이면 지금 팀원 모두(공통)로(둘 다 없으면 담당자 없음). */
+	record Assign(@jakarta.validation.constraints.NotEmpty @Size(max = 100) List<UUID> cardIds, UUID memberId,
+			Boolean everyone) {
 	}
 
 	record Connect(@Positive long repositoryId, @Positive long id, @Positive int number, UUID cardId) {
@@ -123,7 +128,16 @@ class GitHubIssueController {
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
 		var caller = teams.resolve(auth).requireTeam(teamId);
 		List<String> logins = List.of();
-		if (input.memberId() != null) {
+		if (Boolean.TRUE.equals(input.everyone())) {
+			var active = teams.activeMembers(teamId);
+			var missing = active.stream().filter(m -> m.githubLogin() == null).map(m -> m.name()).toList();
+			if (!missing.isEmpty()) {
+				throw ApiException.badRequest("공통으로 지정하려면 모든 팀원의 GitHub 아이디가 필요해요. 없는 팀원: "
+						+ String.join(", ", missing));
+			}
+			logins = active.stream().map(m -> m.githubLogin()).toList();
+		}
+		else if (input.memberId() != null) {
 			var member = teams.activeMembers(teamId).stream().filter(m -> m.id().equals(input.memberId())).findFirst()
 				.orElseThrow(() -> ApiException.notFound("팀원을 찾을 수 없습니다."));
 			if (member.githubLogin() == null) {
@@ -154,6 +168,13 @@ class GitHubIssueController {
 		var issue = github.fetch(caller, caller.teamId(), number);
 		return board.syncGitHubIssue(caller, issue).map(ResponseEntity::ok)
 			.orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	/** 저장소 이슈·PR과 계획판을 지금 바로 맞춘다(평소에는 서버가 5분마다 맞춘다). */
+	@PostMapping("/api/teams/{teamId}/github/issues/sync")
+	GitHubIssueSync.Result syncNow(@PathVariable UUID teamId,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return issueSync.syncNow(teams.resolve(auth), teamId);
 	}
 
 	@PostMapping("/api/cards/{cardId}/github/refresh")

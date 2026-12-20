@@ -38,6 +38,9 @@ import type {
 } from './types';
 import type { SearchResult } from './search';
 
+/** 담당자 고르기에서 팀원 모두의 일(공통)을 뜻하는 값. */
+export const EVERYONE = 'everyone';
+
 export class ApiError extends Error {
   status: number;
   /** 화면이 갈래를 나눌 때 쓰는 서버의 짧은 이름(예: TEAM_DELETION_SCHEDULED). */
@@ -316,12 +319,17 @@ export const api = {
     }, key);
   },
 
-  /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음. */
+  /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음, EVERYONE이면 팀원 모두(공통). */
   assignGitHubCards(teamId: string, cardIds: string[], memberId: string | null, key: string): Promise<WorkCard[]> {
     return request(`/api/teams/${teamId}/github/issues/assignees`, {
       method: 'POST',
-      body: JSON.stringify({ cardIds, memberId }),
+      body: JSON.stringify(memberId === EVERYONE ? { cardIds, everyone: true } : { cardIds, memberId }),
     }, key);
+  },
+
+  /** 저장소 이슈·PR과 계획판을 지금 바로 맞춘다(평소에는 서버가 5분마다 맞춘다). */
+  syncGitHubIssues(teamId: string, key: string): Promise<{ added: number; updated: number; removed: number }> {
+    return request(`/api/teams/${teamId}/github/issues/sync`, { method: 'POST' }, key);
   },
 
   connectGitHubIssue(teamId: string, issue: GitHubIssue, cardId: string | null, key: string): Promise<WorkCard> {

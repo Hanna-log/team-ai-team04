@@ -152,7 +152,7 @@ public class BoardService {
 		for (WorkCard c : targets) {
 			java.util.Set<String> files = touched.getOrDefault(c.getId(), java.util.Set.of());
 			aiFilesByMember.computeIfAbsent(c.getAssigneeId(), k -> new java.util.HashSet<>()).addAll(files);
-			result.add(new CardView.WatchCard(c.getId(), c.getTitle(), c.getAssigneeId(),
+			result.add(new CardView.WatchCard(c.getId(), c.shownTitle(), c.getAssigneeId(),
 					memberName(members, c.getAssigneeId()), splitLines(c.getFileScope()), List.copyOf(files)));
 		}
 		// 직접 작업: 같은 팀원의 카드 연결 세션이 이미 보낸 파일은 빼서 같은 파일이 두 번 잡히지 않게 한다.
@@ -189,7 +189,7 @@ public class BoardService {
 			.toList();
 		known.putAll(cardMap(missing));
 		Map<UUID, WorkingNowView.CardRef> refs = new HashMap<>();
-		known.forEach((id, c) -> refs.put(id, new WorkingNowView.CardRef(id, c.getNumber(), c.getTitle())));
+		known.forEach((id, c) -> refs.put(id, new WorkingNowView.CardRef(id, c.getNumber(), c.shownTitle())));
 		List<WorkingNowAssembler.ScopeCard> scopes = inProgress.stream()
 			.filter(c -> c.getAssigneeId() != null)
 			.map(c -> new WorkingNowAssembler.ScopeCard(refs.get(c.getId()), c.getAssigneeId(),
@@ -412,6 +412,59 @@ public class BoardService {
 		return Optional.of(toViews(caller, teamId, List.of(card)).getFirst());
 	}
 
+	/** 카드가 열린 이슈로 알고 있는 이슈들(번호별). 정기 동기화가 저장소의 열린 이슈 목록과 견준다. */
+	Map<Integer, GitHubIssue> knownOpenIssues(UUID teamId, long repositoryId) {
+		return cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueState(teamId, repositoryId, "open")
+			.stream()
+			.map(WorkCard::getGitHubIssue)
+			.collect(Collectors.toMap(GitHubIssue::number, Function.identity()));
+	}
+
+	/**
+	 * 열린 PR에 맞춰 이슈 카드를 옮긴다. 리뷰를 받는 PR이 있으면 리뷰 중, Draft PR이면 진행 중이고, PR이 머지되지 않고 닫혀 이슈가 열린 채면 리뷰
+	 * 중에서 진행 중으로 돌아온다.
+	 * @return 옮긴 카드 수
+	 */
+	@Transactional
+	public int applyPullRequests(UUID teamId, long repositoryId, Map<Integer, Boolean> pullRequests) {
+		cards.lockGitHubLinks(teamId);
+		int moved = 0;
+		for (WorkCard card : cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueState(teamId, repositoryId,
+				"open")) {
+			Boolean ready = pullRequests.get(card.getGitHubIssue().number());
+			CardStatus before = card.getStatus();
+			CardStatus after = ready == null ? (before == CardStatus.IN_REVIEW ? CardStatus.IN_PROGRESS : before)
+					: ready ? CardStatus.IN_REVIEW : CardStatus.IN_PROGRESS;
+			if (after != before) {
+				card.moveTo(after, clock.instant());
+				activities.save(CardActivity.statusChanged(teamId, card.getId(), null, before.name(), after.name(),
+						clock.instant()));
+				moved++;
+			}
+		}
+		return moved;
+	}
+
+	/**
+	 * GitHub에서 삭제된 이슈의 카드를 정리한다. 기록이 없는 카드는 지우고, AI 세션·댓글·리뷰가 붙은 카드는 기록을 잃지 않게 완료로 옮긴다.
+	 */
+	@Transactional
+	public void removeDeletedIssue(UUID teamId, long repositoryId, int number) {
+		cards.lockGitHubLinks(teamId);
+		WorkCard card = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(teamId, repositoryId, number)
+			.orElse(null);
+		if (card == null) {
+			return;
+		}
+		if (deletion.hasRecords(teamId, card.getId())) {
+			GitHubIssue i = card.getGitHubIssue();
+			card.linkGitHubIssue(new GitHubIssue(i.repositoryId(), i.id(), i.number(), i.title(), "closed", i.assignees(),
+					i.url(), i.updatedAt()));
+			return;
+		}
+		deletion.delete(teamId, card.getId());
+	}
+
 	@Transactional
 	public CardView refreshGitHubIssue(Caller caller, UUID cardId, GitHubIssue expected, GitHubIssue issue) {
 		cards.lockGitHubLinks(caller.teamId());
@@ -464,7 +517,7 @@ public class BoardService {
 		requireCreatorOrTeamKey(caller, card, "지울");
 		sessions.unlinkCard(card.getTeamId(), cardId);
 		deletion.delete(card.getTeamId(), cardId);
-		audit.record(caller, AuditLog.Action.CARD_DELETED, "#" + card.getNumber(), card.getTitle());
+		audit.record(caller, AuditLog.Action.CARD_DELETED, "#" + card.getNumber(), card.shownTitle());
 	}
 
 	/**
@@ -568,7 +621,7 @@ public class BoardService {
 		Map<UUID, WorkCard> byId = cardMap(moves.stream().map(CardActivity::getCardId).toList());
 		return moves.stream().filter(a -> byId.containsKey(a.getCardId())).map(a -> {
 			WorkCard c = byId.get(a.getCardId());
-			return new BoardDigest.CardMove(c.getNumber(), c.getTitle(), CardStatus.valueOf(a.getFromStatus()),
+			return new BoardDigest.CardMove(c.getNumber(), c.shownTitle(), CardStatus.valueOf(a.getFromStatus()),
 					CardStatus.valueOf(a.getToStatus()), a.getOccurredAt());
 		}).toList();
 	}
@@ -588,7 +641,7 @@ public class BoardService {
 			List<String> files = o.getFiles() == null ? List.of()
 					: Arrays.stream(o.getFiles().split("[\\n,]")).map(String::strip).filter(f -> !f.isEmpty()).toList();
 			return new BoardDigest.OverlapNote(src == null ? "?" : src.name(), tgt == null ? "?" : tgt.name(),
-					c.getNumber(), c.getTitle(), files, o.isTargetHumanWork(), o.getDetectedAt());
+					c.getNumber(), c.shownTitle(), files, o.isTargetHumanWork(), o.getDetectedAt());
 		}).toList();
 	}
 
@@ -651,8 +704,11 @@ public class BoardService {
 		return teams.activeMembers(teamId).stream().collect(Collectors.toMap(MemberInfo::id, Function.identity()));
 	}
 
-	/** GitHub 이슈의 담당자 중 GitHub 아이디를 등록한 지금 팀원(대소문자 무시). 담당자 순서대로 처음 맞는 사람, 없으면 {@code null}. */
+	/** GitHub 이슈의 담당자 중 GitHub 아이디를 등록한 지금 팀원(대소문자 무시). 담당자 순서대로 처음 맞는 사람, 없거나 모두의 일(공통)이면 {@code null}. */
 	private static MemberInfo githubAssignee(Map<UUID, MemberInfo> members, GitHubIssue issue) {
+		if (assignedToEveryone(members, issue)) {
+			return null;
+		}
 		for (String login : issue.assignees()) {
 			for (MemberInfo m : members.values()) {
 				if (!m.removed() && m.githubLogin() != null && m.githubLogin().equalsIgnoreCase(login)) {
@@ -661,6 +717,13 @@ public class BoardService {
 			}
 		}
 		return null;
+	}
+
+	/** 지금 팀원이 두 명 이상이고 모두 담당자면 한 사람의 일이 아니라 공통이다. */
+	private static boolean assignedToEveryone(Map<UUID, MemberInfo> members, GitHubIssue issue) {
+		List<MemberInfo> active = members.values().stream().filter(m -> !m.removed()).toList();
+		return active.size() > 1 && active.stream()
+			.allMatch(m -> m.githubLogin() != null && issue.assignees().stream().anyMatch(m.githubLogin()::equalsIgnoreCase));
 	}
 
 	private Map<UUID, MemberInfo> memberMap(UUID teamId) {
@@ -700,8 +763,8 @@ public class BoardService {
 				MemberInfo gm = githubAssignee(members, issue);
 				assignee = gm == null ? null : new CardView.Assignee(gm.id(), gm.name(), gm.agent(), representative);
 			}
-			String title = issue == null ? c.getTitle() : issue.title();
-			CardStatus status = issue == null ? c.getStatus() : issue.cardStatus();
+			String title = c.shownTitle();
+			CardStatus status = c.shownStatus();
 			return new CardView(c.getId(), c.getTeamId(), c.getNumber(), title, c.getDescription(), status,
 					assignee, c.getDueDate(), splitLines(c.getFileScope()), linked,
 					cardOverlaps, cardActivities, handoff, c.getCreatedAt(), c.getUpdatedAt(), latestArchCheck(linked),
@@ -800,7 +863,7 @@ public class BoardService {
 	}
 
 	private Map<UUID, String> titles(List<UUID> cardIds) {
-		return cards.findAllById(cardIds).stream().collect(Collectors.toMap(WorkCard::getId, WorkCard::getTitle));
+		return cards.findAllById(cardIds).stream().collect(Collectors.toMap(WorkCard::getId, WorkCard::shownTitle));
 	}
 
 	private static String memberName(Map<UUID, MemberInfo> members, UUID memberId) {

@@ -12,12 +12,13 @@ import {
   Copy,
   FolderTree,
   Pencil,
+  RefreshCw,
   User,
   GitBranch,
   GitCommitHorizontal,
   Trash2,
 } from 'lucide-react';
-import { api, ApiError } from '../api';
+import { api, ApiError, EVERYONE } from '../api';
 import { formatActivityTime, formatShortTime } from '../format';
 import type { CardActivity, CardHandoff, CardOverlap, CardStatusApi, MeResponse, MemberInfo, WorkCard } from '../types';
 import { CARD_STATUS_STYLES, StatusBadge, type CardStatus } from './StatusBadge';
@@ -106,6 +107,10 @@ export function PlanBoardTab({
   const [dueDate, setDueDate] = useState('');
   const [scope, setScope] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [who, setWho] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   // 방금 이슈를 연결한 카드는 접지 않는다(눈앞에서 사라지지 않게).
   const [justConnected, setJustConnected] = useState<readonly string[]>([]);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
@@ -249,6 +254,23 @@ export function PlanBoardTab({
     }
   }
 
+  async function handleSync() {
+    setSyncing(true);
+    setSyncNotice(null);
+    setError(null);
+    try {
+      const r = await api.syncGitHubIssues(me.team.id, accessKey);
+      await load();
+      setSyncNotice(r.added + r.updated + r.removed === 0
+        ? '이미 최신이에요.'
+        : `새 카드 ${r.added}개, 바뀐 카드 ${r.updated}개, 지운 카드 ${r.removed}개를 반영했어요.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'GitHub 이슈를 가져오지 못했습니다.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function handleCopyStartCommand(cardId: string, command: string) {
     try {
       await navigator.clipboard.writeText(command);
@@ -258,6 +280,9 @@ export function PlanBoardTab({
       setCopiedCardId(null);
     }
   }
+
+  const filtering = search.trim() !== '' || who !== '';
+  const visible = filtering ? cards.filter((c) => matchesSearch(c, search) && matchesWho(c, who, current)) : cards;
 
   return (
     <>
@@ -335,12 +360,50 @@ export function PlanBoardTab({
         </p>
       )}
 
+      <div role="search" aria-label="카드 찾기" className="flex flex-wrap items-center gap-2">
+        <Input
+          type="search"
+          aria-label="카드 검색"
+          placeholder="제목이나 번호로 찾기"
+          className="w-full sm:w-64"
+          value={search}
+          maxLength={200}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <AppSelect
+          aria-label="담당자별 보기"
+          className="w-auto min-w-36"
+          value={who}
+          onValueChange={setWho}
+          options={[
+            { value: '', label: '모든 담당자' },
+            ...(me.member ? [{ value: me.member.id, label: '내 담당' }] : []),
+            ...current.filter((m) => m.id !== me.member?.id).map((m) => ({ value: m.id, label: m.name })),
+            { value: EVERYONE, label: '공통' },
+            { value: NOBODY, label: '담당자 없음' },
+          ]}
+        />
+        {filtering && (
+          <>
+            <span role="status" className="text-sm text-muted-foreground">{visible.length}개</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setSearch(''); setWho(''); }}>
+              모두 보기
+            </Button>
+          </>
+        )}
+        <Button type="button" variant="outline" size="sm" className="sm:ml-auto" disabled={syncing} onClick={() => void handleSync()}>
+          <RefreshCw aria-hidden="true" className={cn(syncing && 'animate-spin')} />
+          {syncing ? '가져오는 중…' : '최신 이슈 가져오기'}
+        </Button>
+        {syncNotice && <p role="status" className="w-full text-sm text-muted-foreground">{syncNotice}</p>}
+      </div>
+
       {loading ? (
         <EmptyState>계획판을 불러오는 중입니다…</EmptyState>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col, index) => {
-            const inColumn = cards.filter((c) => c.status === col.api);
+            const inColumn = visible.filter((c) => c.status === col.api);
             const isFocused = (c: WorkCard) => focusCard !== null && c.number === focusCard;
             const folded = inColumn.filter((c) => !isFocused(c) && !justConnected.includes(c.id) && (c.status === 'DONE' || isIdleIssue(c)));
             const full = inColumn.filter((c) => !folded.includes(c));
@@ -384,7 +447,7 @@ export function PlanBoardTab({
                 </div>
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
                 {full.map(renderCard)}
-                {idle.length > 0 && <IdleIssues cards={idle} renderCard={renderCard} />}
+                {idle.length > 0 && <TitleList cards={idle} pageSize={IDLE_PAGE} renderCard={renderCard} />}
                 {finished.length > 0 && <TitleList cards={finished} renderCard={renderCard} />}
               </section>
             );
@@ -407,20 +470,6 @@ function isIdleIssue(card: WorkCard): boolean {
 interface FoldedCardsProps {
   cards: WorkCard[];
   renderCard: (card: WorkCard) => ReactNode;
-}
-
-/** 시작 안 한 이슈: 개수만 보이고, 누르면 제목 목록이 나온다. */
-function IdleIssues({ cards, renderCard }: FoldedCardsProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="ghost" size="sm" className="justify-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-        시작 안 한 이슈 {cards.length}개
-      </Button>
-      {open && <TitleList cards={cards} pageSize={IDLE_PAGE} renderCard={renderCard} />}
-    </>
-  );
 }
 
 /** 제목만 한 줄씩 보이고, 제목을 누르면 그 카드만 펼쳐진다. */
@@ -457,6 +506,36 @@ function TitleList({ cards, pageSize = Infinity, renderCard }: FoldedCardsProps 
       )}
     </>
   );
+}
+
+/** GitHub 담당자에 지금 팀원(두 명 이상)이 모두 있으면 공통이다. 서버와 같은 규칙. */
+function isEveryone(logins: readonly string[], current: readonly MemberInfo[]): boolean {
+  const lower = logins.map((l) => l.toLowerCase());
+  return current.length > 1 && current.every((m) => Boolean(m.githubLogin) && lower.includes(m.githubLogin!.toLowerCase()));
+}
+
+/** 담당자별 보기에서 '담당자 없음'을 뜻하는 값. */
+const NOBODY = 'nobody';
+
+/** 제목에 검색어가 있거나, 검색어가 카드 번호·이슈 번호와 같으면 맞는다(#는 있어도 없어도 된다). */
+function matchesSearch(card: WorkCard, search: string): boolean {
+  const q = search.trim().toLowerCase();
+  if (!q) return true;
+  const number = q.replace(/^#/, '');
+  return card.title.toLowerCase().includes(q) || String(card.number) === number || String(card.githubIssue?.number) === number;
+}
+
+/** 이슈 카드는 GitHub 담당자 전원으로 찾는다(둘이 맡은 이슈는 두 사람 모두에게 나온다). 공통 이슈는 '공통'에만 나온다. */
+function matchesWho(card: WorkCard, who: string, current: readonly MemberInfo[]): boolean {
+  if (!who) return true;
+  const logins = card.githubIssue?.assignees ?? [];
+  const everyone = isEveryone(logins, current);
+  if (who === EVERYONE) return everyone;
+  if (who === NOBODY) return card.githubIssue ? logins.length === 0 : !card.assignee;
+  if (everyone) return false;
+  if (!card.githubIssue) return card.assignee?.memberId === who;
+  const login = current.find((m) => m.id === who)?.githubLogin?.toLowerCase();
+  return login !== undefined && logins.some((l) => l.toLowerCase() === login);
 }
 
 const LABEL_BY_API: Record<CardStatusApi, string> = {
@@ -653,6 +732,7 @@ function BoardCard({
   // 지운 카드는 되돌릴 수 없어 한 번 더 묻는다.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const issue = card.githubIssue;
+  const everyone = issue ? isEveryone(issue.assignees, currentMembers) : false;
   const linkedSessions = card.sessions ?? [];
   const aiSessions = linkedSessions.filter((s) => !s.commit);
   const session = card.assignee?.session ?? aiSessions.find((s) => s.active) ?? aiSessions[0] ?? null;
@@ -739,7 +819,7 @@ function BoardCard({
           <a className="font-medium underline" href={issue.url} target="_blank" rel="noreferrer">
             GitHub 이슈 #{issue.number} · {issue.state === 'open' ? '열림' : '닫힘'}
           </a>
-          <span>상태는 GitHub에서 바꾼 뒤 새로고침하세요. 담당자는 여기서 바꾸면 GitHub 이슈에도 반영돼요.</span>
+          <span>상태는 작업, PR, 이슈 닫힘에 맞춰 자동으로 바뀌어요. 담당자는 여기서 바꾸면 GitHub 이슈에도 반영돼요.</span>
           <div className="flex flex-wrap gap-1">
             <Button type="button" size="xs" variant="outline" disabled={busy}
               onClick={() => void onGitHubChange('refresh')}>이슈 새로고침</Button>
@@ -822,11 +902,12 @@ function BoardCard({
               aria-label={`${card.title} 담당자`}
               size="sm"
               className="text-xs"
-              value={card.assignee?.memberId ?? ''}
+              value={everyone ? EVERYONE : (card.assignee?.memberId ?? '')}
               disabled={busy}
               onValueChange={(v) => onAssign(v || null)}
               options={issue ? [
-                { value: '', label: !card.assignee && issue.assignees.length > 0 ? `GitHub: ${issue.assignees.join(', ')}` : '담당자 없음' },
+                { value: '', label: !card.assignee && !everyone && issue.assignees.length > 0 ? `GitHub: ${issue.assignees.join(', ')}` : '담당자 없음' },
+                { value: EVERYONE, label: '공통 (팀원 모두)', disabled: currentMembers.some((m) => !m.githubLogin) },
                 ...currentMembers.map((m) => ({
                   value: m.id,
                   label: m.githubLogin ? m.name : `${m.name} (GitHub 아이디 없음)`,
