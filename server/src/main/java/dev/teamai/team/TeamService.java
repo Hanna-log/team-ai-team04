@@ -291,7 +291,7 @@ public class TeamService {
 
 	/** 나간 팀원까지 모두. 지난 기록의 이름과 '나간 팀원' 표시에 쓴다. */
 	public List<MemberInfo> members(UUID teamId) {
-		List<Member> list = members.findByTeamIdOrderByCreatedAtAsc(teamId);
+		List<Member> list = members.findByTeamIdOrderByDisplayOrderAscCreatedAtAsc(teamId);
 		if (list.isEmpty()) {
 			return List.of();
 		}
@@ -634,7 +634,7 @@ public class TeamService {
 	public MemberDirectory memberDirectory(UUID teamId) {
 		Map<UUID, String> names = new java.util.HashMap<>();
 		Map<UUID, Integer> units = new java.util.HashMap<>();
-		for (Member m : members.findByTeamIdOrderByCreatedAtAsc(teamId)) {
+		for (Member m : members.findByTeamIdOrderByDisplayOrderAscCreatedAtAsc(teamId)) {
 			names.put(m.getId(), m.getName());
 			// 팀원이 예전에 고른 단위(member.activity_unit)와 상관없이 모두 날짜만 보여 준다.
 			units.put(m.getId(), dev.teamai.common.ActivityTime.DAY_MINUTES);

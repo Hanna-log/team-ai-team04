@@ -10,7 +10,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface MemberRepository extends JpaRepository<Member, UUID> {
 
-	List<Member> findByTeamIdOrderByCreatedAtAsc(UUID teamId);
+	/** 화면에 보여 주는 순서대로. PostgreSQL은 오름차순에서 빈 값을 뒤에 둔다. */
+	List<Member> findByTeamIdOrderByDisplayOrderAscCreatedAtAsc(UUID teamId);
 
 	boolean existsByTeamIdAndNameAndRemovedAtIsNull(UUID teamId, String name);
 

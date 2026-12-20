@@ -27,27 +27,31 @@ export function isIdleIssue(card: WorkCard): boolean {
     && (card.overlaps ?? []).length === 0 && !card.handoff;
 }
 
-export interface IssueGroup {
+export interface AssigneeGroup {
   key: string;
   label: string;
   cards: WorkCard[];
 }
 
+/** 이슈 카드는 GitHub 담당자로, 직접 만든 카드는 카드 담당자로 찾는다. */
+export function matchesWho(card: WorkCard, who: string, current: readonly MemberInfo[]): boolean {
+  if (!who || card.githubIssue) return issueMatchesWho(card.githubIssue?.assignees ?? [], who, current);
+  return who === NOBODY ? !card.assignee : card.assignee?.memberId === who;
+}
+
 /**
- * 시작 안 한 이슈를 담당자 미배정 → 공통 → 팀원(내가 맨 앞) 순서로 나눈다. 여럿이 맡은 이슈는 먼저 맞는 한 곳에만 넣고, 팀원이 아닌
- * 사람만 맡은 이슈는 맨 끝에 모은다. 빈 묶음은 뺀다.
+ * 카드를 팀원별 → 공통 → 미배정 순서로 나눈다. 여럿이 맡은 이슈는 먼저 맞는 한 곳에만 넣고, 지금 팀원이 아닌 사람만 맡은 카드는 맨 끝에
+ * 모은다. 빈 묶음은 뺀다.
  */
-export function groupByAssignee(cards: readonly WorkCard[], current: readonly MemberInfo[], myMemberId?: string): IssueGroup[] {
-  const people = [...current].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId));
-  const groups: IssueGroup[] = [
-    { key: NOBODY, label: '담당자 미배정', cards: [] },
+export function groupByAssignee(cards: readonly WorkCard[], current: readonly MemberInfo[]): AssigneeGroup[] {
+  const groups: AssigneeGroup[] = [
+    ...current.map((m) => ({ key: m.id, label: m.name, cards: [] })),
     { key: EVERYONE, label: '공통', cards: [] },
-    ...people.map((m) => ({ key: m.id, label: m.name, cards: [] })),
+    { key: NOBODY, label: '미배정', cards: [] },
   ];
-  const others: IssueGroup = { key: 'others', label: '그 밖의 담당자', cards: [] };
+  const others: AssigneeGroup = { key: 'others', label: '그 밖의 담당자', cards: [] };
   for (const card of cards) {
-    const logins = card.githubIssue?.assignees ?? [];
-    (groups.find((g) => issueMatchesWho(logins, g.key, current)) ?? others).cards.push(card);
+    (groups.find((g) => matchesWho(card, g.key, current)) ?? others).cards.push(card);
   }
   return [...groups, others].filter((g) => g.cards.length > 0);
 }

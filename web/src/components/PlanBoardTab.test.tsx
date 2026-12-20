@@ -850,6 +850,7 @@ describe('계획판', () => {
     expect(within(done).queryByRole('article')).not.toBeInTheDocument();
     expect(within(done).getByRole('button', { name: /완료 6/ })).toBeInTheDocument();
     expect(within(done).getAllByRole('button')).toHaveLength(7);
+    expect(within(done).getByRole('region', { name: '완료 · 미배정' })).toBeInTheDocument();
     fireEvent.click(within(done).getByRole('button', { name: /완료 1/ }));
     expect(within(done).getByRole('article', { name: '완료 1' })).toBeInTheDocument();
   });
@@ -903,10 +904,10 @@ describe('계획판', () => {
     const titles = () => within(screen.getByRole('region', { name: '할 일' })).queryAllByRole('button').map((b) => b.textContent);
     await screen.findByRole('button', { name: /로그인 API/ });
 
-    // 담당자별로 나뉘어 제목이 처음부터 모두 보인다.
-    expect(screen.getAllByRole('region', { name: /^시작 안 한 이슈/ }).map((r) => r.getAttribute('aria-label')))
-      .toEqual(['담당자 미배정', '공통', '이승현', '김수영'].map((name) => `시작 안 한 이슈 · ${name}`));
-    expect(titles()).toEqual(['#4빈 이슈', '#3README 마감', '#1로그인 API', '#2알림 목록']);
+    // 팀원 → 공통 → 미배정으로 나뉘어 제목이 처음부터 모두 보인다.
+    expect(screen.getAllByRole('region', { name: /^할 일 · / }).map((r) => r.getAttribute('aria-label')))
+      .toEqual(['이승현', '김수영', '공통', '미배정'].map((name) => `할 일 · ${name}`));
+    expect(titles()).toEqual(['#1로그인 API', '#2알림 목록', '#3README 마감', '#4빈 이슈']);
 
     fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: '#302' } });
     expect(titles()).toEqual(['#2알림 목록']);
