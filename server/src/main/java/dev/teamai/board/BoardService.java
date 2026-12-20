@@ -98,7 +98,8 @@ public class BoardService {
 
 	public List<CardView> list(Caller caller, UUID teamId) {
 		caller.requireTeam(teamId);
-		return toViews(caller, teamId, cards.findByTeamIdOrderByCreatedAtAsc(teamId));
+		return toViews(caller, teamId,
+				cards.findByTeamIdOrderByCreatedAtAsc(teamId).stream().filter(c -> !c.isHidden()).toList());
 	}
 
 	public CardView get(Caller caller, UUID cardId) {
@@ -338,7 +339,13 @@ public class BoardService {
 		cards.lockGitHubLinks(teamId);
 		WorkCard existing = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(
 				teamId, issue.repositoryId(), issue.number()).orElse(null);
+		if (existing != null && existing.isHidden() && cardId != null && !deletion.hasRecords(teamId, existing.getId())) {
+			// 가져오기를 취소한 이슈를 다른 카드에 연결하면, 숨겨 둔 카드는 필요 없다.
+			deletion.delete(teamId, existing.getId());
+			existing = null;
+		}
 		if (existing != null) {
+			existing.setHidden(false);
 			if (!existing.getGitHubIssue().sameIssue(issue) || (cardId != null && !existing.getId().equals(cardId))) {
 				throw githubConflict("이 이슈는 이미 다른 연결에 사용 중입니다.");
 			}
@@ -371,15 +378,44 @@ public class BoardService {
 			if (!issue.isOpen()) {
 				continue;
 			}
-			if (cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(teamId, issue.repositoryId(),
-					issue.number()).isPresent()) {
-				existing++;
+			WorkCard card = cards.findByTeamIdAndGithubIssueRepositoryIdAndGithubIssueNumber(teamId, issue.repositoryId(),
+					issue.number()).orElse(null);
+			if (card != null) {
+				if (card.isHidden()) {
+					card.setHidden(false);
+					created++;
+				}
+				else {
+					existing++;
+				}
 				continue;
 			}
 			newImportedCard(caller, teamId).linkGitHubIssue(issue);
 			created++;
 		}
 		return new ImportResult(created, existing);
+	}
+
+	/**
+	 * 이슈 가져오기를 취소한다: 아직 시작하지 않은 이슈 카드를 계획판에서 뺀다. 시작했거나 기록이 붙은 카드는 건너뛴다. 카드를 지우지 않고
+	 * 숨기므로 정기 동기화가 다시 만들지 않고, 다시 가져오거나 작업이 시작되면 그대로 돌아온다.
+	 * @return 뺀 카드 수
+	 */
+	@Transactional
+	public int cancelImport(Caller caller, UUID teamId, java.util.Collection<UUID> cardIds) {
+		caller.requireTeam(teamId);
+		cards.lockGitHubLinks(teamId);
+		int hidden = 0;
+		for (UUID cardId : new java.util.LinkedHashSet<>(cardIds)) {
+			WorkCard card = cards.findByIdAndTeamId(cardId, teamId).orElse(null);
+			if (card == null || card.getGitHubIssue() == null || card.isHidden() || card.shownStatus() != CardStatus.TODO
+					|| deletion.hasRecords(teamId, cardId)) {
+				continue;
+			}
+			card.setHidden(true);
+			hidden++;
+		}
+		return hidden;
 	}
 
 	/**

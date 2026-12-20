@@ -228,7 +228,8 @@ public class SearchSql {
 		StringBuilder sql = select("'" + SearchView.CARD + "'", "c.id", "c.updated_at", "c.assignee_id", NO_UUID,
 				"c.id", "c.number", CARD_TITLE, "cast(c.title as text)", "c.description", "c.github_issue_title",
 				NO_TEXT, NO_TEXT, NO_TEXT, "cast(c.status as text)", NO_TEXT, NO_TEXT)
-			.append(" from work_card c where c.team_id = :team");
+			.append(" from work_card c where c.team_id = :team"
+					+ " and not (c.hidden and c.status = 'TODO' and coalesce(c.github_issue_state, '') = 'open')");
 		for (int i = 0; i < q.terms().size(); i++) {
 			sql.append(" and ").append(CARD_TEXT).append(" ilike :t").append(i);
 		}

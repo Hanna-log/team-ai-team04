@@ -62,6 +62,37 @@ describe('GitHub 이슈 가져오기', () => {
     expect(await screen.findByText(/고른 이슈 2개를 새 카드로 가져왔습니다/)).toBeTruthy();
   });
 
+  it('담당자를 골라 그 사람의 이슈만 가져오고, 시작 안 한 카드만 가져오기를 취소한다', async () => {
+    const people = [members[0], { ...members[1], githubLogin: 'jimin' }];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/github')) return json({ repository: 'example/project', newIssueUrl: null, ready: true });
+      if (url.endsWith('/search')) return json([issue(1, ['hanna-log']), issue(2, ['jimin']), issue(3, ['Hanna-log', 'jimin']), issue(4)]);
+      if (url.endsWith('/import')) return json({ created: 1, existing: 0 });
+      if (url.endsWith('/cancel-import')) return json({ hidden: 1 });
+      return json([]);
+    });
+    const mine = { ...card(1), githubIssue: issue(1, ['Hanna-log']) } as WorkCard;
+    const started = { ...card(5), status: 'IN_PROGRESS', githubIssue: issue(5, ['Hanna-log']) } as WorkCard;
+    render(<GitHubIssuePicker teamId="team-1" accessKey="k" cards={[mine, started, card(6)]} onConnected={vi.fn()}
+      members={people} myMemberId="m-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub 이슈 가져오기' }));
+    const body = (path: string) =>
+      JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).endsWith(path))?.[1]?.body));
+
+    // 개인 키로 들어오면 처음부터 내가 골라져 있고, 공통 이슈(3)는 빠진다.
+    fireEvent.click(await screen.findByRole('button', { name: '이슈 가져오기' }));
+    expect(await screen.findByText(/이승현 \(나\) 이슈 1개를 카드로 가져왔습니다/)).toBeTruthy();
+    expect(body('/import')).toEqual({ scope: 'selected', numbers: [1] });
+
+    fireEvent.click(screen.getByRole('button', { name: '시작 안 한 1개 가져오기 취소' }));
+    expect(await screen.findByText(/이슈 1개를 계획판에서 뺐습니다/)).toBeTruthy();
+    expect(body('/cancel-import')).toEqual({ cardIds: ['c-1'] });
+
+    await chooseOption(screen.getByRole('combobox', { name: '담당자별로 가져오기' }), '모든 담당자');
+    expect(screen.getByRole('button', { name: '시작 안 한 2개 가져오기 취소' })).toBeTruthy();
+  });
+
   it('담당자 없는 이슈 카드를 여러 장 골라 GitHub 아이디가 있는 팀원으로 한꺼번에 지정한다', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);

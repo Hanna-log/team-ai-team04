@@ -37,6 +37,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { groupByAssignee, isEveryone, isIdleIssue, issueMatchesWho, NOBODY } from '../issueCards';
 
 const COLUMNS: readonly { api: CardStatusApi; ui: CardStatus }[] = [
   { api: 'TODO', ui: 'todo' },
@@ -109,6 +110,10 @@ export function PlanBoardTab({
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
   const [who, setWho] = useState('');
+  // 제목 목록에서 펼친 카드. 담당자를 바꿔 다른 묶음으로 옮겨져도 펼친 채로 둔다.
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  const toggleOpened = (cardId: string) =>
+    setOpened((prev) => (prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]));
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   // 방금 이슈를 연결한 카드는 접지 않는다(눈앞에서 사라지지 않게).
@@ -213,6 +218,18 @@ export function PlanBoardTab({
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '카드를 지우지 못했습니다.');
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
+  async function handleCancelImport(card: WorkCard) {
+    setBusyCardId(card.id);
+    try {
+      await api.cancelGitHubImport(me.team.id, [card.id], accessKey);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '가져오기를 취소하지 못했습니다.');
     } finally {
       setBusyCardId(null);
     }
@@ -350,7 +367,7 @@ export function PlanBoardTab({
       </Card>
 
       <GitHubIssuePicker key={me.team.id} teamId={me.team.id} accessKey={accessKey} cards={cards}
-        onConnected={(card) => { setJustConnected((prev) => [...prev, card.id]); upsertCard(card); }} onImported={load} isMember={Boolean(me.member)} members={current}
+        onConnected={(card) => { setJustConnected((prev) => [...prev, card.id]); upsertCard(card); }} onImported={load} myMemberId={me.member?.id} members={current}
         onAssigned={(updated) => updated.forEach(upsertCard)} />
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -407,8 +424,7 @@ export function PlanBoardTab({
             const isFocused = (c: WorkCard) => focusCard !== null && c.number === focusCard;
             const folded = inColumn.filter((c) => !isFocused(c) && !justConnected.includes(c.id) && (c.status === 'DONE' || isIdleIssue(c)));
             const full = inColumn.filter((c) => !folded.includes(c));
-            const isMine = (c: WorkCard) => Boolean(me.member?.id) && c.assignee?.memberId === me.member?.id;
-            const idle = folded.filter((c) => c.status !== 'DONE').sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
+            const idle = folded.filter((c) => c.status !== 'DONE');
             const finished = folded.filter((c) => c.status === 'DONE').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
             const renderCard = (card: WorkCard) => (
           <BoardCard
@@ -432,6 +448,7 @@ export function PlanBoardTab({
             canDelete={me.kind === 'TEAM' || (Boolean(me.member?.id) && card.createdBy === me.member?.id)}
             onEdit={(title, description) => handleEdit(card, title, description)}
             onDelete={() => handleDelete(card)}
+            onCancelImport={isIdleIssue(card) ? () => handleCancelImport(card) : undefined}
             issueBranch={card.githubIssue ? issueBranches[String(card.githubIssue.number)]?.[0] : undefined}
           />
             );
@@ -447,8 +464,16 @@ export function PlanBoardTab({
                 </div>
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
                 {full.map(renderCard)}
-                {idle.length > 0 && <TitleList cards={idle} pageSize={IDLE_PAGE} renderCard={renderCard} />}
-                {finished.length > 0 && <TitleList cards={finished} renderCard={renderCard} />}
+                {groupByAssignee(idle, current, me.member?.id).map((group) => (
+                  <section key={group.key} aria-label={`시작 안 한 이슈 · ${group.label}`} className="flex min-w-0 flex-col gap-1">
+                    <h3 className="flex items-center justify-between px-1 pt-1 text-sm font-medium">
+                      {group.label}
+                      <span className="text-xs font-normal text-muted-foreground">{group.cards.length}</span>
+                    </h3>
+                    <TitleList cards={group.cards} opened={opened} onToggle={toggleOpened} renderCard={renderCard} />
+                  </section>
+                ))}
+                {finished.length > 0 && <TitleList cards={finished} opened={opened} onToggle={toggleOpened} renderCard={renderCard} />}
               </section>
             );
           })}
@@ -458,64 +483,36 @@ export function PlanBoardTab({
   );
 }
 
-/** 시작 안 한 이슈 제목을 한 번에 보여 주는 수. 완료 카드 제목은 모두 보여 준다. */
-const IDLE_PAGE = 20;
-
-/** 가져오기만 하고 아직 아무 기록이 없는 할 일 이슈. 직접 만든 카드는 개수가 적어 접지 않는다. */
-function isIdleIssue(card: WorkCard): boolean {
-  return card.status === 'TODO' && Boolean(card.githubIssue) && (card.sessions ?? []).length === 0
-    && (card.overlaps ?? []).length === 0 && !card.handoff;
-}
-
-interface FoldedCardsProps {
-  cards: WorkCard[];
-  renderCard: (card: WorkCard) => ReactNode;
-}
-
 /** 제목만 한 줄씩 보이고, 제목을 누르면 그 카드만 펼쳐진다. */
-function TitleList({ cards, pageSize = Infinity, renderCard }: FoldedCardsProps & { pageSize?: number }) {
-  const [limit, setLimit] = useState(pageSize);
-  const [opened, setOpened] = useState<readonly string[]>([]);
-  const rest = cards.length - limit;
+function TitleList({ cards, opened, onToggle, renderCard }: {
+  cards: WorkCard[];
+  opened: readonly string[];
+  onToggle: (cardId: string) => void;
+  renderCard: (card: WorkCard) => ReactNode;
+}) {
   return (
-    <>
-      <ul className="flex flex-col gap-1">
-        {cards.slice(0, limit).map((card) => {
-          const open = opened.includes(card.id);
-          return (
-            <li key={card.id} className="flex min-w-0 flex-col gap-1">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => setOpened((prev) => (open ? prev.filter((id) => id !== card.id) : [...prev, card.id]))}
-                className="flex min-w-0 items-center gap-1 rounded-md border bg-card px-2 py-1.5 text-left text-sm text-card-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
-                {card.number ? <span className="shrink-0 font-mono text-muted-foreground">#{card.number}</span> : null}
-                <span className="truncate" title={card.title}>{card.title}</span>
-              </button>
-              {open && renderCard(card)}
-            </li>
-          );
-        })}
-      </ul>
-      {rest > 0 && (
-        <Button type="button" variant="ghost" size="xs" className="self-start" onClick={() => setLimit((n) => n + 20)}>
-          {Math.min(rest, 20)}개 더 보기 (남은 {rest}개)
-        </Button>
-      )}
-    </>
+    <ul className="flex flex-col gap-1">
+      {cards.map((card) => {
+        const open = opened.includes(card.id);
+        return (
+          <li key={card.id} className="flex min-w-0 flex-col gap-1">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => onToggle(card.id)}
+              className="flex min-w-0 items-center gap-1 rounded-md border bg-card px-2 py-1.5 text-left text-sm text-card-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
+              {card.number ? <span className="shrink-0 font-mono text-muted-foreground">#{card.number}</span> : null}
+              <span className="truncate" title={card.title}>{card.title}</span>
+            </button>
+            {open && renderCard(card)}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
-
-/** GitHub 담당자에 지금 팀원(두 명 이상)이 모두 있으면 공통이다. 서버와 같은 규칙. */
-function isEveryone(logins: readonly string[], current: readonly MemberInfo[]): boolean {
-  const lower = logins.map((l) => l.toLowerCase());
-  return current.length > 1 && current.every((m) => Boolean(m.githubLogin) && lower.includes(m.githubLogin!.toLowerCase()));
-}
-
-/** 담당자별 보기에서 '담당자 없음'을 뜻하는 값. */
-const NOBODY = 'nobody';
 
 /** 제목에 검색어가 있거나, 검색어가 카드 번호·이슈 번호와 같으면 맞는다(#는 있어도 없어도 된다). */
 function matchesSearch(card: WorkCard, search: string): boolean {
@@ -525,17 +522,9 @@ function matchesSearch(card: WorkCard, search: string): boolean {
   return card.title.toLowerCase().includes(q) || String(card.number) === number || String(card.githubIssue?.number) === number;
 }
 
-/** 이슈 카드는 GitHub 담당자 전원으로 찾는다(둘이 맡은 이슈는 두 사람 모두에게 나온다). 공통 이슈는 '공통'에만 나온다. */
 function matchesWho(card: WorkCard, who: string, current: readonly MemberInfo[]): boolean {
-  if (!who) return true;
-  const logins = card.githubIssue?.assignees ?? [];
-  const everyone = isEveryone(logins, current);
-  if (who === EVERYONE) return everyone;
-  if (who === NOBODY) return card.githubIssue ? logins.length === 0 : !card.assignee;
-  if (everyone) return false;
-  if (!card.githubIssue) return card.assignee?.memberId === who;
-  const login = current.find((m) => m.id === who)?.githubLogin?.toLowerCase();
-  return login !== undefined && logins.some((l) => l.toLowerCase() === login);
+  if (!who || card.githubIssue) return issueMatchesWho(card.githubIssue?.assignees ?? [], who, current);
+  return who === NOBODY ? !card.assignee : card.assignee?.memberId === who;
 }
 
 const LABEL_BY_API: Record<CardStatusApi, string> = {
@@ -666,6 +655,8 @@ interface BoardCardProps {
   /** 제목·설명 고치기. 성공하면 true. GitHub 이슈와 연결된 카드는 제목이 이슈를 따라 고치지 않는다. */
   onEdit: (title: string, description: string | null) => Promise<boolean>;
   onDelete: () => Promise<void>;
+  /** 시작 안 한 이슈 카드면 지우기 대신 가져오기를 취소한다(지우면 이슈가 열려 있는 동안 다시 생긴다). */
+  onCancelImport?: () => Promise<void>;
   /** GitHub 이슈 카드면 저장소에 실제로 있는 그 이슈의 브랜치 이름(없으면 예시 이름을 만든다). */
   issueBranch?: string;
 }
@@ -721,6 +712,7 @@ function BoardCard({
   canDelete,
   onEdit,
   onDelete,
+  onCancelImport,
   issueBranch,
 }: BoardCardProps) {
   // 제목·설명 고치기 폼. 열 때 지금 값으로 채운다.
@@ -1067,7 +1059,11 @@ function BoardCard({
           </Button>
         )}
       </div>
-      {!canDelete ? null : confirmDelete ? (
+      {onCancelImport ? (
+        <Button type="button" size="xs" variant="ghost" className="self-end text-muted-foreground" disabled={busy} onClick={() => void onCancelImport()}>
+          가져오기 취소
+        </Button>
+      ) : !canDelete ? null : confirmDelete ? (
         <div role="group" aria-label="카드 지우기 확인" className="flex flex-col gap-1 rounded-md border border-destructive/40 p-2 text-xs">
           <p>지우면 이 카드의 댓글·활동·리뷰 기록도 같이 지워지고 되돌릴 수 없어요. AI 세션 기록은 남고 카드 연결만 풀려요.</p>
           {issue && issue.state === 'open' && (

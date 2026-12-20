@@ -312,11 +312,16 @@ export const api = {
     }, key);
   },
 
-  importGitHubIssues(teamId: string, scope: 'mine' | 'all' | 'selected', key: string, numbers?: number[]): Promise<GitHubImportResult> {
+  importGitHubIssues(teamId: string, scope: 'all' | 'selected', key: string, numbers?: number[]): Promise<GitHubImportResult> {
     return request(`/api/teams/${teamId}/github/issues/import`, {
       method: 'POST',
       body: JSON.stringify({ scope, numbers }),
     }, key);
+  },
+
+  /** 가져온 이슈 중 아직 시작하지 않은 카드를 계획판에서 뺀다(GitHub 이슈는 그대로, 다시 가져올 수 있다). */
+  cancelGitHubImport(teamId: string, cardIds: string[], key: string): Promise<{ hidden: number }> {
+    return request(`/api/teams/${teamId}/github/issues/cancel-import`, { method: 'POST', body: JSON.stringify({ cardIds }) }, key);
   },
 
   /** GitHub 이슈 카드 여러 장의 담당자를 한 팀원으로(GitHub 이슈 담당자도 같이 바뀐다). memberId가 null이면 담당자 없음, EVERYONE이면 팀원 모두(공통). */
