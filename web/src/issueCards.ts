@@ -40,12 +40,13 @@ export function matchesWho(card: WorkCard, who: string, current: readonly Member
 }
 
 /**
- * 카드를 팀원별 → 공통 → 미배정 순서로 나눈다. 여럿이 맡은 이슈는 먼저 맞는 한 곳에만 넣고, 지금 팀원이 아닌 사람만 맡은 카드는 맨 끝에
+ * 카드를 팀원별(내가 맨 앞) → 공통 → 미배정 순서로 나눈다. 여럿이 맡은 이슈는 먼저 맞는 한 곳에만 넣고, 지금 팀원이 아닌 사람만 맡은 카드는 맨 끝에
  * 모은다. 빈 묶음은 뺀다.
  */
-export function groupByAssignee(cards: readonly WorkCard[], current: readonly MemberInfo[]): AssigneeGroup[] {
+export function groupByAssignee(cards: readonly WorkCard[], current: readonly MemberInfo[], myMemberId?: string): AssigneeGroup[] {
+  const people = [...current].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId));
   const groups: AssigneeGroup[] = [
-    ...current.map((m) => ({ key: m.id, label: m.name, cards: [] })),
+    ...people.map((m) => ({ key: m.id, label: m.name, cards: [] })),
     { key: EVERYONE, label: '공통', cards: [] },
     { key: NOBODY, label: '미배정', cards: [] },
   ];

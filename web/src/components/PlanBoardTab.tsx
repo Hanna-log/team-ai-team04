@@ -37,7 +37,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { groupByAssignee, isEveryone, isIdleIssue, matchesWho, NOBODY } from '../issueCards';
+import { groupByAssignee, isEveryone, isIdleIssue, matchesWho, NOBODY, type AssigneeGroup } from '../issueCards';
 
 const COLUMNS: readonly { api: CardStatusApi; ui: CardStatus }[] = [
   { api: 'TODO', ui: 'todo' },
@@ -426,6 +426,10 @@ export function PlanBoardTab({
             const full = inColumn.filter((c) => !folded.includes(c));
             // 할 일은 만든 순서, 완료는 최근에 끝난 순서.
             const titled = col.api === 'DONE' ? [...folded].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : folded;
+            // 개인 키로 들어오면 어느 칸이든 내 카드와 내 묶음이 맨 위에 온다. 팀 키는 정해 둔 팀원 순서 그대로다.
+            const myId = me.member?.id;
+            const isMine = (c: WorkCard) => myId !== undefined && matchesWho(c, myId, current);
+            const groups = groupByAssignee(titled, current, myId);
             const renderCard = (card: WorkCard) => (
           <BoardCard
             key={card.id}
@@ -452,6 +456,15 @@ export function PlanBoardTab({
             issueBranch={card.githubIssue ? issueBranches[String(card.githubIssue.number)]?.[0] : undefined}
           />
             );
+            const renderGroup = (group: AssigneeGroup) => (
+              <section key={group.key} aria-label={`${CARD_STATUS_STYLES[col.ui].label} · ${group.label}`} className="flex min-w-0 flex-col gap-1 not-first:mt-2">
+                <h3 className="flex items-center justify-between rounded-md bg-foreground/10 px-2 py-1 text-sm font-semibold">
+                  {group.label}
+                  <span className="text-xs font-normal text-muted-foreground">{group.cards.length}</span>
+                </h3>
+                <TitleList cards={group.cards} opened={opened} onToggle={toggleOpened} renderCard={renderCard} />
+              </section>
+            );
             return (
               <section
                 key={col.api}
@@ -463,16 +476,10 @@ export function PlanBoardTab({
                   <span className="text-xs text-muted-foreground">{inColumn.length}</span>
                 </div>
                 {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
-                {full.map(renderCard)}
-                {groupByAssignee(titled, current).map((group) => (
-                  <section key={group.key} aria-label={`${CARD_STATUS_STYLES[col.ui].label} · ${group.label}`} className="flex min-w-0 flex-col gap-1 not-first:mt-2">
-                    <h3 className="flex items-center justify-between rounded-md bg-foreground/10 px-2 py-1 text-sm font-semibold">
-                      {group.label}
-                      <span className="text-xs font-normal text-muted-foreground">{group.cards.length}</span>
-                    </h3>
-                    <TitleList cards={group.cards} opened={opened} onToggle={toggleOpened} renderCard={renderCard} />
-                  </section>
-                ))}
+                {full.filter(isMine).map(renderCard)}
+                {groups.filter((g) => g.key === myId).map(renderGroup)}
+                {full.filter((c) => !isMine(c)).map(renderCard)}
+                {groups.filter((g) => g.key !== myId).map(renderGroup)}
               </section>
             );
           })}
