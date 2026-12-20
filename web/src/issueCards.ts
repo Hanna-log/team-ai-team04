@@ -41,7 +41,7 @@ export function matchesWho(card: WorkCard, who: string, current: readonly Member
 
 /**
  * 카드를 팀원별(내가 맨 앞) → 공통 → 미배정 순서로 나눈다. 여럿이 맡은 이슈는 먼저 맞는 한 곳에만 넣고, 지금 팀원이 아닌 사람만 맡은 카드는 맨 끝에
- * 모은다. 빈 묶음은 뺀다.
+ * 모은다. 빈 묶음은 빼고, 내 묶음은 비어 있어도 남긴다.
  */
 export function groupByAssignee(cards: readonly WorkCard[], current: readonly MemberInfo[], myMemberId?: string): AssigneeGroup[] {
   const people = [...current].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId));
@@ -54,5 +54,5 @@ export function groupByAssignee(cards: readonly WorkCard[], current: readonly Me
   for (const card of cards) {
     (groups.find((g) => matchesWho(card, g.key, current)) ?? others).cards.push(card);
   }
-  return [...groups, others].filter((g) => g.cards.length > 0);
+  return [...groups, others].filter((g) => g.cards.length > 0 || g.key === myMemberId);
 }

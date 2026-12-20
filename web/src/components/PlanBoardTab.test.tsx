@@ -954,4 +954,21 @@ describe('계획판', () => {
     await screen.findByText('Hanna 이슈 2');
     expect(first()).toEqual(['suyoung 이슈 1', 'suyoung 이슈 11', 'suyoung 이슈 21', 'suyoung 이슈 31'].map((t) => expect.stringContaining(t)));
   });
+
+  it('내 카드가 없어도 할 일과 완료 맨 위에 내 이름이 보이고, 찾는 중에는 숨는다', async () => {
+    const people = [{ ...member, id: 'm-1', name: '김수영', githubLogin: 'suyoung' }, { ...member, id: 'm-2', name: '이승현', githubLogin: 'Hanna' }];
+    const cards = [{
+      id: 'c1', teamId: 'team-1', number: 1, title: '수영 이슈', description: null, status: 'TODO', assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '',
+      githubIssue: { repositoryId: 501, id: 1, number: 1, title: '', state: 'open', assignees: ['suyoung'], url: 'https://github.com/a/b', updatedAt: '' },
+    }];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => json(String(input) === '/api/teams/team-1/cards' ? cards : []));
+    render(<PlanBoardTab me={{ kind: 'MEMBER', team: { id: 'team-1', name: '1팀', createdAt: '' }, member: people[1] } as never} accessKey="" members={people} />);
+    await screen.findByText('수영 이슈');
+    const groups = () => screen.queryAllByRole('region', { name: / · / }).map((r) => r.getAttribute('aria-label'));
+    expect(groups()).toEqual(['할 일 · 이승현', '할 일 · 김수영', '완료 · 이승현']);
+    expect(within(screen.getByRole('region', { name: '할 일 · 이승현' })).getByText('카드 없음')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: '수영' } });
+    expect(groups()).toEqual(['할 일 · 김수영']);
+  });
 });
