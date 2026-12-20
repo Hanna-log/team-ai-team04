@@ -429,7 +429,9 @@ export function PlanBoardTab({
             // 개인 키로 들어오면 어느 칸이든 내 카드와 내 묶음이 맨 위에 온다. 팀 키는 정해 둔 팀원 순서 그대로다.
             const myId = me.member?.id;
             const isMine = (c: WorkCard) => myId !== undefined && matchesWho(c, myId, current);
-            const groups = groupByAssignee(titled, current, myId);
+            // 할 일과 완료는 내 카드가 없어도 내 이름을 맨 위에 둔다. 찾는 중에는 찾은 것만 보인다.
+            const showMine = !filtering && (col.api === 'TODO' || col.api === 'DONE');
+            const groups = groupByAssignee(titled, current, myId).filter((g) => g.cards.length > 0 || showMine);
             const renderCard = (card: WorkCard) => (
           <BoardCard
             key={card.id}
@@ -462,6 +464,7 @@ export function PlanBoardTab({
                   {group.label}
                   <span className="text-xs font-normal text-muted-foreground">{group.cards.length}</span>
                 </h3>
+                {group.cards.length === 0 && <p className="px-1 py-1 text-xs text-muted-foreground">카드 없음</p>}
                 <TitleList cards={group.cards} opened={opened} onToggle={toggleOpened} renderCard={renderCard} />
               </section>
             );
@@ -475,7 +478,7 @@ export function PlanBoardTab({
                   <StatusBadge status={col.ui} />
                   <span className="text-xs text-muted-foreground">{inColumn.length}</span>
                 </div>
-                {inColumn.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
+                {inColumn.length === 0 && groups.length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">카드 없음</p>}
                 {full.filter(isMine).map(renderCard)}
                 {groups.filter((g) => g.key === myId).map(renderGroup)}
                 {full.filter((c) => !isMine(c)).map(renderCard)}
