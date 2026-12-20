@@ -143,7 +143,6 @@ describe('계획판', () => {
 
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: '계획판' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'GitHub 이슈 가져오기' }));
     expect((await screen.findByRole('link', { name: 'GitHub에서 새 이슈 만들기' })).getAttribute('href'))
       .toBe('https://github.com/example/project/issues/new');
     fireEvent.change(screen.getByLabelText(/이슈 제목 검색 또는 GitHub 이슈 URL/), { target: { value: issue.url } });
@@ -850,6 +849,7 @@ describe('계획판', () => {
     expect(within(done).queryByRole('article')).not.toBeInTheDocument();
     expect(within(done).getByRole('button', { name: /완료 6/ })).toBeInTheDocument();
     expect(within(done).getAllByRole('button')).toHaveLength(7);
+    expect(within(done).getByRole('region', { name: '완료 · 미배정' })).toBeInTheDocument();
     fireEvent.click(within(done).getByRole('button', { name: /완료 1/ }));
     expect(within(done).getByRole('article', { name: '완료 1' })).toBeInTheDocument();
   });
@@ -903,10 +903,10 @@ describe('계획판', () => {
     const titles = () => within(screen.getByRole('region', { name: '할 일' })).queryAllByRole('button').map((b) => b.textContent);
     await screen.findByRole('button', { name: /로그인 API/ });
 
-    // 담당자별로 나뉘어 제목이 처음부터 모두 보인다.
-    expect(screen.getAllByRole('region', { name: /^시작 안 한 이슈/ }).map((r) => r.getAttribute('aria-label')))
-      .toEqual(['담당자 미배정', '공통', '이승현', '김수영'].map((name) => `시작 안 한 이슈 · ${name}`));
-    expect(titles()).toEqual(['#4빈 이슈', '#3README 마감', '#1로그인 API', '#2알림 목록']);
+    // 팀원 → 공통 → 미배정으로 나뉘어 제목이 처음부터 모두 보인다.
+    expect(screen.getAllByRole('region', { name: /^할 일 · / }).map((r) => r.getAttribute('aria-label')))
+      .toEqual(['이승현', '김수영', '공통', '미배정'].map((name) => `할 일 · ${name}`));
+    expect(titles()).toEqual(['#1로그인 API', '#2알림 목록', '#3README 마감', '#4빈 이슈']);
 
     fireEvent.change(screen.getByRole('searchbox', { name: '카드 검색' }), { target: { value: '#302' } });
     expect(titles()).toEqual(['#2알림 목록']);
@@ -925,5 +925,33 @@ describe('계획판', () => {
     fireEvent.click(screen.getByRole('button', { name: '최신 이슈 가져오기' }));
     expect(await screen.findByText('새 카드 1개, 바뀐 카드 0개, 지운 카드 0개를 반영했어요.')).toBeInTheDocument();
     expect(titles()).toEqual(['#4빈 이슈', '#5새로 생긴 이슈']);
+  });
+
+  it('개인 키면 네 칸 모두 내 이슈가 맨 위에 오고, 팀 키면 팀원 순서 그대로다', async () => {
+    const base = { teamId: 'team-1', description: null, assignee: null, dueDate: null, fileScope: [], sessions: [], createdAt: '', updatedAt: '' };
+    const people = [{ ...member, id: 'm-1', name: '김수영', githubLogin: 'suyoung' }, { ...member, id: 'm-2', name: '이승현', githubLogin: 'Hanna' }];
+    const statuses = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'] as const;
+    const cards: WorkCard[] = statuses.flatMap((status, s) => ['suyoung', 'Hanna'].map((login, i) => {
+      const n = s * 10 + i + 1;
+      return { ...base, id: `c${n}`, number: n, title: `${login} 이슈 ${n}`, status,
+        githubIssue: { repositoryId: 501, id: n, number: n, title: '', state: status === 'DONE' ? 'closed' : 'open', assignees: [login], url: 'https://github.com/a/b', updatedAt: '' } as unknown as WorkCard['githubIssue'] };
+    }));
+    cards.push({ ...base, id: 'manual', number: 99, title: '수영이 만든 카드', status: 'TODO', assignee: { memberId: 'm-1', name: '김수영' } } as WorkCard);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => json(String(input) === '/api/teams/team-1/cards' ? cards : []));
+    const first = () => ['할 일', '진행 중', '리뷰 중', '완료'].map((name) =>
+      within(screen.getByRole('region', { name })).getAllByText(/이슈 \d+$/)[0].textContent);
+
+    const team = { id: 'team-1', name: '1팀', createdAt: '' };
+    const view = render(<PlanBoardTab me={{ kind: 'MEMBER', team, member: people[1] } as never} accessKey="" members={people} />);
+    await screen.findByText('Hanna 이슈 2');
+    expect(first()).toEqual(['Hanna 이슈 2', 'Hanna 이슈 12', 'Hanna 이슈 22', 'Hanna 이슈 32'].map((t) => expect.stringContaining(t)));
+    // 다른 팀원이 직접 만든 카드도 내 이슈보다 아래에 온다.
+    const mine = screen.getByText('Hanna 이슈 2');
+    expect(mine.compareDocumentPosition(screen.getByRole('article', { name: '수영이 만든 카드' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    view.unmount();
+
+    render(<PlanBoardTab me={{ kind: 'TEAM', team, member: null } as never} accessKey="" members={people} />);
+    await screen.findByText('Hanna 이슈 2');
+    expect(first()).toEqual(['suyoung 이슈 1', 'suyoung 이슈 11', 'suyoung 이슈 21', 'suyoung 이슈 31'].map((t) => expect.stringContaining(t)));
   });
 });

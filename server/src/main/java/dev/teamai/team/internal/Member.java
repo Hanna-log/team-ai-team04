@@ -27,6 +27,10 @@ public class Member {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** 화면에 보여 주는 순서. 없으면 등록한 순서대로 뒤에 온다. */
+	@Column(name = "display_order")
+	private Integer displayOrder;
+
 	/** 디스코드 알림에서 @로 부를 사용자 아이디(숫자). 없으면 이름만 쓴다. */
 	@Column(name = "discord_user_id")
 	private String discordUserId;

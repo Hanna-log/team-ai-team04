@@ -43,27 +43,14 @@ function Pager({ page, total, onPage, label }: { page: number; total: number; on
 }
 
 export function GitHubIssuePicker(props: Props) {
-  const [open, setOpen] = useState(false);
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle>
-          <Button
-            type="button"
-            variant="outline"
-            aria-expanded={open}
-            aria-controls="github-issue-picker"
-            onClick={() => setOpen(!open)}
-          >
-            GitHub 이슈 가져오기
-          </Button>
-        </CardTitle>
+        <CardTitle>GitHub 이슈</CardTitle>
       </CardHeader>
-      {open && (
-        <CardContent id="github-issue-picker">
-          <IssueForm {...props} />
-        </CardContent>
-      )}
+      <CardContent>
+        <IssueForm {...props} />
+      </CardContent>
     </Card>
   );
 }
@@ -75,7 +62,9 @@ function IssueForm({ teamId, accessKey, cards, onConnected, onImported, myMember
   const [page, setPage] = useState(0);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [cardId, setCardId] = useState('');
-  const [who, setWho] = useState(() => (members.some((m) => m.id === myMemberId && m.githubLogin) ? myMemberId! : ''));
+  // 고르기 전에는 나(개인 키)거나 모든 담당자다. 팀원 목록이 늦게 와도 맞게 값을 저장하지 않고 계산한다.
+  const [picked, setWho] = useState<string | null>(null);
+  const who = picked ?? (members.some((m) => m.id === myMemberId && m.githubLogin) ? myMemberId! : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

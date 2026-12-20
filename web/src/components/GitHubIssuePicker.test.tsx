@@ -41,7 +41,6 @@ describe('GitHub 이슈 가져오기', () => {
     const onImported = vi.fn();
     render(<GitHubIssuePicker teamId="team-1" accessKey="k" cards={[card(1)]} onConnected={vi.fn()} onImported={onImported}
       members={members} />);
-    fireEvent.click(screen.getByRole('button', { name: 'GitHub 이슈 가져오기' }));
     fireEvent.click(await screen.findByRole('button', { name: '검색' }));
 
     expect(await screen.findByText('열린 이슈 23개')).toBeTruthy();
@@ -76,7 +75,6 @@ describe('GitHub 이슈 가져오기', () => {
     const started = { ...card(5), status: 'IN_PROGRESS', githubIssue: issue(5, ['Hanna-log']) } as WorkCard;
     render(<GitHubIssuePicker teamId="team-1" accessKey="k" cards={[mine, started, card(6)]} onConnected={vi.fn()}
       members={people} myMemberId="m-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'GitHub 이슈 가져오기' }));
     const body = (path: string) =>
       JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).endsWith(path))?.[1]?.body));
 
@@ -103,7 +101,6 @@ describe('GitHub 이슈 가져오기', () => {
     const onAssigned = vi.fn();
     render(<GitHubIssuePicker teamId="team-1" accessKey="k" cards={[card(3), card(4), card(5)]} onConnected={vi.fn()}
       members={members} onAssigned={onAssigned} />);
-    fireEvent.click(screen.getByRole('button', { name: 'GitHub 이슈 가져오기' }));
 
     expect(await screen.findByText(/담당자 없는 이슈 카드 3장/)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: '#3 이슈 3' }));
