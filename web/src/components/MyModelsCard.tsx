@@ -203,7 +203,7 @@ export function MyModelsCard({ memberKey, myAgent }: { memberKey: string; myAgen
               placeholder="예: Hanna-log" autoComplete="off"
               onChange={(e) => setForm((prev) => ({ ...prev, githubLogin: e.target.value }))} />
             <p className="text-xs text-muted-foreground">
-              계획판의 <strong>내 담당 이슈 모두 가져오기</strong>가 이 아이디가 담당자인 열린 이슈를 카드로 가져와요.
+              계획판이 이 아이디로 내 담당 이슈를 찾아 보여 주고 가져와요.
             </p>
           </div>
           <p className="text-sm text-muted-foreground">

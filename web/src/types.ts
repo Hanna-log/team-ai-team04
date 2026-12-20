@@ -90,7 +90,7 @@ export interface AgentModels {
   summaryFrequency?: SummaryFrequency | null;
   /** 활동 시각 공개 단위. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
   activityUnit?: ActivityUnit | null;
-  /** 내 GitHub 아이디. 계획판의 "내 담당 이슈 모두 가져오기"가 쓴다. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
+  /** 내 GitHub 아이디. 계획판이 이슈 담당자를 팀원과 맞추는 데 쓴다. 옛 서버는 보내지 않는다. 저장할 때 비우면 서버가 지금 값을 둔다. */
   githubLogin?: string | null;
 }
 

@@ -93,7 +93,7 @@ class GitHubIssuesIntegrationTest {
 		String issues = team + "/github/issues";
 		int before = http.get().uri(team + "/cards").retrieve().body(List.class).size();
 		assertThat(http.get().uri(team + "/github").retrieve().body(Map.class))
-			.containsEntry("newIssueUrl", "https://github.com/example/project/issues/new");
+			.containsEntry("newIssueUrl", "https://github.com/example/project/issues/new/choose");
 		List<?> results = http.post().uri(issues + "/search").body(Map.of("query", "작업"))
 			.retrieve().body(List.class);
 		assertThat(http.post().uri(issues + "/search")
@@ -299,6 +299,40 @@ class GitHubIssuesIntegrationTest {
 			http.post().uri(url).retrieve().body(Map.class);
 			assertThat(issueCard(http, 3101).status()).isEqualTo(CardStatus.IN_PROGRESS);
 			assertThat(issueCard(http, 3102).status()).isEqualTo(CardStatus.IN_REVIEW);
+		}
+		finally {
+			openNumbers.set(null);
+			pullRequests.set("");
+		}
+	}
+
+	@Test
+	void cancelledImportsStayHiddenUntilImportedAgainOrStarted() {
+		RestClient http = RestClient.builder().baseUrl("http://localhost:" + port)
+			.defaultHeaders(headers -> headers.setBearerAuth(KEY)).build();
+		String url = "/api/teams/" + TEAM + "/github/issues";
+		try {
+			// 3303은 PR이 있어 이미 시작한 이슈다.
+			openNumbers.set(List.of(3301, 3302, 3303));
+			pullRequests.set("," + pullRequest(3304, true, "Closes #3303"));
+			http.post().uri(url + "/sync").retrieve().toBodilessEntity();
+			List<UUID> ids = java.util.stream.Stream.of(3301, 3302, 3303).map(n -> issueCard(http, n).id()).toList();
+
+			assertThat(http.post().uri(url + "/cancel-import").body(Map.of("cardIds", ids)).retrieve().body(Map.class).get("hidden"))
+				.isEqualTo(2);
+			// 정기 동기화가 다시 만들지 않는다.
+			assertThat(http.post().uri(url + "/sync").retrieve().body(Map.class).get("added")).isEqualTo(0);
+			assertThat(issueCard(http, 3301)).isNull();
+			assertThat(issueCard(http, 3302)).isNull();
+			assertThat(issueCard(http, 3303)).isNotNull();
+
+			// 다시 가져오면 같은 카드가 돌아오고, 작업이 시작된 이슈는 저절로 돌아온다.
+			assertThat(http.post().uri(url + "/import").body(Map.of("scope", "selected", "numbers", List.of(3301)))
+				.retrieve().body(Map.class).get("created")).isEqualTo(1);
+			assertThat(issueCard(http, 3301).id()).isEqualTo(ids.getFirst());
+			pullRequests.set("," + pullRequest(3305, false, "Closes #3302"));
+			http.post().uri(url + "/sync").retrieve().toBodilessEntity();
+			assertThat(issueCard(http, 3302).status()).isEqualTo(CardStatus.IN_REVIEW);
 		}
 		finally {
 			openNumbers.set(null);

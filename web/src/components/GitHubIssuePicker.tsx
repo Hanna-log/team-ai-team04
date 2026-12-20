@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isIdleIssue, issueMatchesWho, NOBODY } from '../issueCards';
 
 interface Props {
   teamId: string;
@@ -15,8 +16,8 @@ interface Props {
   onConnected: (card: WorkCard) => void;
   /** 한꺼번에 가져온 뒤 계획판 카드 목록을 다시 불러온다. */
   onImported?: () => void | Promise<void>;
-  /** 팀 키로 들어왔으면 "내 담당" 버튼을 숨긴다. */
-  isMember?: boolean;
+  /** 개인 키로 들어온 내 팀원 ID. 가져올 담당자의 처음 값이 나다. */
+  myMemberId?: string;
   /** 지금 팀원(담당자 한꺼번에 지정 후보). */
   members?: MemberInfo[];
   /** 담당자를 한꺼번에 바꾼 카드들. */
@@ -67,13 +68,14 @@ export function GitHubIssuePicker(props: Props) {
   );
 }
 
-function IssueForm({ teamId, accessKey, cards, onConnected, onImported, isMember = true, members = [], onAssigned }: Props) {
+function IssueForm({ teamId, accessKey, cards, onConnected, onImported, myMemberId, members = [], onAssigned }: Props) {
   const [settings, setSettings] = useState<GitHubIssueSettings | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GitHubIssue[] | null>(null);
   const [page, setPage] = useState(0);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [cardId, setCardId] = useState('');
+  const [who, setWho] = useState(() => (members.some((m) => m.id === myMemberId && m.githubLogin) ? myMemberId! : ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,16 +119,43 @@ function IssueForm({ teamId, accessKey, cards, onConnected, onImported, isMember
     }, 'GitHub 이슈를 검색하지 못했습니다.');
   }
 
-  function importAll(scope: 'mine' | 'all') {
+  const whoOptions = [
+    { value: '', label: '모든 담당자' },
+    ...[...members].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId)).map((m) => ({
+      value: m.id,
+      label: (m.id === myMemberId ? `${m.name} (나)` : m.name) + (m.githubLogin ? '' : ' (GitHub 아이디 없음)'),
+      disabled: !m.githubLogin,
+    })),
+    { value: EVERYONE, label: '공통' },
+    { value: NOBODY, label: '담당자 없음' },
+  ];
+  const what = who === '' ? '열린 이슈' : `${whoOptions.find((o) => o.value === who)?.label ?? ''} 이슈`;
+  const cancellable = cards.filter((c) => isIdleIssue(c) && issueMatchesWho(c.githubIssue!.assignees, who, members));
+
+  function importWho() {
     void run(async () => {
-      const result = await api.importGitHubIssues(teamId, scope, accessKey);
+      let result = { created: 0, existing: 0 };
+      if (who === '') {
+        result = await api.importGitHubIssues(teamId, 'all', accessKey);
+      } else {
+        const numbers = (await api.searchGitHubIssues(teamId, '', accessKey))
+          .filter((i) => issueMatchesWho(i.assignees, who, members)).map((i) => i.number);
+        if (numbers.length > 0) result = await api.importGitHubIssues(teamId, 'selected', accessKey, numbers);
+      }
       await onImported?.();
-      const what = scope === 'mine' ? '내 담당 열린 이슈' : '열린 이슈';
       setNotice(result.created + result.existing === 0
         ? `가져올 ${what}가 없습니다.`
-        : `${what} ${result.created}개를 새 카드로 가져왔습니다.`
+        : `${what} ${result.created}개를 카드로 가져왔습니다.`
           + (result.existing > 0 ? ` 이미 카드가 있는 ${result.existing}개는 건너뛰었습니다.` : ''));
     }, 'GitHub 이슈를 한꺼번에 가져오지 못했습니다.');
+  }
+
+  function cancelWho() {
+    void run(async () => {
+      const { hidden } = await api.cancelGitHubImport(teamId, cancellable.map((c) => c.id), accessKey);
+      await onImported?.();
+      setNotice(`${what} ${hidden}개를 계획판에서 뺐습니다. GitHub 이슈는 그대로이고, 다시 가져올 수 있어요.`);
+    }, '가져오기를 취소하지 못했습니다.');
   }
 
   function importChecked() {
@@ -181,15 +210,16 @@ function IssueForm({ teamId, accessKey, cards, onConnected, onImported, isMember
       {settings?.repository && !settings.ready && <p>이슈를 가져오려면 서버에 GitHub 이슈 읽기 권한을 설정해 주세요.</p>}
       {settings?.ready && (
         <div className="flex flex-col gap-2">
-          <span className="font-medium">한꺼번에 가져오기</span>
-          <div className="flex flex-wrap gap-2">
-            {isMember && (
-              <Button type="button" disabled={busy} onClick={() => importAll('mine')}>내 담당 이슈 모두 가져오기</Button>
-            )}
-            <Button type="button" variant="outline" disabled={busy} onClick={() => importAll('all')}>열린 이슈 모두 가져오기</Button>
+          <Label htmlFor="github-import-who">담당자별로 가져오기</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <AppSelect id="github-import-who" className="w-auto min-w-40" value={who} disabled={busy} onValueChange={setWho} options={whoOptions} />
+            <Button type="button" disabled={busy} onClick={importWho}>이슈 가져오기</Button>
+            <Button type="button" variant="outline" disabled={busy || cancellable.length === 0} onClick={cancelWho}>
+              시작 안 한 {cancellable.length}개 가져오기 취소
+            </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            이미 카드가 있는 이슈는 건너뛰어서 여러 번 눌러도 겹치지 않아요. 내 담당은 설정의 내 GitHub 아이디로 찾아요.
+            취소하면 계획판에서만 빠지고 GitHub 이슈는 그대로예요. 진행 중인 이슈는 빠지지 않고, 취소한 이슈도 작업을 시작하면 다시 나타나요.
           </p>
         </div>
       )}

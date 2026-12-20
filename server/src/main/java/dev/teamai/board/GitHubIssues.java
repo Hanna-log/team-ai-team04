@@ -125,6 +125,7 @@ public class GitHubIssues {
 		return settings;
 	}
 
+	/** 새 이슈 주소는 빈 이슈가 아니라 저장소의 이슈 템플릿을 고르는 화면이다. */
 	private Settings configuredSettings(Caller caller, UUID teamId) {
 		caller.requireTeam(teamId);
 		Link link = links.get(teamId);
@@ -134,7 +135,7 @@ public class GitHubIssues {
 			return new Settings(null, null, false);
 		}
 		boolean ready = link.token() != null && !link.token().isBlank();
-		return new Settings(link.repository(), ready ? WEB_URL + link.repository() + "/issues/new" : null, ready);
+		return new Settings(link.repository(), ready ? WEB_URL + link.repository() + "/issues/new/choose" : null, ready);
 	}
 
 	public List<GitHubIssue> search(Caller caller, UUID teamId, String input) {

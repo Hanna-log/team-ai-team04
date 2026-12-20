@@ -57,6 +57,12 @@ class GitHubIssueController {
 			Boolean everyone) {
 	}
 
+	record CancelImport(@jakarta.validation.constraints.NotEmpty @Size(max = 1000) List<UUID> cardIds) {
+	}
+
+	record Cancelled(int hidden) {
+	}
+
 	record Connect(@Positive long repositoryId, @Positive long id, @Positive int number, UUID cardId) {
 	}
 
@@ -117,6 +123,13 @@ class GitHubIssueController {
 			}
 		}
 		return board.importGitHubIssues(caller, teamId, github.listOpen(caller, teamId, assignee));
+	}
+
+	/** 가져온 이슈 중 아직 시작하지 않은 카드를 계획판에서 뺀다. GitHub 이슈는 그대로다. */
+	@PostMapping("/api/teams/{teamId}/github/issues/cancel-import")
+	Cancelled cancelImport(@PathVariable UUID teamId, @Valid @RequestBody CancelImport input,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+		return new Cancelled(board.cancelImport(teams.resolve(auth), teamId, input.cardIds()));
 	}
 
 	/**

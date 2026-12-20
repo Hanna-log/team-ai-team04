@@ -57,6 +57,10 @@ public class WorkCard {
 	@Column(name = "created_by")
 	private UUID createdBy;
 
+	/** 가져오기를 취소해 계획판에서 뺀 이슈 카드. 작업이 시작되면 값과 상관없이 다시 보인다. */
+	@Column(nullable = false)
+	private boolean hidden;
+
 	@Embedded
 	private GitHubIssueSnapshot githubIssue;
 
@@ -108,6 +112,15 @@ public class WorkCard {
 
 	public void createdBy(UUID memberId) {
 		this.createdBy = memberId;
+	}
+
+	/** 계획판에서 뺐고 아직 시작하지 않은 카드인지. */
+	public boolean isHidden() {
+		return hidden && githubIssue != null && shownStatus() == CardStatus.TODO;
+	}
+
+	public void setHidden(boolean hidden) {
+		this.hidden = hidden;
 	}
 
 	public UUID getCreatedBy() {
