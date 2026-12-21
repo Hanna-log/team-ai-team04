@@ -1051,9 +1051,10 @@ def _clean_old_segments(state_dir, now):
         pass
 
 
-def update_segments(project_root, session_id, transcript_path, branch, now=None, agent=None):
+def update_segments(project_root, session_id, transcript_path, branch, now=None, agent=None, default_off=False):
     """지금 브랜치를 기록한다. (떠난 브랜치 이름 또는 None, 처음 시작한 브랜치)를 돌려준다.
-    다음 세션이 남은 구간을 요약할 수 있게 세션 ID·대화 기록 경로·AI·마지막 이벤트 시각도 함께 적는다."""
+    다음 세션이 남은 구간을 요약할 수 있게 세션 ID·대화 기록 경로·AI·마지막 이벤트 시각도 함께 적는다.
+    default_off=True(local.json "defaultOff": true)이면 새 세션을 끈 상태(off)로 시작한다."""
     now = time.time() if now is None else now
     path = segments_path(project_root, session_id)
     size = _file_size(transcript_path)
@@ -1067,6 +1068,8 @@ def update_segments(project_root, session_id, transcript_path, branch, now=None,
         if st is None:
             _clean_old_segments(os.path.dirname(path), now)
             st = {"home": branch, "branch": branch, "start": 0, "segs": {branch: _new_segment()}}
+            if default_off:
+                st["off"] = {"at": 0}
         if st["branch"] != branch:
             old = st["branch"]
             seg = st["segs"].setdefault(old, _new_segment())
@@ -1169,7 +1172,7 @@ def cmd_summary_session(action):
     """명령 스크립트가 보여 줄 안내. 실제 전환은 훅이 한다(AI 대화 안에서 실행해야 적용)."""
     messages = {
         "off": "team-ai: 이 세션 기록을 껐어요(요약·프롬프트·도구·응답·바뀐 파일 모두 안 보내요, 그동안 고친 파일은 겹침 경고에서도 빠져요, "
-               "새 세션은 다시 켜진 채 시작). "
+               "새 세션은 기본적으로 켜진 채 시작, defaultOff 설정 시 꺼진 채 시작). "
                "다시 켜기: /teamai-summary-on(켠 시점부터) · /teamai-summary-on all(끈 동안 대화까지)",
         "on": "team-ai: 이 세션 요약을 다시 켰어요. 켠 시점부터 요약하고, 끈 동안의 대화는 요약에서 빠져요.",
         "on-all": "team-ai: 이 세션 요약을 다시 켰어요. 끈 동안의 대화까지 다시 읽어 다음 요약에 넣어요.",
@@ -1382,6 +1385,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
 
     share_prompts = cfg.get("sharePrompts") is True
     summary_enabled = cfg.get("summary", True) is not False
+    default_off = cfg.get("defaultOff") is True
     server_url = single_line(os.environ.get("TEAMAI_URL") or cfg.get("serverUrl") or "http://localhost:8080").rstrip("/")
     agent = single_line(os.environ.get("TEAMAI_AGENT") or cfg.get("agent") or "claude-code")
 
@@ -1454,19 +1458,28 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
     branch = "" if explicit_card else current_branch(project_root)
     switched, home = None, branch
     seg_agent = ANTIGRAVITY_AGENT if agy else (CODEX_AGENT if codex else agent)
+    switch_action = None
     if transcript_path and os.path.isfile(transcript_path):
-        switched, home = update_segments(project_root, session_id, transcript_path, branch, agent=seg_agent)
+        switched, home = update_segments(
+            project_root, session_id, transcript_path, branch, agent=seg_agent, default_off=default_off
+        )
         if event_name == "PostToolUse":
-            action = summary_switch_from_command(tool_command(data.get("tool_input")))
-            if action:
-                apply_summary_switch(project_root, session_id, transcript_path, action)
-        # 기록을 끈 세션(/teamai-summary-off)은 프롬프트·도구·응답·바뀐 파일 어떤 이벤트도 서버로 보내지 않는다.
+            switch_action = summary_switch_from_command(tool_command(data.get("tool_input")))
+            if switch_action:
+                apply_summary_switch(project_root, session_id, transcript_path, switch_action)
+        # 기록을 끈 세션(/teamai-summary-off 또는 defaultOff)은 프롬프트·도구·응답·바뀐 파일 어떤 이벤트도 서버로 보내지 않는다.
         # 켜는 명령(/teamai-summary-on)을 실행한 도구 호출부터 다시 보낸다.
         if summary_off(project_root, session_id):
             return 2
+    else:
+        # transcript_path가 아직 없는 SessionStart나 ArchCheck에서도 꺼진 세션·defaultOff 미승인 세션은 보내지 않는다.
+        if summary_off(project_root, session_id):
+            return 2
+        if default_off and _read_segments(segments_path(project_root, session_id)) is None:
+            return 2
     seg_id = segment_session_id(session_id, branch, home)
-    if switched is not None:
-        # 새 브랜치 구간의 바뀐 파일 기준점(이미 있으면 그 브랜치에서 하던 기준점을 그대로 쓴다).
+    if switched is not None or switch_action in ("on", "on-all"):
+        # 새 브랜치 구간 또는 defaultOff에서 막 켠 세션의 바뀐 파일 기준점(이미 있으면 기존 기준점을 그대로 쓴다).
         save_git_baseline(project_root, seg_id)
     if agy:
         agent = ANTIGRAVITY_AGENT
@@ -1551,8 +1564,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
                     payload["testCommand"] = masked_cmd
                     payload["testResult"] = detect_test_result(event_name, data.get("tool_response"))
 
-    # 브랜치로 카드 찾기: 세션 시작·답변 끝·브랜치를 옮긴 첫 이벤트에 보낸다(서버는 카드가 없을 때만 찾는다).
-    if branch and (event_name in ("SessionStart", "Stop") or switched is not None):
+    # 브랜치로 카드 찾기: 세션 시작·답변 끝·브랜치를 옮긴 첫 이벤트·defaultOff에서 막 켠 이벤트에 보낸다(서버는 카드가 없을 때만 찾는다).
+    if branch and (event_name in ("SessionStart", "Stop") or switched is not None or switch_action in ("on", "on-all")):
         payload["branch"] = branch
     if event_name in ("SessionStart", "Stop"):
         rule_files = changed_rule_files(project_root)

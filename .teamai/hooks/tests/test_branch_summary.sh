@@ -240,6 +240,55 @@ AS="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=
 NO="$(printf '{"session_id":"s-as","transcript_path":"%s"}' "$T" | TEAMAI_AGENT=codex python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local.json")"
 check "에이전트 표시 이름: 설정하면 서버엔 그 이름, 요약용은 실제 에이전트, 설정 없으면 그대로" "$(printf '%s\n' "$AS" | sed -n 5p | grep -q '"agent":"claude-code"' && [ "$(printf '%s\n' "$AS" | sed -n 10p)" = "codex" ] && printf '%s\n' "$NO" | sed -n 5p | grep -q '"agent":"codex"' && echo 1)"
 
+# 10) 개인 기본 OFF(local.json "defaultOff": true): 새 세션은 자동 OFF, 원하는 1개 세션만 on / on all로 켜기(다른 세션은 OFF 유지)
+printf '{"defaultOff": true, "summaryFrequency": "every"}\n' > "$TMP/local-doff.json"
+TD1="$TMP/doff1.jsonl"; : > "$TD1"
+TD2="$TMP/doff2.jsonl"; : > "$TD2"
+say_to() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, sys
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"type": "user", "message": {"role": "user", "content": sys.argv[2]}}, ensure_ascii=False) + "\n")
+    f.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": sys.argv[3]}]}}, ensure_ascii=False) + "\n")
+PY
+}
+pdo() { printf '{"session_id":"%s","transcript_path":"%s"%s}' "$1" "$2" "${4:-}" | python3 "$HOOKS/lib.py" parse "$3" "$R" "$TMP/local-doff.json"; }
+# transcript_path가 아직 없는 SessionStart·ArchCheck도 차단
+D_NOTR="$(printf '{"session_id":"s-doff-notr"}' | python3 "$HOOKS/lib.py" parse SessionStart "$R" "$TMP/local-doff.json")"
+D_ARCH="$(printf '{"session_id":"s-doff-notr","arch_check":{"result":"pass"}}' | python3 "$HOOKS/lib.py" parse ArchCheck "$R" "$TMP/local-doff.json")"
+check "defaultOff: transcript 없는 SessionStart·ArchCheck도 전송 안 함" "$([ -z "$D_NOTR" ] && [ -z "$D_ARCH" ] && echo 1)"
+
+say_to "$TD1" "처음 비밀 잡담" "A"
+say_to "$TD2" "다른 창 작업" "X"
+D1_START="$(pdo s-doff-1 "$TD1" SessionStart)"
+D1_PROMPT="$(pdo s-doff-1 "$TD1" UserPromptSubmit)"
+D1_STOP="$(pdo s-doff-1 "$TD1" Stop)"
+D2_START="$(pdo s-doff-2 "$TD2" SessionStart)"
+D2_STOP="$(pdo s-doff-2 "$TD2" Stop)"
+check "defaultOff: 새 세션들은 켤 때까지 아무 이벤트도 안 보냄" "$([ -z "$D1_START" ] && [ -z "$D1_PROMPT" ] && [ -z "$D1_STOP" ] && [ -z "$D2_START" ] && [ -z "$D2_STOP" ] && echo 1)"
+check "defaultOff: 안 켠 세션은 남은 구간 채우기에서도 제외" "$(python3 -c "
+import sys; sys.path.insert(0, '$HOOKS'); import lib
+ids = {i['sessionId'] for i in lib.leftover_summaries('$R', 'other', now=9e12)}
+print(1 if 's-doff-1' not in ids and 's-doff-2' not in ids else 0)")"
+
+# s-doff-1만 on으로 켬 → s-doff-1만 전송(branch 포함, 앞부분 잡담 제외), s-doff-2는 여전히 OFF!
+D1_ON="$(pdo s-doff-1 "$TD1" PostToolUse ',"tool_name":"Bash","tool_input":{"command":"bash .teamai/hooks/summary-session.sh on"}')"
+say_to "$TD1" "켜고 난 뒤 구현" "B"
+D1_STOP2="$(pdo s-doff-1 "$TD1" Stop)"
+D2_STOP2="$(pdo s-doff-2 "$TD2" Stop)"
+P1="$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(lib.segment_excerpt('$R', 's-doff-1', '$TD1', 'main')[1])")"
+check "defaultOff: 1개 세션만 on → 그 세션만 branch 포함 전송·이후 대화만 요약, 다른 세션은 계속 OFF" "$([ -n "$(printf '%s\n' "$D1_ON" | sed -n 5p)" ] && printf '%s\n' "$D1_ON" | sed -n 5p | grep -q '"branch":"main"' && [ "$(printf '%s\n' "$D1_STOP2" | sed -n 2p)" = "1" ] && printf '%s' "$P1" | grep -q '켜고 난 뒤 구현' && ! printf '%s' "$P1" | grep -q '처음 비밀 잡담' && [ -z "$D2_STOP2" ] && echo 1)"
+
+# Antigravity 세션에서 defaultOff 상태로 대화 후 on all로 켜면 처음 대화까지 전부 요약
+TD3="$TMP/doff3.jsonl"; : > "$TD3"
+say_to "$TD3" "네온 초반 설계" "N1"
+AGY_OFF="$(printf '{"conversationId":"s-agy-doff","transcriptPath":"%s","lastUserInput":"네온 초반 설계","invocationNum":1}' "$TD3" | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" parse UserPromptSubmit "$R" "$TMP/local-doff.json")"
+AGY_ONALL="$(printf '{"conversationId":"s-agy-doff","transcriptPath":"%s","toolCall":{"name":"run_command","args":{"CommandLine":"bash .teamai/hooks/summary-session.sh on all"}}}' "$TD3" | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" parse PostToolUse "$R" "$TMP/local-doff.json")"
+say_to "$TD3" "네온 이어서 작업" "N2"
+AGY_STOP="$(printf '{"conversationId":"s-agy-doff","transcriptPath":"%s"}' "$TD3" | TEAMAI_AGENT=antigravity python3 "$HOOKS/lib.py" parse Stop "$R" "$TMP/local-doff.json")"
+P3="$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(lib.segment_excerpt('$R', 's-agy-doff', '$TD3', 'main')[1])")"
+check "defaultOff + Antigravity on all: 켜기 전은 차단, on all 후 처음 대화부터 전부 요약" "$([ -z "$AGY_OFF" ] && [ -n "$(printf '%s\n' "$AGY_ONALL" | sed -n 5p)" ] && [ "$(printf '%s\n' "$AGY_STOP" | sed -n 2p)" = "1" ] && printf '%s' "$P3" | grep -q '네온 초반 설계' && printf '%s' "$P3" | grep -q '네온 이어서 작업' && echo 1)"
+
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 
 exit $FAIL
