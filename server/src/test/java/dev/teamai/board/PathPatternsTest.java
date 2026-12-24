@@ -51,6 +51,24 @@ class PathPatternsTest {
 		assertThat(PathPatterns.matches("auth/**", " ")).isFalse();
 	}
 
+	@Test
+	void ignoresSharedConfigPathsForOverlap() {
+		assertThat(PathPatterns.isIgnoredForOverlap(".teamai/README.md")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap("./.teamai/hooks/lib.py")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap(".teamai\\hooks\\lib.py")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap(".github/workflows/deploy.yml")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap(".github/workflows/issue-title-convert.yml")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap(".teamai")).isTrue();
+		assertThat(PathPatterns.isIgnoredForOverlap(".github")).isTrue();
+
+		assertThat(PathPatterns.isIgnoredForOverlap("src/main/java/com/sprint/mopl/user/domain/User.java")).isFalse();
+		assertThat(PathPatterns.isIgnoredForOverlap("docs/teamai.md")).isFalse();
+		assertThat(PathPatterns.isIgnoredForOverlap("src/.github-notes.txt")).isFalse();
+		assertThat(PathPatterns.isIgnoredForOverlap("build.gradle")).isFalse();
+		assertThat(PathPatterns.isIgnoredForOverlap("")).isFalse();
+		assertThat(PathPatterns.isIgnoredForOverlap(null)).isFalse();
+	}
+
 	/** 훅(.teamai/hooks/lib.py)의 작업 전 검사도 같은 예시 파일로 시험한다. 두 결과가 같아야 한다. */
 	@Test
 	void sharedExamplesWithHookGiveSameResults() throws Exception {

@@ -63,8 +63,8 @@ public class OverlapTargets {
 	}
 
 	public List<Target> find(UUID teamId, UUID memberId, UUID ownCardId, Collection<String> touched) {
-		List<String> changed = touched.stream().map(PathPatterns::normalize).filter(f -> !f.isEmpty()).distinct()
-			.sorted().toList();
+		List<String> changed = touched.stream().map(PathPatterns::normalize)
+			.filter(f -> !f.isEmpty() && !PathPatterns.isIgnoredForOverlap(f)).distinct().sorted().toList();
 		if (changed.isEmpty()) {
 			return List.of();
 		}

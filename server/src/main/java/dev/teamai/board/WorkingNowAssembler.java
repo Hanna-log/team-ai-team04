@@ -151,12 +151,18 @@ final class WorkingNowAssembler {
 	}
 
 	private static boolean changedOverlaps(List<Draft> drafts, UUID memberId, String file) {
+		if (PathPatterns.isIgnoredForOverlap(file)) {
+			return false;
+		}
 		return drafts.stream()
 			.filter(o -> !o.memberId.equals(memberId))
 			.anyMatch(o -> o.changed.contains(file) || PathPatterns.matchesAny(o.planned, file));
 	}
 
 	private static boolean plannedOverlaps(List<Draft> drafts, UUID memberId, String pattern) {
+		if (PathPatterns.isIgnoredForOverlap(pattern)) {
+			return false;
+		}
 		return drafts.stream()
 			.filter(o -> !o.memberId.equals(memberId))
 			.anyMatch(o -> o.planned.contains(pattern) || o.changed.stream().anyMatch(f -> PathPatterns.matches(pattern, f)));

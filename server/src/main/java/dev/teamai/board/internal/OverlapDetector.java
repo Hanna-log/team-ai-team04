@@ -79,8 +79,8 @@ class OverlapDetector {
 	}
 
 	private Map<String, Hit> detect(SessionFilesSettled e) {
-		List<String> changed = e.changedFiles().stream().map(PathPatterns::normalize).filter(f -> !f.isEmpty())
-			.distinct().sorted().toList();
+		List<String> changed = e.changedFiles().stream().map(PathPatterns::normalize)
+			.filter(f -> !f.isEmpty() && !PathPatterns.isIgnoredForOverlap(f)).distinct().sorted().toList();
 		if (changed.isEmpty()) {
 			return Map.of();
 		}

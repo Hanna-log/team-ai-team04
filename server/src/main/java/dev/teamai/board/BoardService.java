@@ -151,10 +151,17 @@ public class BoardService {
 		List<CardView.WatchCard> result = new ArrayList<>();
 		Map<UUID, java.util.Set<String>> aiFilesByMember = new HashMap<>();
 		for (WorkCard c : targets) {
-			java.util.Set<String> files = touched.getOrDefault(c.getId(), java.util.Set.of());
+			List<String> files = touched.getOrDefault(c.getId(), java.util.Set.of())
+				.stream()
+				.filter(f -> !PathPatterns.isIgnoredForOverlap(f))
+				.toList();
+			List<String> scope = splitLines(c.getFileScope())
+				.stream()
+				.filter(p -> !PathPatterns.isIgnoredForOverlap(p))
+				.toList();
 			aiFilesByMember.computeIfAbsent(c.getAssigneeId(), k -> new java.util.HashSet<>()).addAll(files);
 			result.add(new CardView.WatchCard(c.getId(), c.shownTitle(), c.getAssigneeId(),
-					memberName(members, c.getAssigneeId()), splitLines(c.getFileScope()), List.copyOf(files)));
+					memberName(members, c.getAssigneeId()), scope, files));
 		}
 		// 직접 작업: 같은 팀원의 카드 연결 세션이 이미 보낸 파일은 빼서 같은 파일이 두 번 잡히지 않게 한다.
 		human.forEach((memberId, files) -> {
@@ -162,7 +169,9 @@ public class BoardService {
 				return;
 			}
 			java.util.Set<String> ai = aiFilesByMember.getOrDefault(memberId, java.util.Set.of());
-			List<String> only = files.stream().filter(f -> !ai.contains(f)).toList();
+			List<String> only = files.stream()
+				.filter(f -> !ai.contains(f) && !PathPatterns.isIgnoredForOverlap(f))
+				.toList();
 			if (!only.isEmpty()) {
 				result.add(new CardView.WatchCard(null, null, memberId, memberName(members, memberId), List.of(),
 						only, true));
