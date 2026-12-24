@@ -241,6 +241,55 @@ class HomeIntegrationTest {
 		assertThat(large).isEqualTo(small);
 	}
 
+	@Test
+	void peopleStripFallsBackToAssignedInProgressOrInReviewCardForHumanWorkAndIdleMembers() {
+		TeamInfo.Created team = createTeam("카드표시홈팀");
+		MemberInfo humanMember = addMember(team, "상엽");
+		MemberInfo reviewOnly = addMember(team, "양현");
+		MemberInfo bothStates = addMember(team, "승현");
+		MemberInfo todoAndDone = addMember(team, "수영");
+		String humanKey = issueKey(team, humanMember);
+
+		// 직접 작업(git) 팀원: 리뷰 중 카드가 있으면 지금 작업 중 스트립에 해당 카드가 표시된다.
+		CardView dmCard = createCard(team, "DM 대화방 구현", humanMember.id(), List.of());
+		move(team, dmCard.id(), "IN_REVIEW");
+		humanWork(humanKey, "git-human", List.of("src/dm/Conversation.java"));
+
+		// 세션이 없는(쉬는 중) 팀원: 리뷰 중 카드가 있으면 그 카드가 표시되고 working은 false 유지.
+		CardView contentCard = createCard(team, "콘텐츠 모델 구현", reviewOnly.id(), List.of());
+		move(team, contentCard.id(), "IN_REVIEW");
+
+		// 진행 중과 리뷰 중 카드가 모두 있으면 진행 중 카드를 우선 표시한다.
+		CardView reviewCard = createCard(team, "리뷰 중 카드", bothStates.id(), List.of());
+		move(team, reviewCard.id(), "IN_REVIEW");
+		CardView progressCard = createCard(team, "진행 중 카드", bothStates.id(), List.of());
+		move(team, progressCard.id(), "IN_PROGRESS");
+
+		// 할 일·완료 카드만 있는 팀원은 연결된 카드 없음(null) 유지.
+		createCard(team, "아직 할 일", todoAndDone.id(), List.of());
+		CardView doneCard = createCard(team, "끝난 카드", todoAndDone.id(), List.of());
+		move(team, doneCard.id(), "DONE");
+
+		HomeView view = home(team, team.teamKey());
+		HomeView.Person pHuman = view.people().stream().filter(p -> p.name().equals("상엽")).findFirst().orElseThrow();
+		assertThat(pHuman.working()).isTrue();
+		assertThat(pHuman.kind()).isEqualTo("HUMAN_WORK");
+		assertThat(pHuman.card()).isNotNull();
+		assertThat(pHuman.card().number()).isEqualTo(dmCard.number());
+
+		HomeView.Person pReview = view.people().stream().filter(p -> p.name().equals("양현")).findFirst().orElseThrow();
+		assertThat(pReview.working()).isFalse();
+		assertThat(pReview.card()).isNotNull();
+		assertThat(pReview.card().number()).isEqualTo(contentCard.number());
+
+		HomeView.Person pBoth = view.people().stream().filter(p -> p.name().equals("승현")).findFirst().orElseThrow();
+		assertThat(pBoth.card()).isNotNull();
+		assertThat(pBoth.card().number()).isEqualTo(progressCard.number());
+
+		HomeView.Person pIdle = view.people().stream().filter(p -> p.name().equals("수영")).findFirst().orElseThrow();
+		assertThat(pIdle.card()).isNull();
+	}
+
 	/** 팀원 n명을 더한다: 각자 진행 중 카드·세션·바꾼 파일(같은 범위), 김예준을 부르는 댓글. */
 	private void grow(TeamInfo.Created team, MemberInfo me, int n) {
 		for (int i = 0; i < n; i++) {
