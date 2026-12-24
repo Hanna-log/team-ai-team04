@@ -1,6 +1,7 @@
 package dev.teamai.board;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -13,7 +14,19 @@ import java.util.regex.Pattern;
  */
 public final class PathPatterns {
 
+	private static final List<String> OVERLAP_IGNORED_PREFIXES = List.of(".teamai/", ".github/");
+
 	private PathPatterns() {
+	}
+
+	/**
+	 * 팀 공용 설정·자동화 경로({@code .teamai/}, {@code .github/})는 pull·merge 때 여러 팀원에게 동시에
+	 * 잡히기 쉬워 겹침 감지·알림 대상에서 제외한다.
+	 */
+	public static boolean isIgnoredForOverlap(String raw) {
+		String path = normalize(raw);
+		return path.equals(".teamai") || path.equals(".github")
+				|| OVERLAP_IGNORED_PREFIXES.stream().anyMatch(path::startsWith);
 	}
 
 	public static boolean matches(String pattern, String path) {
