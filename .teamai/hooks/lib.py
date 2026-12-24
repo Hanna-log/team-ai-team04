@@ -62,6 +62,10 @@ MASK_RULES = [
     ),
 ]
 
+# 브랜치 이름은 하이픈이 들어간 32자 이상 일반 이름(예: feat/notification-108-notification-domain-events)을
+# 흔히 쓰므로 일반 긴 토큰 추정 규칙(마지막 항목)만 빼고 명시적 비밀 접두사 규칙만 적용한다.
+BRANCH_MASK_RULES = MASK_RULES[:-1]
+
 TEST_CMD_RE = re.compile(
     r"(?i)(?:(?:\./)?gradlew\b.*\b(?:test|check|build)\b"
     r"|\bmvnw?\b.*\b(?:test|verify)\b"
@@ -97,6 +101,20 @@ def mask_and_truncate(value, max_len):
     if len(masked) <= max_len:
         return masked
     return masked[: max_len - 1] + "…"
+
+
+def mask_branch(value, max_len=200):
+    if not isinstance(value, str) or not value:
+        return None
+    res = value
+    for pattern, repl in BRANCH_MASK_RULES:
+        res = pattern.sub(repl, res)
+    res = res.strip()
+    if not res:
+        return None
+    if len(res) <= max_len:
+        return res
+    return res[: max_len - 1] + "…"
 
 
 def truncate_only(value, max_len):
@@ -228,7 +246,7 @@ def current_branch(project_root):
     rc, out = git_run(toplevel, ["symbolic-ref", "--short", "-q", "HEAD"])
     if rc != 0:
         return ""
-    return mask_and_truncate(single_line(out.decode("utf-8", errors="replace").strip()), 200) or ""
+    return mask_branch(single_line(out.decode("utf-8", errors="replace").strip()), 200) or ""
 
 
 def file_fingerprint(full_path):
@@ -441,7 +459,7 @@ def human_commit(project_root):
     return {
         "hash": single_line(parts[0])[:40],
         "message": mask_and_truncate(single_line(parts[1]), 300),
-        "branch": mask_and_truncate(single_line(branch), 200) or None,
+        "branch": mask_branch(single_line(branch), 200) or None,
         "files": sorted(set(files)),
     }
 
