@@ -1289,7 +1289,8 @@ def segment_excerpt(project_root, session_id, transcript_path, key):
         home = st.get("home", "")
     if not ranges:
         return 0, "", last, home
-    return max(b for _, b in ranges), read_transcript(transcript_path, ranges), last, home
+    excluded = summary_exclude_keywords(project_root)
+    return max(b for _, b in ranges), read_transcript(transcript_path, ranges, exclude=excluded), last, home
 
 
 def mark_segment_done(project_root, session_id, key, up_to, body):
@@ -1360,9 +1361,12 @@ def cmd_summarize_segments(agent, ai_bin, transcript_path, project_root, server_
             up_to, excerpt, last, home = segment_excerpt(project_root, session_id, transcript_path, key)
             seg_id = segment_session_id(session_id, key, home)
             if not excerpt:
+                if up_to > 0 and summary_exclude_keywords(project_root):
+                    mark_segment_done(project_root, session_id, key, up_to, last)
                 continue
             previous = previous_summary_text(fetch_previous_summary(server_url, seg_id)) or previous_summary_text(last)
-            body = run(ai_bin, summary_prompt(excerpt, previous or None), project_root)
+            focus = summary_focus_rule(project_root)
+            body = run(ai_bin, summary_prompt(excerpt, previous or None, focus=focus), project_root)
             if not body:
                 continue
             code, _ = post_outbox(server_url, "/v1/sessions/" + urllib.parse.quote(seg_id, safe="") + "/summary",
@@ -1835,8 +1839,9 @@ def extract_content(content, role):
     return text_parts, used_tool
 
 
-def read_transcript(path, ranges=None):
-    """대화 기록에서 팀원·에이전트 줄을 뽑는다. ranges([[시작, 끝] 바이트])가 있으면 그 구간만 읽는다."""
+def read_transcript(path, ranges=None, exclude=None):
+    """대화 기록에서 팀원·에이전트 줄을 뽑는다. ranges([[시작, 끝] 바이트])가 있으면 그 구간만 읽는다.
+    exclude(소문자 키워드 목록)가 있으면 해당 키워드가 들어간 항목은 요약 입력에서 제외한다."""
     entries = []
     try:
         if ranges is None:
@@ -1933,6 +1938,10 @@ def read_transcript(path, ranges=None):
             entries.append(f"{label}: " + " ".join(parts)[:600])
     if not has_real_prompt and not has_tool_use:
         return ""
+    if exclude:
+        entries = [e for e in entries if not _matches_excluded(e, exclude)]
+        if not entries:
+            return ""
     joined = "\n".join(entries)
     if len(joined) > 12000:
         joined = joined[-12000:]
@@ -1943,6 +1952,74 @@ SUMMARY_STATUSES = ("done", "in_progress", "blocked")
 SUMMARY_LISTS = (("done", 3), ("decisions", 2), ("headsUp", 2), ("remaining", 3))
 SUMMARY_HEADLINE_MAX = 60
 SUMMARY_ITEM_MAX = 80
+SUMMARY_EXCLUDE_MAX_ITEMS = 50
+SUMMARY_EXCLUDE_MAX_LEN = 100
+SUMMARY_FOCUS_MAX_LEN = 400
+
+
+def summary_exclude_keywords(project_root):
+    """개인 .teamai/local.json의 summaryExclude(문자열 배열). 요약 입력·출력에서 제외할 키워드 목록(소문자)."""
+    if not project_root:
+        return []
+    raw = _local_cfg(project_root).get("summaryExclude")
+    if not isinstance(raw, list):
+        return []
+    out = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        cleaned = single_line(item)[:SUMMARY_EXCLUDE_MAX_LEN]
+        if not cleaned:
+            continue
+        folded = cleaned.casefold()
+        if folded not in seen:
+            seen.add(folded)
+            out.append(folded)
+            if len(out) >= SUMMARY_EXCLUDE_MAX_ITEMS:
+                break
+    return out
+
+
+def summary_focus_rule(project_root):
+    """개인 .teamai/local.json의 summaryFocus(문자열). 요약 프롬프트 규칙에 덧붙일 개인 초점 기준."""
+    if not project_root:
+        return ""
+    raw = _local_cfg(project_root).get("summaryFocus")
+    if not isinstance(raw, str):
+        return ""
+    return single_line(raw)[:SUMMARY_FOCUS_MAX_LEN]
+
+
+def _matches_excluded(text, excluded):
+    if not excluded or not isinstance(text, str) or not text:
+        return False
+    folded = text.casefold()
+    return any(kw in folded for kw in excluded)
+
+
+def _filter_structured(structured, excluded):
+    if not isinstance(structured, dict) or not excluded:
+        return structured
+    out = {}
+    if "status" in structured:
+        out["status"] = structured["status"]
+    for name, _ in SUMMARY_LISTS:
+        items = structured.get(name)
+        if isinstance(items, list):
+            kept = [item for item in items if not _matches_excluded(item, excluded)]
+            if kept:
+                out[name] = kept
+    headline = structured.get("headline")
+    if isinstance(headline, str) and not _matches_excluded(headline, excluded):
+        out["headline"] = headline
+    elif "done" in out:
+        promoted = clip_line(out["done"][0], SUMMARY_HEADLINE_MAX)
+        if promoted:
+            out["headline"] = promoted
+    if "headline" not in out and not any(n in out for n, _ in SUMMARY_LISTS):
+        return None
+    return out
 
 SUMMARY_SCHEMA = {
     "type": "object",
@@ -1958,7 +2035,7 @@ SUMMARY_SCHEMA = {
 }
 
 
-def summary_prompt(excerpt, previous=None):
+def summary_prompt(excerpt, previous=None, focus=None):
     merge = ""
     if previous:
         merge = (
@@ -1967,6 +2044,7 @@ def summary_prompt(excerpt, previous=None):
             "- 칸 개수 제한 안에서 중요한 것 위주로 고르세요.\n\n"
             f"--- 이전 요약 ---\n{previous}\n\n"
         )
+    focus_line = f"- 개인 요약 초점(우선 적용): {focus}\n" if focus else ""
     return (
         "다음은 팀원과 코딩 에이전트의 작업 기록 발췌입니다. 아래 칸에 맞춘 JSON 객체 하나만 출력하세요(설명·코드블록 없이).\n"
         "칸:\n"
@@ -1980,7 +2058,8 @@ def summary_prompt(excerpt, previous=None):
         f"- 한국어로, 문장 대신 짧은 구절로 쓰세요(예: \"토큰 재발급 API 추가\"). 항목 하나는 {SUMMARY_ITEM_MAX}자 이내.\n"
         "- 쓸 내용이 없는 칸은 생략하세요. 확실하지 않으면 지어내지 말고 비우세요.\n"
         "- 파일 경로·테스트 결과·걸린 시간은 따로 기록하므로 적지 마세요.\n"
-        "- 비밀값·토큰·개인정보는 절대 적지 마세요.\n\n"
+        "- 비밀값·토큰·개인정보는 절대 적지 마세요.\n"
+        f"{focus_line}\n"
         f"{merge}--- 작업 기록 ---\n{excerpt}"
     )
 
@@ -2262,11 +2341,16 @@ def cmd_summary_frequency(project_root, value):
     return 0
 
 
-def summary_body(structured, text):
-    """요약 출력 → 서버로 보낼 본문. 정해진 칸이 있으면 칸, 없으면 자유 문장(4000자)."""
+def summary_body(structured, text, exclude=None):
+    """요약 출력 → 서버로 보낼 본문. 정해진 칸이 있으면 칸, 없으면 자유 문장(4000자).
+    exclude 키워드가 있으면 출력 칸·자유 문장에서도 한 번 더 제외한다."""
     if structured:
-        return {"structured": structured}
+        filtered = _filter_structured(structured, exclude)
+        return {"structured": filtered} if filtered else None
     summary = mask(text)
+    if exclude and summary:
+        kept_lines = [ln for ln in summary.splitlines() if not _matches_excluded(ln, exclude)]
+        summary = "\n".join(kept_lines).strip()
     if not summary:
         return None
     if len(summary) > 4000:
@@ -2316,13 +2400,14 @@ def summarize_with_claude(claude_bin, prompt, project_root):
         return None
     if proc.returncode != 0:
         return None
-    return summary_body(*parse_summary_output(proc.stdout))
+    return summary_body(*parse_summary_output(proc.stdout), exclude=summary_exclude_keywords(project_root))
 
 
 def cmd_summarize(claude_bin, transcript_path, project_root):
-    excerpt = read_transcript(transcript_path)
+    excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
-        print_summary_body(summarize_with_claude(claude_bin, summary_prompt(excerpt), project_root))
+        focus = summary_focus_rule(project_root)
+        print_summary_body(summarize_with_claude(claude_bin, summary_prompt(excerpt, focus=focus), project_root))
     return 0
 
 
@@ -2384,13 +2469,14 @@ def summarize_with_codex(codex_bin, prompt, project_root):
             return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return summary_body(*parse_summary_output(last))
+    return summary_body(*parse_summary_output(last), exclude=summary_exclude_keywords(project_root))
 
 
 def cmd_summarize_codex(codex_bin, transcript_path, project_root):
-    excerpt = read_transcript(transcript_path)
+    excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
-        print_summary_body(summarize_with_codex(codex_bin, summary_prompt(excerpt), project_root))
+        focus = summary_focus_rule(project_root)
+        print_summary_body(summarize_with_codex(codex_bin, summary_prompt(excerpt, focus=focus), project_root))
     return 0
 
 
@@ -2622,13 +2708,14 @@ def summarize_with_agy(agy_bin, prompt, project_root):
         shutil.rmtree(work, ignore_errors=True)
     if proc.returncode != 0:
         return None
-    return summary_body(*parse_summary_output(proc.stdout))
+    return summary_body(*parse_summary_output(proc.stdout), exclude=summary_exclude_keywords(project_root))
 
 
 def cmd_summarize_agy(agy_bin, transcript_path, project_root):
-    excerpt = read_transcript(transcript_path)
+    excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
-        print_summary_body(summarize_with_agy(agy_bin, summary_prompt(excerpt), project_root))
+        focus = summary_focus_rule(project_root)
+        print_summary_body(summarize_with_agy(agy_bin, summary_prompt(excerpt, focus=focus), project_root))
     return 0
 
 

@@ -291,4 +291,15 @@ check "defaultOff + Antigravity on all: 켜기 전은 차단, on all 후 처음 
 
 check "구간 기록은 바뀐 파일에서 빠짐" "$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(1 if lib.is_internal_path('.teamai/segments/x.json') else 0)")"
 
+# 11) 브랜치 구간 요약에도 개인 summaryExclude 적용(제외 줄만 있으면 excerpt 빈 문자열)
+cp "$R/.teamai/local.json" "$TMP/local-bak.json" 2>/dev/null || true
+printf '{"summaryExclude": ["사적메모"]}\n' > "$R/.teamai/local.json"
+TF="$TMP/t-filter-seg.jsonl"; : > "$TF"
+say_to "$TF" "사적메모 확인" "사적메모 완료"
+say_to "$TF" "JWT 만료 검증 구현" "만료 경계 처리 추가"
+printf '{"session_id":"s-flt","transcript_path":"%s"}' "$TF" | python3 "$HOOKS/lib.py" parse Stop "$R" "$R/.teamai/local.json" >/dev/null
+PF="$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(lib.segment_excerpt('$R', 's-flt', '$TF', 'main')[1])")"
+check "segment_excerpt: local.json summaryExclude 키워드 줄 제외" "$(printf '%s' "$PF" | grep -q 'JWT 만료 검증 구현' && ! printf '%s' "$PF" | grep -q '사적메모' && echo 1)"
+if [ -f "$TMP/local-bak.json" ]; then mv "$TMP/local-bak.json" "$R/.teamai/local.json"; else rm -f "$R/.teamai/local.json"; fi
+
 exit $FAIL
