@@ -302,16 +302,22 @@ PF="$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(li
 check "segment_excerpt: local.json summaryExclude 키워드 줄 제외" "$(printf '%s' "$PF" | grep -q 'JWT 만료 검증 구현' && ! printf '%s' "$PF" | grep -q '사적메모' && echo 1)"
 if [ -f "$TMP/local-bak.json" ]; then mv "$TMP/local-bak.json" "$R/.teamai/local.json"; else rm -f "$R/.teamai/local.json"; fi
 
-# 12) summaryHeadlineFromCommit: 세션 시작 커밋과 같으면 None, 새 커밋이 생기면 커밋 제목 반환
+# 12) summaryHeadlineFromCommit: 세션 시작 커밋과 같으면 None, 새 커밋 후엔 커밋 제목(머지 커밋은 건너뜀)
 printf '{"summaryHeadlineFromCommit": true}\n' > "$R/.teamai/local.json"
-check "latest_session_commit_headline: 새 커밋 전엔 None, 커밋 후엔 커밋 제목" "$(python3 -c "
+check "latest_session_commit_headline: 새 커밋 전엔 None, 머지 커밋 뒤에도 본인 기능 커밋 유지" "$(python3 -c "
 import subprocess, sys; sys.path.insert(0, '$HOOKS'); import lib
+def g(*args): subprocess.run(['git', '-C', '$R', '-c', 'user.email=t@t', '-c', 'user.name=t', *args], check=True)
 lib.save_git_baseline('$R', 's-cmhl')
 before = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='main')
-subprocess.run(['git', '-C', '$R', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'feat(user) : [green] 단건 조회 구현 [#37]'], check=True)
+g('commit', '-q', '--allow-empty', '-m', 'feat(user) : [green] 단건 조회 구현 [#37]')
 after = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='main')
+g('checkout', '-q', '-b', 'side', 'HEAD~1')
+g('commit', '-q', '--allow-empty', '-m', 'chore(other) : 다른 브랜치 커밋')
+g('checkout', '-q', 'main')
+g('merge', '-q', '--no-ff', 'side', '-m', 'merge : side 최신 내용 반영')
+after_merge = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='main')
 other = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='other-branch')
-print(1 if before is None and after == 'feat(user) : [green] 단건 조회 구현 [#37]' and other is None else 0)")"
+print(1 if before is None and after == 'feat(user) : [green] 단건 조회 구현 [#37]' and after_merge == 'feat(user) : [green] 단건 조회 구현 [#37]' and other is None else 0)")"
 rm -f "$R/.teamai/local.json"
 
 exit $FAIL

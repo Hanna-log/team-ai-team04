@@ -2050,13 +2050,17 @@ def latest_session_commit_headline(project_root, seg_id=None, branch_key=None):
     cur_head = git_head(toplevel)
     if not cur_head:
         return None
+    start_head = None
     if seg_id:
         state_file = git_state_path(project_root, seg_id)
         if os.path.isfile(state_file):
             baseline = _read_json(state_file, None)
-            if isinstance(baseline, dict) and baseline.get("head") == cur_head:
-                return None
-    rc, out = git_run(toplevel, ["log", "-1", "--format=%s", "HEAD"])
+            if isinstance(baseline, dict):
+                start_head = baseline.get("head")
+                if start_head == cur_head:
+                    return None
+    rev_range = f"{start_head}..HEAD" if start_head else "HEAD"
+    rc, out = git_run(toplevel, ["log", "-1", "--first-parent", "--no-merges", "--format=%s", rev_range])
     if rc != 0:
         return None
     subject = out.decode("utf-8", errors="replace").splitlines()[0] if out else ""
