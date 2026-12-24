@@ -100,7 +100,7 @@ public class HomeService {
 		cards.forEach(c -> refs.put(c.id(), new WorkingNowView.CardRef(c.id(), c.number(), c.title())));
 		List<SessionViews.Item> recent = sessions.list(caller, teamId, null, RECORD_LIMIT);
 
-		List<HomeView.Person> people = people(active, working, recent);
+		List<HomeView.Person> people = people(active, working, recent, cards, refs);
 		int workingCount = (int) people.stream().filter(HomeView.Person::working).count();
 
 		Set<String> continued = me == null ? Set.of()
@@ -196,12 +196,39 @@ public class HomeService {
 				clock.instant().minus(UNDO_WINDOW));
 	}
 
-	private static List<HomeView.Person> people(List<MemberInfo> active, WorkingNowView working,
-			List<SessionViews.Item> recent) {
+	static List<HomeView.Person> people(List<MemberInfo> active, WorkingNowView working,
+			List<SessionViews.Item> recent, List<CardView> cards, Map<UUID, WorkingNowView.CardRef> refs) {
 		Map<UUID, List<WorkingNowView.Entry>> byMember = new LinkedHashMap<>();
 		working.entries().forEach(e -> byMember.computeIfAbsent(e.memberId(), k -> new ArrayList<>()).add(e));
 		Map<UUID, Instant> lastSeen = new HashMap<>();
 		recent.forEach(s -> lastSeen.merge(s.memberId(), s.lastEventAt(), (a, b) -> a.isAfter(b) ? a : b));
+
+		Set<UUID> activeCardIds = cards.stream()
+			.filter(c -> c.status() == CardStatus.IN_PROGRESS || c.status() == CardStatus.IN_REVIEW)
+			.map(CardView::id)
+			.collect(Collectors.toSet());
+		Map<UUID, WorkingNowView.CardRef> recentActiveCard = new HashMap<>();
+		for (SessionViews.Item s : recent) {
+			if (s.cardId() != null && activeCardIds.contains(s.cardId())) {
+				WorkingNowView.CardRef ref = refs.get(s.cardId());
+				if (ref != null) {
+					recentActiveCard.putIfAbsent(s.memberId(), ref);
+				}
+			}
+		}
+		Map<UUID, WorkingNowView.CardRef> assignedActiveCard = new HashMap<>();
+		cards.stream()
+			.filter(c -> c.assignee() != null && activeCardIds.contains(c.id()))
+			.sorted(Comparator.comparing((CardView c) -> c.status() == CardStatus.IN_PROGRESS ? 0 : 1)
+				.thenComparing(CardView::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+				.thenComparing(CardView::number))
+			.forEach(c -> {
+				WorkingNowView.CardRef ref = refs.get(c.id());
+				if (ref != null) {
+					assignedActiveCard.putIfAbsent(c.assignee().memberId(), ref);
+				}
+			});
+
 		List<HomeView.Person> result = new ArrayList<>();
 		for (MemberInfo m : active) {
 			List<WorkingNowView.Entry> entries = byMember.getOrDefault(m.id(), List.of());
@@ -209,9 +236,11 @@ public class HomeService {
 				.filter(e -> !WorkingNowView.CARD_SCOPE.equals(e.kind()))
 				.findFirst()
 				.orElse(entries.isEmpty() ? null : entries.getFirst());
+			WorkingNowView.CardRef fallbackCard = recentActiveCard.containsKey(m.id()) ? recentActiveCard.get(m.id())
+					: assignedActiveCard.get(m.id());
 			if (main == null) {
-				result.add(new HomeView.Person(m.id(), m.name(), false, null, null, null, null, null, false, 0, false,
-						lastSeen.get(m.id()), m.kitOutdated()));
+				result.add(new HomeView.Person(m.id(), m.name(), false, null, null, null, fallbackCard, null, false, 0,
+						false, lastSeen.get(m.id()), m.kitOutdated()));
 				continue;
 			}
 			WorkingNowView.FileItem file = main.files()
@@ -223,9 +252,10 @@ public class HomeService {
 				.orElse(null);
 			boolean overlap = entries.stream().flatMap(e -> e.files().stream()).anyMatch(WorkingNowView.FileItem::overlap);
 			boolean isWorking = !WorkingNowView.CARD_SCOPE.equals(main.kind());
-			result.add(new HomeView.Person(m.id(), m.name(), isWorking, main.kind(), main.agent(), main.source(),
-					main.card(), file == null ? null : file.path(), file != null && file.planned(), main.files().size(),
-					overlap, main.lastActiveAt(), m.kitOutdated()));
+			WorkingNowView.CardRef card = main.card() != null ? main.card() : fallbackCard;
+			result.add(new HomeView.Person(m.id(), m.name(), isWorking, main.kind(), main.agent(), main.source(), card,
+					file == null ? null : file.path(), file != null && file.planned(), main.files().size(), overlap,
+					main.lastActiveAt(), m.kitOutdated()));
 		}
 		result.sort(Comparator.comparing((HomeView.Person p) -> p.working() ? 0 : 1)
 			.thenComparing(HomeView.Person::lastActiveAt, Comparator.nullsLast(Comparator.reverseOrder())));
