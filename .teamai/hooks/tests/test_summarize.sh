@@ -83,4 +83,13 @@ printf '%s' '{"structured_output":{"headline":"비밀메모 정리","done":["IGN
 OUT_DROP="$(python3 "$HOOKS/lib.py" summarize "$TMP/claude" "$TMP/t_filter.jsonl" "$TMP/proj")"
 check "summaryExclude: 출력 전 항목 제외 시 빈 출력 반환" "$([ -z "$OUT_DROP" ] && echo 1)"
 
+# summaryHeadlineFromCommit: true일 때 새 커밋이 있으면 headline만 최근 커밋 제목으로 교체(나머지 칸 유지)
+mkdir -p "$TMP/gitproj/.teamai"
+git -C "$TMP/gitproj" init -q -b feat/user-37-signup
+git -C "$TMP/gitproj" -c user.email=t@t -c user.name=t commit -q --allow-empty -m "feat(user) : [green] 회원가입 도메인 구현 [#37]"
+printf '{"summaryHeadlineFromCommit": true}\n' > "$TMP/gitproj/.teamai/local.json"
+printf '%s' '{"structured_output":{"headline":"AI가 만든 제목","status":"in_progress","done":["이메일 정규화 학습"],"decisions":["Locale.ROOT 사용"]}}' > "$FAKE_OUT"
+OUT_CM="$(python3 "$HOOKS/lib.py" summarize "$TMP/claude" "$TMP/t.jsonl" "$TMP/gitproj")"
+check "summaryHeadlineFromCommit: headline은 최근 커밋 제목, done·decisions는 AI 요약 유지" "$(printf '%s' "$OUT_CM" | field '1 if d["structured"]["headline"]=="feat(user) : [green] 회원가입 도메인 구현 [#37]" and d["structured"]["done"]==["이메일 정규화 학습"] and d["structured"]["decisions"]==["Locale.ROOT 사용"] else 0')"
+
 exit $FAIL

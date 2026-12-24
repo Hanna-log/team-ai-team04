@@ -302,4 +302,16 @@ PF="$(python3 -c "import sys; sys.path.insert(0, '$HOOKS'); import lib; print(li
 check "segment_excerpt: local.json summaryExclude 키워드 줄 제외" "$(printf '%s' "$PF" | grep -q 'JWT 만료 검증 구현' && ! printf '%s' "$PF" | grep -q '사적메모' && echo 1)"
 if [ -f "$TMP/local-bak.json" ]; then mv "$TMP/local-bak.json" "$R/.teamai/local.json"; else rm -f "$R/.teamai/local.json"; fi
 
+# 12) summaryHeadlineFromCommit: 세션 시작 커밋과 같으면 None, 새 커밋이 생기면 커밋 제목 반환
+printf '{"summaryHeadlineFromCommit": true}\n' > "$R/.teamai/local.json"
+check "latest_session_commit_headline: 새 커밋 전엔 None, 커밋 후엔 커밋 제목" "$(python3 -c "
+import subprocess, sys; sys.path.insert(0, '$HOOKS'); import lib
+lib.save_git_baseline('$R', 's-cmhl')
+before = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='main')
+subprocess.run(['git', '-C', '$R', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'feat(user) : [green] 단건 조회 구현 [#37]'], check=True)
+after = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='main')
+other = lib.latest_session_commit_headline('$R', seg_id='s-cmhl', branch_key='other-branch')
+print(1 if before is None and after == 'feat(user) : [green] 단건 조회 구현 [#37]' and other is None else 0)")"
+rm -f "$R/.teamai/local.json"
+
 exit $FAIL

@@ -1378,13 +1378,32 @@ def cmd_summarize_segments(agent, ai_bin, transcript_path, project_root, server_
         for key in jobs:
             up_to, excerpt, last, home = segment_excerpt(project_root, session_id, transcript_path, key)
             seg_id = segment_session_id(session_id, key, home)
+            commit_hl = latest_session_commit_headline(project_root, seg_id=seg_id, branch_key=key)
             if not excerpt:
+                last_hl = (last.get("structured") or {}).get("headline") if isinstance(last, dict) else None
+                if commit_hl and commit_hl != last_hl:
+                    body = apply_commit_headline(last, commit_hl) or {
+                        "structured": {"headline": commit_hl, "status": "in_progress"}
+                    }
+                    code, _ = post_outbox(server_url, "/v1/sessions/" + urllib.parse.quote(seg_id, safe="") + "/summary",
+                                          json.dumps(body, ensure_ascii=False).encode("utf-8"), timeout=10)
+                    if code.startswith(b"2"):
+                        mark_segment_done(project_root, session_id, key, up_to, body)
+                    continue
                 if up_to > 0 and summary_exclude_keywords(project_root):
                     mark_segment_done(project_root, session_id, key, up_to, last)
                 continue
             previous = previous_summary_text(fetch_previous_summary(server_url, seg_id)) or previous_summary_text(last)
             focus = summary_focus_rule(project_root)
             body = run(ai_bin, summary_prompt(excerpt, previous or None, focus=focus), project_root)
+            if body:
+                body = apply_commit_headline(body, commit_hl)
+            elif commit_hl:
+                last_hl = (last.get("structured") or {}).get("headline") if isinstance(last, dict) else None
+                if commit_hl != last_hl:
+                    body = apply_commit_headline(last, commit_hl) or {
+                        "structured": {"headline": commit_hl, "status": "in_progress"}
+                    }
             if not body:
                 continue
             code, _ = post_outbox(server_url, "/v1/sessions/" + urllib.parse.quote(seg_id, safe="") + "/summary",
@@ -2009,6 +2028,53 @@ def summary_focus_rule(project_root):
     return single_line(raw)[:SUMMARY_FOCUS_MAX_LEN]
 
 
+def summary_headline_from_commit(project_root):
+    """개인 .teamai/local.json의 summaryHeadlineFromCommit(불리언). true면 세션 중 새 커밋이 생겼을 때
+    요약의 한 줄 제목(headline)을 최근 커밋 메시지로 채운다."""
+    if not project_root:
+        return False
+    return _local_cfg(project_root).get("summaryHeadlineFromCommit") is True
+
+
+def latest_session_commit_headline(project_root, seg_id=None, branch_key=None):
+    """summaryHeadlineFromCommit이 켜져 있고 이 세션 동안 새 커밋이 생겼으면 최근 커밋 첫 줄(60자·비밀 가림)을 돌려준다."""
+    if not project_root or not summary_headline_from_commit(project_root):
+        return None
+    toplevel = git_toplevel(project_root)
+    if not toplevel:
+        return None
+    if branch_key:
+        cur_branch = current_branch(project_root)
+        if cur_branch and cur_branch != branch_key:
+            return None
+    cur_head = git_head(toplevel)
+    if not cur_head:
+        return None
+    if seg_id:
+        state_file = git_state_path(project_root, seg_id)
+        if os.path.isfile(state_file):
+            baseline = _read_json(state_file, None)
+            if isinstance(baseline, dict) and baseline.get("head") == cur_head:
+                return None
+    rc, out = git_run(toplevel, ["log", "-1", "--format=%s", "HEAD"])
+    if rc != 0:
+        return None
+    subject = out.decode("utf-8", errors="replace").splitlines()[0] if out else ""
+    return clip_line(subject, SUMMARY_HEADLINE_MAX)
+
+
+def apply_commit_headline(body, commit_headline):
+    """정해진 칸 요약의 headline만 커밋 제목으로 바꾼다(나머지 학습·결정·유의사항 칸은 그대로 유지)."""
+    if not commit_headline or not isinstance(body, dict):
+        return body
+    structured = body.get("structured")
+    if not isinstance(structured, dict):
+        return body
+    updated = dict(structured)
+    updated["headline"] = commit_headline
+    return {"structured": updated}
+
+
 def _matches_excluded(text, excluded):
     if not excluded or not isinstance(text, str) or not text:
         return False
@@ -2425,7 +2491,9 @@ def cmd_summarize(claude_bin, transcript_path, project_root):
     excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
         focus = summary_focus_rule(project_root)
-        print_summary_body(summarize_with_claude(claude_bin, summary_prompt(excerpt, focus=focus), project_root))
+        body = summarize_with_claude(claude_bin, summary_prompt(excerpt, focus=focus), project_root)
+        body = apply_commit_headline(body, latest_session_commit_headline(project_root))
+        print_summary_body(body)
     return 0
 
 
@@ -2494,7 +2562,9 @@ def cmd_summarize_codex(codex_bin, transcript_path, project_root):
     excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
         focus = summary_focus_rule(project_root)
-        print_summary_body(summarize_with_codex(codex_bin, summary_prompt(excerpt, focus=focus), project_root))
+        body = summarize_with_codex(codex_bin, summary_prompt(excerpt, focus=focus), project_root)
+        body = apply_commit_headline(body, latest_session_commit_headline(project_root))
+        print_summary_body(body)
     return 0
 
 
@@ -2733,7 +2803,9 @@ def cmd_summarize_agy(agy_bin, transcript_path, project_root):
     excerpt = read_transcript(transcript_path, exclude=summary_exclude_keywords(project_root))
     if excerpt:
         focus = summary_focus_rule(project_root)
-        print_summary_body(summarize_with_agy(agy_bin, summary_prompt(excerpt, focus=focus), project_root))
+        body = summarize_with_agy(agy_bin, summary_prompt(excerpt, focus=focus), project_root)
+        body = apply_commit_headline(body, latest_session_commit_headline(project_root))
+        print_summary_body(body)
     return 0
 
 
