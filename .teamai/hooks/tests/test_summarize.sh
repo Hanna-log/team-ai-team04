@@ -53,4 +53,34 @@ check "칸마다 비밀 가림" "$(printf '%s' "$OUT" | grep -q 'REDACTED' && ! 
 CTX="$(printf '%s' '{"id":"c1","title":"t","handoff":{"sessions":[{"memberName":"지민","summary":"자유 글","structured":{"headline":"재발급 추가","decisions":["해시만 저장"],"remaining":["만료 알림"]}}]}}' | python3 "$HOOKS/lib.py" card-context "$TMP" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])')"
 check "인수인계에 남은 일·결정 우선" "$(printf '%s' "$CTX" | grep -q '지민 · : 남은 일: 만료 알림 · 결정과 이유: 해시만 저장' && echo 1)"
 
+# 개인 필터(local.json summaryExclude · summaryFocus): 입력·프롬프트·출력 3중 적용
+mkdir -p "$TMP/proj/.teamai"
+cat > "$TMP/proj/.teamai/local.json" <<'JSON'
+{
+  "summaryExclude": ["비밀메모", "IGNORE_TAG"],
+  "summaryFocus": "코드 구현과 설계 질문 중심으로만 요약하세요."
+}
+JSON
+printf '%s\n' \
+  '{"type":"user","message":{"role":"user","content":"비밀메모 파일 열어줘"}}' \
+  '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"비밀메모를 확인했습니다."}]}}' \
+  '{"type":"user","message":{"role":"user","content":"BCrypt 72바이트 제한 이유 알려줘"}}' \
+  '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"UTF-8 72바이트 초과는 절단 오매칭 위험이 있어 사전 차단합니다."}]}}' > "$TMP/t_filter.jsonl"
+
+printf '%s' '{"structured_output":{"headline":"ignore_tag 정리","status":"done","done":["BCrypt 72바이트 검증 이해","비밀메모 수정"],"decisions":["UTF-8 바이트 길이 검사 적용"]}}' > "$FAKE_OUT"
+OUT_F="$(python3 "$HOOKS/lib.py" summarize "$TMP/claude" "$TMP/t_filter.jsonl" "$TMP/proj")"
+check "summaryExclude: 입력에서 제외 키워드 줄 차단 + summaryFocus 프롬프트 주입" "$(! grep -q '비밀메모' "$FAKE_ARGS" && grep -q 'BCrypt 72바이트' "$FAKE_ARGS" && grep -q '개인 요약 초점(우선 적용): 코드 구현과 설계 질문 중심으로만 요약하세요.' "$FAKE_ARGS" && echo 1)"
+check "summaryExclude: 출력 칸 필터링 및 headline 승격" "$(printf '%s' "$OUT_F" | field '1 if d["structured"]["headline"]=="BCrypt 72바이트 검증 이해" and d["structured"]["done"]==["BCrypt 72바이트 검증 이해"] and d["structured"]["decisions"]==["UTF-8 바이트 길이 검사 적용"] else 0')"
+
+# 모든 대화 줄이 제외 키워드에 걸리면 요약 AI를 호출하지 않음
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"비밀메모만 볼게"}}' > "$TMP/t_only_excluded.jsonl"
+rm -f "$FAKE_ARGS"
+OUT_EMPTY="$(python3 "$HOOKS/lib.py" summarize "$TMP/claude" "$TMP/t_only_excluded.jsonl" "$TMP/proj")"
+check "summaryExclude: 모든 줄이 제외되면 요약 호출 생략" "$([ -z "$OUT_EMPTY" ] && [ ! -f "$FAKE_ARGS" ] && echo 1)"
+
+# 출력의 모든 칸이 제외 키워드면 전송 생략(자유 문장 fallback 누출 방지)
+printf '%s' '{"structured_output":{"headline":"비밀메모 정리","done":["IGNORE_TAG 작업"]}}' > "$FAKE_OUT"
+OUT_DROP="$(python3 "$HOOKS/lib.py" summarize "$TMP/claude" "$TMP/t_filter.jsonl" "$TMP/proj")"
+check "summaryExclude: 출력 전 항목 제외 시 빈 출력 반환" "$([ -z "$OUT_DROP" ] && echo 1)"
+
 exit $FAIL
