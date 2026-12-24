@@ -32,6 +32,14 @@ git -C "$TMP/repo" checkout -q --detach
 OUT="$(parse Stop '{'"$COMMON"',"hook_event_name":"Stop","stop_hook_active":false}')"
 check "분리된 HEAD면 브랜치 안 보냄" "$(printf '%s' "$OUT" | field '1 if "branch" not in d else 0')"
 
+git -C "$TMP/repo" checkout -q -b feat/notification-108-notification-domain-events
+OUT="$(parse Stop '{'"$COMMON"',"hook_event_name":"Stop","stop_hook_active":false}')"
+check "32자 이상 긴 브랜치명도 [REDACTED]로 가리지 않고 그대로 보냄" "$(printf '%s' "$OUT" | field '1 if d.get("branch")=="feat/notification-108-notification-domain-events" else 0')"
+
+git -C "$TMP/repo" checkout -q -b feat/ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+OUT="$(parse Stop '{'"$COMMON"',"hook_event_name":"Stop","stop_hook_active":false}')"
+check "명시적 비밀 토큰 접두사가 든 브랜치명은 여전히 가림" "$(printf '%s' "$OUT" | field '1 if d.get("branch")=="feat/[REDACTED]" else 0')"
+
 OUT="$(parse PostToolUse '{'"$COMMON"',"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"a"}}')"
 check "다른 이벤트엔 브랜치 없음" "$(printf '%s' "$OUT" | field '1 if "branch" not in d else 0')"
 

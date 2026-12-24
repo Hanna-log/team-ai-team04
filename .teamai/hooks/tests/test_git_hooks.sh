@@ -65,6 +65,13 @@ LINE="$(grep '/v1/events ' "$LOG" | tail -1)"
 check "커밋 메시지 속 비밀 가림, 첫 줄만" "$(printf '%s' "${LINE#* }" | python3 -c '
 import json,sys; m=json.load(sys.stdin)["commit"]["message"]; print(1 if "[REDACTED]" in m and "abc123secretvalue" not in m and "ghp_" not in m and "body" not in m else 0)')"
 
+git checkout -q -b feat/notification-108-notification-domain-events
+echo long > long.txt && git add long.txt && git commit -qm "add notification"
+LINE="$(grep '/v1/events ' "$LOG" | tail -1)"
+check "32자 이상 긴 브랜치 커밋도 [REDACTED] 없이 브랜치 유지" "$(printf '%s' "${LINE#* }" | python3 -c '
+import json,sys; print(1 if json.load(sys.stdin)["commit"]["branch"]=="feat/notification-108-notification-domain-events" else 0)')"
+git checkout -q main
+
 touch block; echo y > c.txt && git add c.txt; git commit -qm blocked 2>/dev/null; RC=$?
 check "기존 pre-commit 실패 → 커밋 막힘(종료 코드 유지)" "$([ $RC != 0 ] && echo 1)"; rm -f block; git reset -q c.txt; rm c.txt
 
