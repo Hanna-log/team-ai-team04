@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -444,7 +445,7 @@ public class BoardService {
 				throw githubConflict("이 이슈 번호는 이미 다른 GitHub 이슈와 연결돼 있습니다.");
 			}
 			if (!issue.updatedAt().isBefore(current.updatedAt())) {
-				existing.linkGitHubIssue(issue);
+				applyGitHubIssue(teamId, existing, issue);
 			}
 			return Optional.of(toViews(caller, teamId, List.of(existing)).getFirst());
 		}
@@ -503,8 +504,8 @@ public class BoardService {
 		}
 		if (deletion.hasRecords(teamId, card.getId())) {
 			GitHubIssue i = card.getGitHubIssue();
-			card.linkGitHubIssue(new GitHubIssue(i.repositoryId(), i.id(), i.number(), i.title(), "closed", i.assignees(),
-					i.url(), i.updatedAt()));
+			applyGitHubIssue(teamId, card, new GitHubIssue(i.repositoryId(), i.id(), i.number(), i.title(), "closed",
+					i.assignees(), i.url(), i.updatedAt()));
 			return;
 		}
 		deletion.delete(teamId, card.getId());
@@ -519,9 +520,19 @@ public class BoardService {
 			throw githubConflict("카드의 GitHub 이슈 연결이 바뀌었습니다.");
 		}
 		if (!issue.updatedAt().isBefore(current.updatedAt())) {
-			card.linkGitHubIssue(issue);
+			applyGitHubIssue(caller.teamId(), card, issue);
 		}
 		return toViews(caller, caller.teamId(), List.of(card)).getFirst();
+	}
+
+	private void applyGitHubIssue(UUID teamId, WorkCard card, GitHubIssue issue) {
+		CardStatus before = card.shownStatus();
+		card.linkGitHubIssue(issue);
+		CardStatus after = card.shownStatus();
+		if (after != before) {
+			activities.save(CardActivity.statusChanged(teamId, card.getId(), null, before.name(), after.name(),
+					clock.instant()));
+		}
 	}
 
 	@Transactional
@@ -658,17 +669,38 @@ public class BoardService {
 				linked);
 	}
 
-	/** 매일 진행 요약용: {@code since} 이후 상태가 바뀐 카드(오래된 순). 호출자 검증은 digest가 맡는다. */
+	/**
+	 * 매일 진행 요약용: {@code since} 이후 상태가 바뀐 카드(오래된 순). 같은 카드가 여러 번 움직였으면
+	 * 처음 상태 → 최종 상태 한 줄로 합치고, 제자리로 돌아온 경우({@code from == to})는 뺀다.
+	 * 이미 완료된 카드(닫힌 GitHub 이슈 포함)는 완료 이전 중간 상태가 아니라 완료로 맞춘다.
+	 */
 	public List<BoardDigest.CardMove> statusChangesSince(UUID teamId, Instant since) {
 		List<CardActivity> moves = activities
 			.findByTeamIdAndKindAndOccurredAtGreaterThanEqualOrderByOccurredAtAsc(teamId, CardActivity.STATUS_CHANGED,
 					since);
 		Map<UUID, WorkCard> byId = cardMap(moves.stream().map(CardActivity::getCardId).toList());
-		return moves.stream().filter(a -> byId.containsKey(a.getCardId())).map(a -> {
+		Map<UUID, BoardDigest.CardMove> rolled = new LinkedHashMap<>();
+		for (CardActivity a : moves) {
 			WorkCard c = byId.get(a.getCardId());
-			return new BoardDigest.CardMove(c.getNumber(), c.shownTitle(), CardStatus.valueOf(a.getFromStatus()),
-					CardStatus.valueOf(a.getToStatus()), a.getOccurredAt());
-		}).toList();
+			if (c == null) {
+				continue;
+			}
+			CardStatus from = CardStatus.valueOf(a.getFromStatus());
+			CardStatus to = CardStatus.valueOf(a.getToStatus());
+			BoardDigest.CardMove prev = rolled.get(c.getId());
+			rolled.put(c.getId(), new BoardDigest.CardMove(c.getNumber(), c.shownTitle(),
+					prev != null ? prev.from() : from, to, a.getOccurredAt()));
+		}
+		List<BoardDigest.CardMove> result = new ArrayList<>();
+		for (Map.Entry<UUID, BoardDigest.CardMove> entry : rolled.entrySet()) {
+			WorkCard c = byId.get(entry.getKey());
+			BoardDigest.CardMove m = entry.getValue();
+			CardStatus finalTo = c.shownStatus() == CardStatus.DONE ? CardStatus.DONE : m.to();
+			if (m.from() != finalTo) {
+				result.add(new BoardDigest.CardMove(m.number(), m.title(), m.from(), finalTo, m.at()));
+			}
+		}
+		return result;
 	}
 
 	/** 매일 진행 요약용: {@code since} 이후 생긴 겹침(오래된 순). */

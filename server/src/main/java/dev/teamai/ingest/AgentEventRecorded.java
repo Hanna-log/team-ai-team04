@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 이벤트 하나가 저장된 뒤 발행되는 도메인 이벤트. session 모듈이 이를 받아 세션으로 묶는다.
@@ -72,6 +73,13 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 	/** 로컬 git 훅이 보낸 사람 작업(직접 고친 파일) 스냅숏. 세션을 만들지 않는다. */
 	public static final String HUMAN_WORK = "HumanWork";
 
+	/** 로컬 git 훅({@code git-hook.sh})이 쓰는 고정 세션 ID. */
+	public static final String GIT_HUMAN_WORK_SESSION = "git-human-work";
+
+	private static final Pattern MERGE_COMMIT_PATTERN = Pattern.compile(
+			"^(?:merge\\b(?:\\s*\\([^)]*\\))?\\s*[:;]|merge\\s+(?:branch|pull\\s+request|remote-tracking\\s+branch|tag|commit|\\S+\\s+into)\\b)",
+			Pattern.CASE_INSENSITIVE);
+
 	/** Stop 훅이 돌린 아키텍처 검사 결과. */
 	public static final String ARCH_CHECK = "ArchCheck";
 
@@ -80,6 +88,27 @@ public record AgentEventRecorded(UUID eventPk, UUID teamId, UUID memberId, Strin
 
 	public boolean isHumanWork() {
 		return HUMAN_WORK.equals(eventType);
+	}
+
+	/**
+	 * 로컬 git 훅의 {@code post-merge}·{@code post-checkout} 스냅숏({@code commit == null})이거나 머지 커밋인지.
+	 * 이런 이벤트는 {@code develop}에서 당겨온 다른 팀원의 파일이 섞이므로 직접 작업 파일 저장과 겹침 알림에서 제외한다.
+	 */
+	public boolean isNonEditingGitSync() {
+		if (!isHumanWork()) {
+			return false;
+		}
+		if (commit != null) {
+			return isMergeCommit(commit);
+		}
+		return GIT_HUMAN_WORK_SESSION.equals(sessionId);
+	}
+
+	public static boolean isMergeCommit(Commit commit) {
+		if (commit == null || commit.message() == null) {
+			return false;
+		}
+		return MERGE_COMMIT_PATTERN.matcher(commit.message().strip()).find();
 	}
 
 	/** 파일을 바꾸는 도구. 이 도구의 file_path만 "바뀐 파일"로 센다(Read 등은 제외). */

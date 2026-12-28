@@ -210,6 +210,9 @@ public class AlertService implements DisposableBean {
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	void on(AgentEventRecorded e) {
 		if (e.isHumanWork()) {
+			if (e.isNonEditingGitSync()) {
+				return;
+			}
 			List<String> files = new ArrayList<>(e.changedFiles() == null ? List.of() : e.changedFiles());
 			String label;
 			if (IDE_EDITING_SESSION.equals(e.sessionId())) {

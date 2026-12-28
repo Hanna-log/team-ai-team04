@@ -51,6 +51,9 @@ class SessionProjector {
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(AgentEventRecorded e) {
 		if (e.isHumanWork()) {
+			if (e.isNonEditingGitSync()) {
+				return;
+			}
 			List<String> files = e.changedFiles() == null ? List.of() : e.changedFiles();
 			if (IDE_EDITING_SESSION.equals(e.sessionId())) {
 				// IDE 편집 중 보고: 겹침·지금 작업 중에만 쓰고 커밋(팀 기록 줄)은 만들지 않는다.

@@ -44,8 +44,10 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 		// 공유를 끈 팀원은 원문을 보내지 않는다(훅). 서버에도 없다.
 		send(minsuKey, "UserPromptSubmit", "s-minsu", Map.of("sharePrompts", false));
 		ok(HttpMethod.POST, "/v1/sessions/s-export/summary", jiminKey, Map.of("summary", "내보내기 요약 문장"), Map.class);
-		send(jiminKey, "HumanWork", "git-human-work",
-				Map.of("agent", "git", "source", "git-hook", "changedFiles", List.of("src/Direct.java")));
+		send(jiminKey, "HumanWork", "git-human-work", Map.of("agent", "git", "source", "git-hook", "changedFiles",
+				List.of("src/Direct.java"), "commit",
+				Map.of("hash", "e123456", "message", "feat: 직접 수정", "branch", "main", "files",
+						List.of("src/Direct.java"))));
 		Map<?, ?> card = ok(HttpMethod.POST, "/api/teams/" + team.id() + "/cards", team.teamKey(),
 				Map.of("title", "내보낼 카드", "assigneeId", jimin.id()), Map.class);
 		ok(HttpMethod.POST, "/api/cards/" + card.get("id") + "/comments", minsuKey, Map.of("body", "카드 대화 문장"),
@@ -214,7 +216,7 @@ class TeamDataIntegrationTest extends OpsIntegrationSupport {
 	private Map<?, ?> fillRecords(TeamInfo.Created team, MemberInfo member, String memberKey, String session) {
 		send(memberKey, "SessionStart", session,
 				Map.of("ruleFiles", List.of(Map.of("path", "AGENTS.md", "content", "규칙\n"))));
-		send(memberKey, "HumanWork", "git-human-work",
+		send(memberKey, "HumanWork", "git-human",
 				Map.of("agent", "git", "source", "git-hook", "changedFiles", List.of("src/Direct.java")));
 		Map<?, ?> card = ok(HttpMethod.POST, "/api/teams/" + team.id() + "/cards", team.teamKey(),
 				Map.of("title", "카드", "assigneeId", member.id()), Map.class);

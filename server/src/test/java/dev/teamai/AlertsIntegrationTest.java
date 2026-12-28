@@ -157,6 +157,32 @@ class AlertsIntegrationTest {
 	}
 
 	@Test
+	void gitMergeAndCheckoutHooksDoNotSendFalseOverlapAlerts() {
+		TeamInfo.Created team = team("머지제외팀", "mergeskip");
+		Member yejun = member(team, "김예준");
+		Member seo = member(team, "박서연");
+		card(team, "콘텐츠 구현", yejun, List.of("src/content/**"));
+
+		// post-merge / post-checkout (git-human-work, commit 없음)
+		event(seo, Map.of("event", "HumanWork", "agent", "git", "source", "git-hook", "sessionId", "git-human-work",
+				"changedFiles", List.of("src/content/ContentService.java")));
+		// merge 커밋 (post-commit)
+		event(seo, Map.of("event", "HumanWork", "agent", "git", "source", "git-hook", "sessionId", "git-human-work",
+				"changedFiles", List.of("src/content/ContentService.java"), "commit",
+				Map.of("hash", "deadbeef", "message", "merge : develop 최신 내용 반영 [#101]", "branch", "feat/dm-101",
+						"files", List.of("src/content/ContentService.java"))));
+		quiet();
+		assertThat(hitsFor("mergeskip")).isEmpty();
+
+		// 일반 기능 커밋은 여전히 겹침 알림을 보낸다.
+		event(seo, Map.of("event", "HumanWork", "agent", "git", "source", "git-hook", "sessionId", "git-human-work",
+				"changedFiles", List.of("src/content/ContentService.java"), "commit",
+				Map.of("hash", "cafe1234", "message", "feat(content) : 수정 [#101]", "branch", "feat/dm-101",
+						"files", List.of("src/content/ContentService.java"))));
+		assertThat(await("mergeskip", 1).getFirst().body()).contains("ContentService.java", "(직접 작업 · 커밋)");
+	}
+
+	@Test
 	void overlapOffAndOtherTeamsAreSeparate() {
 		TeamInfo.Created team = team("끈팀", "off");
 		Member yejun = member(team, "김예준");
