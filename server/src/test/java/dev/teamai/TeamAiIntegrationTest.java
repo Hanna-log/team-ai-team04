@@ -92,7 +92,8 @@ class TeamAiIntegrationTest {
 		assertThat(workingNow(team.id(), aliceKey).files()).isEmpty();
 
 		sendEvent(aliceKey, new IncomingEvent("git", "HumanWork", "git", "git-human-work", null, null, null,
-				null, null, "git-hook", null, null, List.of("src/a.java")));
+				null, null, "git-hook", null, null, List.of("src/a.java"), null, null, null, null,
+				new IncomingEvent.Commit("a1b2c3d", "feat: a 추가", "feat/a", List.of("src/a.java"))));
 		sendEvent(aliceKey, new IncomingEvent("check-repeat", "SetupCheck", null, "setup-check", null,
 				null, null, null, null, null, null, null, List.of()));
 		assertThat(workingNow(team.id(), aliceKey).files()).extracting(WorkingNowView.FileRow::path)
