@@ -110,7 +110,33 @@ cd "$R"; printf '{"serverUrl":"http://10.255.255.1:1"}' > .teamai/local.json
 START=$(date +%s); echo v > f.txt && git add f.txt && git commit -qm bg; RC=$?; END=$(date +%s)
 check "백그라운드 전송 → 응답 없는 서버여도 바로 끝남" "$([ $RC = 0 ] && [ $((END - START)) -lt 2 ] && echo 1)"
 
-# 8) 작업 전 경고·세션 끝 알림에서 직접 작업은 "팀원(직접 작업)"으로 보인다
+# 8) 머지 커밋(git merge develop)과 브랜치 이동은 다른 팀원이 머지한 파일을 내 바뀐 파일로 넣지 않는다
+R3="$TMP/r3"; new_repo "$R3"
+export TEAMAI_GIT_HOOK_SYNC=1
+bash .teamai/hooks/install-git-hooks.sh >/dev/null
+printf 'tai_m_test\n' > .teamai/key
+printf '{"serverUrl":"http://127.0.0.1:%s"}' "$PORT" > .teamai/local.json
+git checkout -q -b feat/auth
+echo my_auth > auth.java && git add auth.java && git commit -qm "feat(auth) : 로그인 구현"
+git checkout -q main
+echo other_playlist > playlist.java && git add playlist.java && git commit -qm "feat(playlist) : 플레이리스트 구현"
+git checkout -q feat/auth
+# AI 세션 기준선 저장 후 main 머지
+python3 -c 'import sys; sys.path.insert(0, ".teamai/hooks"); import lib; lib.save_git_baseline(".", "ai-merge-sess")'
+echo my_edit > auth2.java && git add auth2.java && git commit -qm "feat(auth) : 필터 추가"
+git merge --no-ff -q main -m "merge : develop 최신 내용 반영 [#43]"
+LINE="$(grep '/v1/events ' "$LOG" | tail -1)"
+check "post-merge → 남의 playlist.java 포함 안 함" "$(printf '%s' "${LINE#* }" | python3 -c '
+import json,sys; p=json.load(sys.stdin); print(1 if "playlist.java" not in p.get("changedFiles", []) and "commit" not in p else 0)')"
+check "AI 세션 git_committed_files → 내 auth2.java만 포함, 머지된 playlist.java 제외" "$(python3 -c '
+import sys; sys.path.insert(0, ".teamai/hooks"); import lib
+files = lib.compute_git_changed_files(".", "ai-merge-sess", cleanup=True)
+print(1 if files == ["auth2.java"] else 0)')"
+check "human_commit → 머지 커밋 HEAD는 None 반환" "$(python3 -c '
+import sys; sys.path.insert(0, ".teamai/hooks"); import lib
+print(1 if lib.human_commit(".") is None else 0)')"
+
+# 9) 작업 전 경고·세션 끝 알림에서 직접 작업은 "팀원(직접 작업)"으로 보인다
 printf '[{"cardId":null,"title":null,"memberName":"서준","fileScope":[],"changedFiles":["auth/Login.java"],"humanWork":true}]' \
   | python3 .teamai/hooks/lib.py save-watch "$R"
 OUT="$(printf '{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"%s/auth/Login.java"}}' "$R" \

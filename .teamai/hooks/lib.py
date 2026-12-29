@@ -298,13 +298,21 @@ def git_dirty_map(toplevel):
     return dirty
 
 
+def git_is_merge_head(toplevel):
+    """HEAD가 부모 2개 이상인 머지 커밋이면 True."""
+    rc, out = git_run(toplevel, ["rev-list", "--parents", "-n", "1", "HEAD"])
+    if rc != 0:
+        return False
+    return len(out.decode("utf-8", errors="replace").strip().split()) > 2
+
+
 def git_committed_files(toplevel, start_head, end_head):
     if not end_head or start_head == end_head:
         return set()
     rev_arg = f"{start_head}..{end_head}" if start_head else end_head
     rc, out = git_run(
         toplevel,
-        ["log", "--root", "-m", "--first-parent", "--name-only", "--pretty=format:", "-z", rev_arg],
+        ["log", "--root", "--first-parent", "--no-merges", "--name-only", "--pretty=format:", "-z", rev_arg],
     )
     if rc != 0:
         return None
@@ -404,8 +412,8 @@ def compute_git_changed_files(project_root, session_id, cleanup=False):
     return cleaned
 
 
-def human_work_files(project_root):
-    """사람 작업 스냅숏: 지금 작업 트리에서 바뀐 파일과 마지막 커밋이 바꾼 파일. git이 실패하면 None."""
+def human_work_files(project_root, include_head=True):
+    """사람 작업 스냅숏: 작업 트리에서 바뀐 파일(과 일반 커밋일 때 마지막 커밋 파일). 머지 커밋·브랜치 이동 시 HEAD 파일은 제외한다."""
     toplevel = git_toplevel(project_root)
     if not toplevel:
         return None
@@ -413,8 +421,8 @@ def human_work_files(project_root):
     if dirty is None:
         return None
     files = set(dirty)
-    if git_head(toplevel):
-        rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "-m", "--first-parent",
+    if include_head and git_head(toplevel) and not git_is_merge_head(toplevel):
+        rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "--first-parent",
                                      "--name-only", "-z", "HEAD"])
         if rc == 0:
             for raw in out.split(b"\x00"):
@@ -432,9 +440,9 @@ def human_work_files(project_root):
 
 
 def human_commit(project_root):
-    """방금 만든 커밋: 짧은 해시, 메시지 첫 줄(비밀 가림), 브랜치, 그 커밋이 바꾼 파일. 읽지 못하면 None."""
+    """방금 만든 일반 커밋: 짧은 해시, 메시지 첫 줄(비밀 가림), 브랜치, 그 커밋이 바꾼 파일. 머지 커밋이거나 읽지 못하면 None."""
     toplevel = git_toplevel(project_root)
-    if not toplevel or not git_head(toplevel):
+    if not toplevel or not git_head(toplevel) or git_is_merge_head(toplevel):
         return None
     rc, out = git_run(toplevel, ["log", "-1", "--format=%h%x00%s", "HEAD"])
     if rc != 0:
@@ -445,7 +453,7 @@ def human_commit(project_root):
     rc, out = git_run(toplevel, ["symbolic-ref", "--short", "-q", "HEAD"])
     branch = out.decode("utf-8", errors="replace").strip() if rc == 0 else ""
     files = []
-    rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "-m", "--first-parent",
+    rc, out = git_run(toplevel, ["diff-tree", "--no-commit-id", "--root", "-r", "--first-parent",
                                  "--name-only", "-z", "HEAD"])
     if rc == 0:
         for raw in out.split(b"\x00"):
@@ -1449,7 +1457,8 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
         if event_name == "PostToolUse" and data.get("agy_failed"):
             event_name = "PostToolUseFailure"
     if event_name == "HumanWork":
-        files = human_work_files(project_root)
+        is_post_commit = data.get("git_hook") == "post-commit"
+        files = human_work_files(project_root, include_head=is_post_commit)
         if files is None:
             return 2
         payload = {
@@ -1461,7 +1470,7 @@ def cmd_parse(event_arg, project_root, local_cfg_path):
             "occurredAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "changedFiles": files,
         }
-        if data.get("git_hook") == "post-commit":
+        if is_post_commit:
             commit = human_commit(project_root)
             if commit:
                 payload["commit"] = commit
